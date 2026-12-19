@@ -6,23 +6,25 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { matches, pace, server } from '../src/server.ts';
 
+import { botAction, buildDeck, fallbackAction, narrate } from './bot.ts';
+
 pace.ms = 0;
 
-import { botAction, buildDeck, narrate } from './bot.ts';
-
 test('two MCP clients play a full sealed match and only see their own hidden information', async () => {
-  await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+  await new Promise<void>(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
   const base = `http://127.0.0.1:${(server.address() as any).port}`;
   const connect = async () => {
-    const c = new Client({ name: 'bot', version: '1' });
-    await c.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
-    return c;
+    const client = new Client({ name: 'bot', version: '1' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
+    return client;
   };
-  const call = async (c: Client, name: string, args: any) =>
-    JSON.parse(((await c.callTool({ name, arguments: args })).content as any)[0].text);
+  const call = async (client: Client, name: string, args: any) =>
+    JSON.parse(((await client.callTool({ name, arguments: args })).content as any)[0].text);
   let seed = 42;
   const rng = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
   try {
@@ -45,63 +47,69 @@ test('two MCP clients play a full sealed match and only see their own hidden inf
     assert.equal((await fetch(`${base}/api/matches/${matchId}`)).status, 401);
 
     let rejected = 0;
-    for (let i = 0; i < 40000; i++) {
-      const states = await Promise.all([0, 1].map(s => call(clients[s], 'get_state', { token: tokens[s] })));
+    for (let i = 0; i < 40000; i += 1) {
+      const states = await Promise.all(
+        [0, 1].map(seatIndex => call(clients[seatIndex], 'get_state', { token: tokens[seatIndex] })),
+      );
       if (states[0].phase === 'finished') break;
-      for (const s of [0, 1]) {
-        const st = states[s];
-        if (st.game) {
-          assert.equal(st.game.players[1 - s].hand, undefined);
-          assert.equal(st.game.you, s);
+      for (const seatIndex of [0, 1]) {
+        const state = states[seatIndex];
+        if (state.game) {
+          assert.equal(state.game.players[1 - seatIndex].hand, undefined);
+          assert.equal(state.game.you, seatIndex);
         }
-        assert.ok(!JSON.stringify(st).includes(tokens[1 - s]));
-        if (st.phase === 'deckbuilding' && st.whatToDo.startsWith('Build'))
-          assert.ok((await call(clients[s], 'submit_deck', { token: tokens[s], cards: buildDeck(st.pool) })).ok);
-        else if (st.phase === 'playing' && st.whatToDo.startsWith('Between games'))
-          assert.ok((await call(clients[s], 'keep_deck', { token: tokens[s] })).ok);
-        else if (st.phase === 'playing' && st.game?.decision && st.game.winner === null) {
-          const a = botAction(st.game, rng);
-          const r = await call(clients[s], 'take_action', { token: tokens[s], say: narrate(st.game, a), ...a });
-          if (!r.ok) {
-            rejected++;
-            await call(clients[s], 'take_action', {
-              token: tokens[s],
+        assert.ok(!JSON.stringify(state).includes(tokens[1 - seatIndex]));
+        if (state.phase === 'deckbuilding' && state.whatToDo.startsWith('Build')) {
+          assert.ok(
+            (await call(clients[seatIndex], 'submit_deck', { token: tokens[seatIndex], cards: buildDeck(state.pool) }))
+              .ok,
+          );
+        } else if (state.phase === 'playing' && state.whatToDo.startsWith('Between games')) {
+          assert.ok((await call(clients[seatIndex], 'keep_deck', { token: tokens[seatIndex] })).ok);
+        } else if (state.phase === 'playing' && state.game?.decision && state.game.winner === null) {
+          const action = botAction(state.game, rng);
+          const result = await call(clients[seatIndex], 'take_action', {
+            token: tokens[seatIndex],
+            say: narrate(state.game, action),
+            ...action,
+          });
+          if (!result.ok) {
+            rejected += 1;
+            await call(clients[seatIndex], 'take_action', {
+              token: tokens[seatIndex],
               say: 'Let me correct that.',
-              ...(a.type === 'declare_blockers'
-                ? { type: 'declare_blockers', blocks: [] }
-                : a.type === 'declare_attackers'
-                  ? { type: 'declare_attackers', attackers: [] }
-                  : { type: 'pass' }),
+              ...fallbackAction(action),
             });
           }
           break; // re-read both states after any move
         }
       }
     }
-    const m = matches.get(matchId)!;
-    assert.equal(m.phase, 'finished');
-    assert.ok(m.tables[0].wins.includes(2));
+    const match = matches.get(matchId)!;
+    assert.equal(match.phase, 'finished');
+    assert.ok(match.tables[0].wins.includes(2));
     // Every rejection is on the record, as an illegal play or as a malformed request.
-    const logged = [0, 1].reduce((n, i) => n + m.violations(i) + m.protocolErrors(i), 0);
+    const logged = [0, 1].reduce((n, i) => n + match.violations(i) + match.protocolErrors(i), 0);
     assert.equal(logged, rejected + 1);
-    assert.equal(m.log.at(-1)!.seq, m.log.length);
+    assert.equal(match.log.at(-1)!.seq, match.log.length);
     assert.ok(
-      m.chat.length >= m.log.filter(e => e.scope.startsWith('game') && e.kind === 'action').length,
+      match.chat.length >= match.log.filter(entry => entry.scope.startsWith('game') && entry.kind === 'action').length,
       'every game action was narrated',
     );
     assert.ok((await call(clients[0], 'get_state', { token: tokens[0] })).chat.length > 0);
     // Rematch over MCP: both ask, and each gets a different token for the new match.
-    const rm = [];
-    for (let i = 0; i < 2; i++)
-      rm.push(await call(clients[i], 'request_rematch', { token: tokens[i], say: 'Good games. Rematch?' }));
+    const cleanup = [];
+    for (let i = 0; i < 2; i += 1) {
+      cleanup.push(await call(clients[i], 'request_rematch', { token: tokens[i], say: 'Good games. Rematch?' }));
+    }
     const st0 = await call(clients[0], 'get_state', { token: tokens[0] });
     assert.ok(matches.has(st0.rematch.matchId));
-    assert.notEqual(st0.rematch.token, rm[1].state.rematch.token);
+    assert.notEqual(st0.rematch.token, cleanup[1].state.rematch.token);
     assert.equal((await call(clients[0], 'get_state', { token: st0.rematch.token })).phase, 'deckbuilding');
     console.log(
-      `match ${matchId}: ${m.seats.map((s, i) => `${s.name} ${m.tables[0].wins[i]}`).join(' - ')}, ${m.log.length} audit entries, ${rejected + 1} violations`,
+      `match ${matchId}: ${match.seats.map((seat, i) => `${seat.name} ${match.tables[0].wins[i]}`).join(' - ')}, ${match.log.length} audit entries, ${rejected + 1} violations`,
     );
-    await Promise.all(clients.map(c => c.close()));
+    await Promise.all(clients.map(client => client.close()));
   } finally {
     server.close();
     server.closeAllConnections();

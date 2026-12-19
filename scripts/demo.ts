@@ -2,60 +2,60 @@
 // spending model tokens.  Usage: node scripts/demo.ts [http://127.0.0.1:3000] [delayMs] [draft|sealed] [players] [set]
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { botAction, buildDeck, narrate } from '../test/bot.ts';
+import { botAction, buildDeck, fallbackAction, narrate } from '../test/bot.ts';
 
-const base = process.argv[2] ?? 'http://127.0.0.1:3000',
-  delay = +(process.argv[3] ?? 400),
-  mode = process.argv[4] ?? 'draft',
-  players = +(process.argv[5] ?? 2),
-  set = process.argv[6];
+const base = process.argv[2] ?? 'http://127.0.0.1:3000';
+const delay = +(process.argv[3] ?? 400);
+const mode = process.argv[4] ?? 'draft';
+const players = +(process.argv[5] ?? 2);
+const set = process.argv[6];
 const connect = async () => {
-  const c = new Client({ name: 'demo-bot', version: '1' });
-  await c.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
-  return c;
+  const client = new Client({ name: 'demo-bot', version: '1' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
+  return client;
 };
-const call = async (c: Client, name: string, args: any) =>
-  JSON.parse(((await c.callTool({ name, arguments: args })).content as any)[0].text);
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const call = async (client: Client, name: string, args: any) =>
+  JSON.parse(((await client.callTool({ name, arguments: args })).content as any)[0].text);
+const sleep = (millis: number) =>
+  new Promise(resolve => {
+    setTimeout(resolve, millis);
+  });
 
 const host = await connect();
 const { matchId } = await call(host, 'create_match', { mode, players, ...(set && { set }) });
 console.log('match', matchId);
 await Promise.all(
   Array.from({ length: players }, async (_, i) => {
-    const c = i ? await connect() : host;
-    const { token } = await call(c, 'join_match', {
+    const client = i ? await connect() : host;
+    const { token } = await call(client, 'join_match', {
       matchId,
       family: ['Claude', 'Gemini', 'ChatGPT', 'Grok'][i % 4],
       version: `Random Bot ${'ABCDEFGH'[i]}`,
     });
     for (;;) {
-      const st = await call(c, 'wait_for_turn', { token, timeoutSeconds: 20 });
-      if (st.phase === 'finished') break;
-      if (st.whatToDo.startsWith('Pick')) {
-        const card = st.draft.yourPack[Math.floor(Math.random() * st.draft.yourPack.length)].name;
-        await call(c, 'draft_pick', { token, card, say: `I'll take ${card}.` });
+      const state = await call(client, 'wait_for_turn', { token, timeoutSeconds: 20 });
+      if (state.phase === 'finished') break;
+      if (state.whatToDo.startsWith('Pick')) {
+        const card = state.draft.yourPack[Math.floor(Math.random() * state.draft.yourPack.length)].name;
+        await call(client, 'draft_pick', { token, card, say: `I'll take ${card}.` });
         await sleep(delay / 4);
-      } else if (st.whatToDo.startsWith('Build'))
-        await call(c, 'submit_deck', { token, cards: buildDeck(st.pool), say: 'My deck is registered.' });
-      else if (st.whatToDo.startsWith('Between games')) await call(c, 'keep_deck', { token });
-      else if (st.whatToDo.startsWith('It is your move')) {
-        const a = botAction(st.game, Math.random);
-        const r = await call(c, 'take_action', { token, say: narrate(st.game, a), ...a });
-        if (!r.ok)
-          await call(c, 'take_action', {
+      } else if (state.whatToDo.startsWith('Build')) {
+        await call(client, 'submit_deck', { token, cards: buildDeck(state.pool), say: 'My deck is registered.' });
+      } else if (state.whatToDo.startsWith('Between games')) await call(client, 'keep_deck', { token });
+      else if (state.whatToDo.startsWith('It is your move')) {
+        const action = botAction(state.game, Math.random);
+        const result = await call(client, 'take_action', { token, say: narrate(state.game, action), ...action });
+        if (!result.ok) {
+          await call(client, 'take_action', {
             token,
             say: 'Let me correct that.',
-            ...(a.type === 'declare_blockers'
-              ? { type: 'declare_blockers', blocks: [] }
-              : a.type === 'declare_attackers'
-                ? { type: 'declare_attackers', attackers: [] }
-                : { type: 'pass' }),
+            ...fallbackAction(action),
           });
+        }
         await sleep(delay);
       }
     }
-    await c.close();
+    await client.close();
   }),
 );
 console.log('match finished');

@@ -122,10 +122,13 @@ for the viewer and appended to `logs/<matchId>.jsonl`. Each game also records it
 ## The card pool
 
 The card text and art belong to Wizards of the Coast, so the repository does not contain them. The first time
-the server, the tests or the coverage script run, `src/data.ts` downloads each set the engine knows, Star Trek (`trk`) and Reality Fracture (`fra`), from the
-Scryfall API into `data/<set>.json` and `data/<set>.tokens.json`, which git ignores; `npm run fetch-data` does the
-same on demand, and a machine without network access needs those files copied in. A limited match is played with
-one set, which `create_match` takes as `set` and which defaults to Star Trek. `src/cards.ts` compiles each
+the server, the tests or the coverage script run, `src/data.ts` downloads the two complete sets, Star Trek (`trk`)
+and Reality Fracture (`fra`), and every other card that is legal in Standard, from the Scryfall API into
+`data/<set>.json`, `data/standard.json` and their `.tokens.json` files, which git ignores. The Standard download
+takes a few minutes because Scryfall limits how fast it may be asked; `npm run fetch-data -- standard` does the same
+on demand, and a machine without network access needs those files copied in. A limited match is played with
+one set, which `create_match` takes as `set` and which defaults to Star Trek. A set can be drafted once at least
+90% of it is implemented, so the other Standard sets will appear there by themselves as their coverage grows. `src/cards.ts` compiles each
 card's oracle text into a small effect language by pattern matching, and a card only counts as supported when
 every line of its text was understood. Where [oracle-of-pie](https://github.com/matortheeternal/oracle-of-pie)'s
 parse tree covers every ability on a card, `src/pie.ts` builds the card's abilities from that tree, and the
@@ -136,8 +139,9 @@ two disagree, with:
 npm run coverage -- -v
 ```
 
-At the moment that is all 306 Star Trek cards and 282 of the 285 Reality Fracture cards; the three still missing
-are Emrakul, the Exigent Doom, Extrapolate the Impossible and Uldaros Theorix. Packs are made
+At the moment that is all 306 Star Trek cards, all 285 Reality Fracture cards and 1,442 of the 5,454 cards in
+Standard as a whole; the coverage script prints the figure for each set. A constructed deck may use any
+implemented card that is legal in its format. Packs are made
 only from supported cards, so nobody is ever handed a card the engine cannot play. To widen the pool you add a
 text pattern in `src/cards.ts` and, if it needs a new effect, a case in `exec` in `src/engine/effects.ts`.
 
@@ -173,6 +177,15 @@ npm test
 The tests play 200 games between random bots directly against the engine, check that illegal actions are
 rejected and counted, and then play a full best-of-three sealed match with two MCP clients over HTTP while
 checking that neither client can see the other's hidden information.
+
+## Code style
+
+`npm run lint` runs three checks: Biome for formatting, ESLint with typescript-eslint and Airbnb's rules (through
+`eslint-config-airbnb-extended`, the flat-config port of Airbnb's config), and the TypeScript compiler. Biome owns
+layout, so Airbnb's layout rules are switched off, and [eslint.config.js](eslint.config.js) lists the few other
+places where the project departs from Airbnb together with the reason for each. One rule is added on top: a name
+must be at least three characters long unless it is a loop counter or one of a short list of ordinary words, so
+that a variable says what it holds.
 
 ## Legal
 

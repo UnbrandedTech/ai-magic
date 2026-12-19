@@ -49,8 +49,8 @@ export const CITE: Record<string, string | [RegExp, string][]> = {
   card_not_in_pool: '100.2b',
 };
 export function citeRule(code: string, message: string) {
-  const c = CITE[code];
-  return typeof c === 'string' ? c : c?.find(([re]) => re.test(message))?.[1];
+  const citation = CITE[code];
+  return typeof citation === 'string' ? citation : citation?.find(([pattern]) => pattern.test(message))?.[1];
 }
 
 export class RuleError extends Error {
@@ -65,8 +65,31 @@ export class RuleError extends Error {
 }
 export const err = (code: string, msg: string) => new RuleError(code, msg);
 
-export type Card = { id: string; name: string; owner: number };
-export type Perm = {
+export interface Card {
+  id: string;
+  name: string;
+  owner: number;
+}
+export type Zone = 'hand' | 'graveyard' | 'exile' | 'library';
+// The terms on which a card may be played from somewhere other than its owner's hand. Every route to doing that
+// (an effect, flashback, a card that says it may be cast from a graveyard, a permanent's static ability) is
+// described by this one record.
+export interface Terms {
+  cost?: Cost; // paid instead of the mana cost, as with flashback
+  free?: boolean; // without paying its mana cost
+  more?: number; // costs this much more generic mana
+  any?: boolean; // mana of any type can be spent
+  finality?: boolean; // the permanent enters with a finality counter
+  exile?: boolean; // the spell is exiled as it leaves the stack
+  landOnly?: boolean;
+  spellOnly?: boolean;
+}
+// A permission an effect has handed out for one card. It holds while the card stays in that zone, and through the
+// turn numbered `until` when there is one.
+export type Grant = Terms & { by: number; zone: Zone; until?: number };
+// A permission as the casting code meets it: the card, the zone it sits in and the terms.
+export type Permit = Terms & { c: Card; zone: Card[]; once?: Perm }; // once: the permanent whose once-a-turn permission this uses
+export interface Perm {
   id: string;
   card: Card;
   ctrl: number;
@@ -81,15 +104,16 @@ export type Perm = {
   nonLegend?: boolean;
   onLeave?: (() => void)[];
   blank?: number | true; // has lost all abilities: for that turn number, or until something clears it
-  cast?: { x?: number; kicked?: boolean; colors?: number }; // how it was cast, if it was
+  // How it was cast, if it was: by whom and from which zone, as well as what was chosen and paid.
+  cast?: { x?: number; kicked?: boolean; colors?: number; by?: number; from?: Zone };
   note?: any; // a choice made as it entered
   attached?: string;
   held?: Card[]; // cards exiled with this permanent
   token: boolean;
   used: Record<string, number>;
   prepared?: boolean; // CR-style status of a prepare card: while true its controller may cast a copy of its spell
-};
-export type StackItem = {
+}
+export interface StackItem {
   id: string;
   ctrl: number;
   name: string;
@@ -106,14 +130,19 @@ export type StackItem = {
   finality?: boolean;
   hold?: boolean; // its controller asked to keep priority after putting it on the stack
   copy?: boolean; // a copy of a spell: it has no card
+  uncast?: boolean; // a copy that was put on the stack without being cast (CR 707.10)
   prepared?: boolean; // cast from a prepared creature
   flashback?: boolean; // cast from a graveyard with flashback
+  from?: Zone; // the zone it was cast from; a copy that was never cast has none
   noCounter?: boolean; // an effect says this spell can't be countered
   ev?: any; // the event that triggered it
   paid?: any; // what was given up to pay its cost
-};
-export type Option = { id: string; label: string };
-export type Pending = {
+}
+export interface Option {
+  id: string;
+  label: string;
+}
+export interface Pending {
   player: number;
   kind: 'choose' | 'attackers' | 'blockers' | 'targets' | 'damage';
   prompt: string;
@@ -121,9 +150,9 @@ export type Pending = {
   min?: number;
   max?: number;
   data?: any;
-  answer: (a: any) => void;
-};
-export type Ctx = {
+  answer: (answer: any) => void;
+}
+export interface Ctx {
   ctrl: number;
   targets: (string | null)[];
   source?: string;
@@ -138,8 +167,8 @@ export type Ctx = {
   lastCtrl?: number; // who controlled the permanent this resolution just destroyed
   sacrificed?: any; // the card definition of a permanent sacrificed as part of this resolution
   moved?: Card[]; // cards this resolution exiled, for "return that card to the battlefield"
-};
-export type Player = {
+}
+export interface Player {
   name: string;
   life: number;
   library: Card[];
@@ -153,11 +182,12 @@ export type Player = {
   drewEmpty: boolean;
   violations: number;
   stops: string[];
+  side: string[]; // sideboard: names of the cards this player owns outside the game
   last?: Record<string, number>; // the same counts for the turn before
   stats: Record<string, number>; // things counted during the current turn, such as life gained
   noMax?: number; // no maximum hand size through this turn number
-};
-export type LogEntry = {
+}
+export interface LogEntry {
   seq: number;
   kind: 'action' | 'event';
   turn: number;
@@ -169,7 +199,7 @@ export type LogEntry = {
   rule?: string;
   error?: string;
   text?: string;
-};
+}
 
 export const STEPS = [
   'untap',
@@ -205,38 +235,47 @@ export const ACTION_FOR: Record<string, string> = {
   damage: 'assign_damage',
 };
 
-export function mulberry32(a: number) {
+// The seeded generator is 32-bit integer arithmetic, which only the bitwise operators can express.
+/* eslint-disable no-bitwise */
+export function mulberry32(seed: number) {
+  let state = seed;
   return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    state |= 0;
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
   };
 }
-export const costText = (c: Cost) =>
-  (c.generic ? `{${c.generic}}` : '') + c.pips.map(p => `{${p.join('/')}}`).join('') || '{0}';
+/* eslint-enable no-bitwise */
+export const costText = (cost: Cost) =>
+  (cost.generic ? `{${cost.generic}}` : '') + cost.pips.map(pip => `{${pip.join('/')}}`).join('') || '{0}';
 
-export function describeTarget(s: TargetSpec): string {
-  if (s.desc) return s.desc;
-  if (s.zone === 'any') return 'any target (a creature, a planeswalker or a player, as P0 or P1)';
-  if (s.zone === 'player') return 'a player (P0 or P1)';
-  if (s.zone === 'opp') return 'an opponent';
-  if (s.zone === 'stack')
-    return `a spell on the stack${s.filter?.mvLE !== undefined ? ` with mana value ${s.filter.mvLE} or less` : ''}`;
-  if (s.zone === 'gy')
-    return `a ${s.filter?.types?.join(' or ') ?? ''} card in ${s.yours ? 'your' : 'a'} graveyard`.replace('  ', ' ');
-  const f = s.filter ?? {};
+export function describeTarget(spec: TargetSpec): string {
+  if (spec.desc) return spec.desc;
+  if (spec.zone === 'any') return 'any target (a creature, a planeswalker or a player, as P0 or P1)';
+  if (spec.zone === 'player') return 'a player (P0 or P1)';
+  if (spec.zone === 'opp') return 'an opponent';
+  if (spec.zone === 'stack') {
+    return `a spell on the stack${spec.filter?.mvLE !== undefined ? ` with mana value ${spec.filter.mvLE} or less` : ''}`;
+  }
+  if (spec.zone === 'gy') {
+    return `a ${spec.filter?.types?.join(' or ') ?? ''} card in ${spec.yours ? 'your' : 'a'} graveyard`.replace(
+      '  ',
+      ' ',
+    );
+  }
+  const filter = spec.filter ?? {};
   return [
-    f.other && 'another',
-    f.tapped && 'tapped',
-    f.attacking && (f.blocking ? 'attacking or blocking' : 'attacking'),
-    ...(f.not ?? []).map(n => `non${n}`),
-    f.types?.join(' or '),
-    f.ctrl === 'you' && 'you control',
-    f.ctrl === 'opp' && 'an opponent controls',
-    f.powerGE !== undefined && `with power ${f.powerGE} or greater`,
-    f.mvLE !== undefined && `with mana value ${f.mvLE} or less`,
+    filter.other && 'another',
+    filter.tapped && 'tapped',
+    filter.attacking && (filter.blocking ? 'attacking or blocking' : 'attacking'),
+    ...(filter.not ?? []).map(n => `non${n}`),
+    filter.types?.join(' or '),
+    filter.ctrl === 'you' && 'you control',
+    filter.ctrl === 'opp' && 'an opponent controls',
+    filter.powerGE !== undefined && `with power ${filter.powerGE} or greater`,
+    filter.mvLE !== undefined && `with mana value ${filter.mvLE} or less`,
   ]
     .filter(Boolean)
     .join(' ');

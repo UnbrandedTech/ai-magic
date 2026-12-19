@@ -22,19 +22,29 @@ export class Game extends Turns {
   snapshot() {
     return {
       ...this.init,
-      actions: this.log.filter(e => e.kind === 'action').map(e => ({ player: e.player!, action: e.action, ok: e.ok! })),
+      actions: this.log
+        .filter(entry => entry.kind === 'action')
+        .map(entry => ({ player: entry.player!, action: entry.action, ok: entry.ok! })),
     };
   }
 
-  static restore(s: ReturnType<Game['snapshot']>) {
-    const g = new Game(s.id, s.names, s.decks, s.seed, s.first);
-    for (const a of s.actions)
-      if (g.act(a.player, a.action).ok !== a.ok) throw new Error(`replay of game ${s.id} diverged`);
-    return g;
+  static restore(saved: ReturnType<Game['snapshot']>) {
+    const game = new Game(saved.id, saved.names, saved.decks, saved.seed, saved.first, saved.sides);
+    for (const step of saved.actions) {
+      if (game.act(step.player, step.action).ok !== step.ok) throw new Error(`replay of game ${saved.id} diverged`);
+    }
+    return game;
   }
 
-  constructor(id: string, names: string[], decks: string[][], seed = Date.now() >>> 0, first = 0) {
-    super(id, names, decks, seed, first);
+  constructor(
+    id: string,
+    names: string[],
+    decks: string[][],
+    seed = Date.now() % 2 ** 32,
+    first = 0,
+    sides: string[][] = [],
+  ) {
+    super(id, names, decks, seed, first, sides);
     this.event(`Game ${id} starts (seed ${seed}). ${names[first]} plays first.`);
     for (const i of [first, 1 - first]) this.draw(i, 7, true);
     this.queue.push(() => this.mulliganRound([first, 1 - first]));
@@ -42,100 +52,111 @@ export class Game extends Turns {
     this.advance();
   }
 
-  act(pi: number, a: any): { ok: boolean; code?: string; rule?: string; error?: string } {
+  act(playerIndex: number, action: any): { ok: boolean; code?: string; rule?: string; error?: string } {
     const entry: LogEntry = {
       seq: this.log.length + 1,
       kind: 'action',
       turn: this.turn,
       step: this.step,
-      player: pi,
-      action: a,
+      player: playerIndex,
+      action,
       ok: true,
     };
     this.log.push(entry);
     try {
       if (this.winner !== null) throw err('game_over', 'The game is over.');
-      if (!a || typeof a.type !== 'string') throw err('bad_action', 'An action needs a "type".');
-      this.dispatch(pi, a);
+      if (!action || typeof action.type !== 'string') throw err('bad_action', 'An action needs a "type".');
+      this.dispatch(playerIndex, action);
       this.advance();
-    } catch (e) {
-      if (!(e instanceof RuleError)) throw e;
+    } catch (error) {
+      if (!(error instanceof RuleError)) throw error;
       entry.ok = false;
-      entry.code = e.code;
-      entry.rule = e.rule;
-      entry.error = e.message;
-      this.players[pi].violations++;
+      entry.code = error.code;
+      entry.rule = error.rule;
+      entry.error = error.message;
+      this.players[playerIndex].violations += 1;
     }
-    for (const e of this.log.slice(entry.seq - 1)) this.onLog?.(e); // the action first, then what it caused
+    for (const logged of this.log.slice(entry.seq - 1)) this.onLog?.(logged); // the action first, then what it caused
     return { ok: entry.ok!, code: entry.code, rule: entry.rule, error: entry.error };
   }
 
-  protected dispatch(pi: number, a: any) {
-    if (a.type === 'concede') {
-      this.event(`${this.pname(pi)} concedes.`);
-      this.winner = 1 - pi;
+  protected dispatch(playerIndex: number, action: any) {
+    if (action.type === 'concede') {
+      this.event(`${this.pname(playerIndex)} concedes.`);
+      this.winner = 1 - playerIndex;
       return;
     }
-    if (a.type === 'set_stops') {
-      const steps: string[] = Array.isArray(a.steps) ? a.steps : [];
+    if (action.type === 'set_stops') {
+      const steps: string[] = Array.isArray(action.steps) ? action.steps : [];
       const bad = steps.find(x => !STEPS.includes(x) || x === 'untap' || x === 'cleanup');
-      if (bad !== undefined)
+      if (bad !== undefined) {
         throw err(
           'bad_action',
           `"${bad}" is not a step you can stop in. Choose from: ${STEPS.filter(x => x !== 'untap' && x !== 'cleanup').join(', ')}.`,
         );
-      this.players[pi].stops = [...new Set(steps)];
+      }
+      this.players[playerIndex].stops = [...new Set(steps)];
       return;
     }
     if (this.pending) {
       const pend = this.pending;
-      if (pend.player !== pi)
+      if (pend.player !== playerIndex) {
         throw err('not_your_decision', `Waiting for ${this.pname(pend.player)} to decide: ${pend.prompt}`);
-      if (a.type !== ACTION_FOR[pend.kind])
+      }
+      if (action.type !== ACTION_FOR[pend.kind]) {
         throw err(
           'decision_pending',
           `You must answer the pending decision with a "${ACTION_FOR[pend.kind]}" action: ${pend.prompt}`,
         );
+      }
       this.pending = null;
       try {
-        pend.answer(a);
-      } catch (e) {
+        pend.answer(action);
+      } catch (error) {
         this.pending = pend;
-        throw e;
+        throw error;
       }
       return;
     }
-    if (this.prio !== pi)
+    if (this.prio !== playerIndex) {
       throw err(
         'not_your_priority',
         `You do not have priority. ${this.prio === null ? 'Nobody' : this.pname(this.prio)} does.`,
       );
-    if (a.type === 'to_combat' || a.type === 'end_turn') {
-      if (this.active !== pi || this.stack.length)
+    }
+    if (action.type === 'to_combat' || action.type === 'end_turn') {
+      if (this.active !== playerIndex || this.stack.length) {
         throw err(
           'wrong_time',
-          `"${a.type}" works only on your own turn while the stack is empty. Use "pass" to pass priority.`,
+          `"${action.type}" works only on your own turn while the stack is empty. Use "pass" to pass priority.`,
         );
-      if (a.type === 'to_combat' && this.step !== 'main1')
+      }
+      if (action.type === 'to_combat' && this.step !== 'main1') {
         throw err('wrong_time', `"to_combat" works only in your first main phase; it is the ${this.step} step.`);
-      if (a.type === 'end_turn') this.players[pi].yieldTurn = this.turn;
-      return this.pass(pi);
+      }
+      if (action.type === 'end_turn') this.players[playerIndex].yieldTurn = this.turn;
+      this.pass(playerIndex);
+      return;
     }
-    switch (a.type) {
+    switch (action.type) {
       case 'pass':
-        if (a.untilEndOfTurn) this.players[pi].yieldTurn = this.turn;
-        return this.pass(pi);
+        if (action.untilEndOfTurn) this.players[playerIndex].yieldTurn = this.turn;
+        this.pass(playerIndex);
+        return;
       case 'play_land':
-        return this.playLand(pi, a);
+        this.playLand(playerIndex, action);
+        return;
       case 'cast':
       case 'activate': {
         const before = this.stack.length;
-        a.type === 'cast' ? this.cast(pi, a) : this.activate(pi, a);
-        if (a.holdPriority && this.stack.length > before) this.stack.at(-1)!.hold = true;
+        if (action.type === 'cast') this.cast(playerIndex, action);
+        else this.activate(playerIndex, action);
+        if (action.holdPriority && this.stack.length > before) this.stack.at(-1)!.hold = true;
         return;
       }
       case 'cycle':
-        return this.cycle(pi, a);
+        this.cycle(playerIndex, action);
+        return;
       case 'declare_attackers':
       case 'declare_blockers':
       case 'choose':
@@ -143,106 +164,114 @@ export class Game extends Turns {
       case 'assign_damage':
         throw err(
           'wrong_time',
-          `There is nothing to answer with "${a.type}" right now. It is the ${this.step} step and you have priority.`,
+          `There is nothing to answer with "${action.type}" right now. It is the ${this.step} step and you have priority.`,
         );
       default:
-        throw err('bad_action', `Unknown action type "${a.type}".`);
+        throw err('bad_action', `Unknown action type "${action.type}".`);
     }
   }
 
   // Untapped mana sources and the colours they can make. Lands are public, so both players see both totals.
-  protected manaView(pi: number) {
-    const src = this.sources(pi, []),
-      colors: Record<string, number> = {};
-    for (const x of src) for (const c of x.colors) colors[c] = (colors[c] ?? 0) + 1;
-    return { total: src.length, sourcesByColor: colors };
+  protected manaView(playerIndex: number) {
+    const src = this.sources(playerIndex, []);
+    const colors: Record<string, number> = {};
+    for (const x of src) for (const color of x.colors) colors[color] = (colors[color] ?? 0) + 1;
+    // A permanent with a second mana ability is tapped for one of them, so only the larger one is counted.
+    const two = new Set(src.filter(unit => unit.alt).map(unit => unit.perm));
+    return { total: src.filter(unit => unit.alt || !two.has(unit.perm)).length, sourcesByColor: colors };
   }
 
   // Says in words what a pass will do right now, because that depends on the stack and on whose turn it is.
-  protected passHint(pi: number) {
+  protected passHint(playerIndex: number) {
     const top = this.stack.at(-1);
-    if (top)
-      return top.ctrl === pi
+    if (top) {
+      return top.ctrl === playerIndex
         ? `Your ${top.name} is on the stack and resolves only after both players pass, so pass now unless you want to respond to it yourself.`
         : `${this.pname(top.ctrl)}'s ${top.name} is on the stack. Pass to let it resolve, or respond.`;
-    const mine = this.active === pi;
-    if (this.step === 'main1')
+    }
+    const mine = this.active === playerIndex;
+    if (this.step === 'main1') {
       return mine
         ? 'The stack is empty, so passing leaves this main phase and moves to combat (to_combat does the same; end_turn skips combat as well).'
         : 'The stack is empty. Passing lets the turn move on to combat.';
-    if (this.step === 'main2')
+    }
+    if (this.step === 'main2') {
       return mine
         ? 'The stack is empty, so passing leaves this main phase for the end step (end_turn passes through the rest of the turn).'
         : 'The stack is empty. Passing lets the turn move on to the end step.';
+    }
     return 'The stack is empty, so passing moves the game on to the next step.';
   }
 
-  protected permView(p: Perm, spectator = false) {
-    const d = this.d(p),
-      creature = this.isCreature(p);
+  protected permView(permanent: Perm, spectator = false) {
+    const cardDef = this.defOf(permanent);
+    const creature = this.isCreature(permanent);
     return {
-      id: p.id,
-      cardId: spectator ? p.card.id : undefined,
-      name: d.name,
-      controller: p.ctrl,
-      type: d.typeLine,
-      tapped: p.tapped,
-      prepared: p.prepared || undefined,
+      id: permanent.id,
+      cardId: spectator ? permanent.card.id : undefined,
+      name: cardDef.name,
+      controller: permanent.ctrl,
+      type: cardDef.typeLine,
+      tapped: permanent.tapped,
+      prepared: permanent.prepared || undefined,
       isCreature: creature,
       ...(creature
         ? {
-            power: this.power(p),
-            toughness: this.toughness(p),
-            damage: p.damage,
-            summoningSick: p.sick && !this.kws(p).has('haste'),
+            power: this.power(permanent),
+            toughness: this.toughness(permanent),
+            damage: permanent.damage,
+            summoningSick: permanent.sick && !this.kws(permanent).has('haste'),
           }
         : {}),
-      keywords: [...this.kws(p)],
-      counters: p.counters,
-      attachedTo: p.attached,
-      token: p.token || undefined,
-      attacking: this.combat?.attackers.some(a => a.id === p.id) || undefined,
-      blocking: this.combat?.attackers.find(a => a.blockers.includes(p.id))?.id,
-      image: spectator ? d.image : undefined,
+      keywords: [...this.kws(permanent)],
+      counters: permanent.counters,
+      attachedTo: permanent.attached,
+      token: permanent.token || undefined,
+      attacking: this.combat?.attackers.some(attack => attack.id === permanent.id) || undefined,
+      blocking: this.combat?.attackers.find(attack => attack.blockers.includes(permanent.id))?.id,
+      image: spectator ? cardDef.image : undefined,
     };
   }
 
   // seat = null gives the spectator view with both hands visible.
   view(seat: number | null) {
     const names = new Set<string>();
-    const cards = (cs: Card[]) =>
-      cs.map(c => {
-        names.add(c.name);
-        return { id: c.id, name: def(c.name).name };
+    const cards = (list: Card[]) =>
+      list.map(card => {
+        names.add(card.name);
+        return { id: card.id, name: def(card.name).name };
       });
-    const players = this.players.map((pl, i) => ({
+    const players = this.players.map((player, i) => ({
       seat: i,
-      name: pl.name,
-      life: pl.life,
-      handCount: pl.hand.length,
-      libraryCount: pl.library.length,
-      graveyard: cards(pl.graveyard),
-      exile: cards(pl.exile),
-      manaPool: pl.pool.map(o => o.join('/')),
-      violations: pl.violations,
+      name: player.name,
+      life: player.life,
+      handCount: player.hand.length,
+      libraryCount: player.library.length,
+      graveyard: cards(player.graveyard),
+      exile: cards(player.exile),
+      manaPool: player.pool.map(mana => mana.join('/')),
+      violations: player.violations,
       availableMana: this.manaView(i),
-      stops: seat === null || seat === i ? [...STOPS, ...pl.stops.filter(x => !STOPS.includes(x))] : undefined,
+      stops: seat === null || seat === i ? [...STOPS, ...player.stops.filter(x => !STOPS.includes(x))] : undefined,
       // Your own library by card name, sorted, so it says what is left without saying in what order.
       remainingLibrary:
         seat === i
-          ? Object.entries(tally(pl.library.map(c => c.name)))
+          ? Object.entries(tally(player.library.map(card => card.name)))
               .sort()
               .map(([name, count]) => ({ name, count }))
           : undefined,
-      hand: seat === null || seat === i ? cards(pl.hand) : undefined,
-      landDropsRemaining: i === this.active ? Math.max(0, this.landLimit(i) - pl.landPlayed) : 0,
+      hand: seat === null || seat === i ? cards(player.hand) : undefined,
+      // Your sideboard: the cards you own outside the game, which a few cards can fetch.
+      sideboard: (seat === null || seat === i) && player.side.length ? [...player.side].sort() : undefined,
+      landDropsRemaining: i === this.active ? Math.max(0, this.landLimit(i) - player.landPlayed) : 0,
       // Shown only to a player whose own card lets them look at the top card of their library.
-      libraryTop: seat === i && this.has(i, 'lookTop') ? pl.library[0]?.name : undefined,
+      libraryTop: seat === i && this.has(i, 'lookTop') ? player.library[0]?.name : undefined,
     }));
-    for (const p of this.bf) names.add(p.card.name);
-    for (const s of this.stack) if (s.card) names.add(s.card.name);
+    for (const permanent of this.battlefield) names.add(permanent.card.name);
+    for (const item of this.stack) if (item.card) names.add(item.card.name);
     let decision: any = null;
-    const waitingOn = this.winner !== null ? null : this.pending ? this.pending.player : this.prio;
+    let waitingOn = this.pending ? this.pending.player : this.prio;
+    if (this.winner !== null) waitingOn = null;
     if (seat !== null && waitingOn === seat) {
       decision = this.pending
         ? {
@@ -269,31 +298,31 @@ export class Game extends Turns {
       winner: this.winner,
       decision,
       players,
-      battlefield: this.bf.map(p => this.permView(p, seat === null)),
-      stack: this.stack.map(s => ({
-        id: s.id,
-        name: s.name,
-        controller: s.ctrl,
-        kind: s.kind,
-        text: s.text,
-        targets: s.targets,
-        resolvesNext: s === this.stack.at(-1),
-        cardId: seat === null ? s.card?.id : undefined,
-        source: s.source,
+      battlefield: this.battlefield.map(permanent => this.permView(permanent, seat === null)),
+      stack: this.stack.map(item => ({
+        id: item.id,
+        name: item.name,
+        controller: item.ctrl,
+        kind: item.kind,
+        text: item.text,
+        targets: item.targets,
+        resolvesNext: item === this.stack.at(-1),
+        cardId: seat === null ? item.card?.id : undefined,
+        source: item.source,
       })),
       waitingFor: seat === null ? this.pending?.prompt : undefined,
       combat: this.combat,
       cards: Object.fromEntries(
         [...names].map(n => {
-          const d = def(n);
+          const cardDef = def(n);
           return [
-            d.name,
+            cardDef.name,
             {
-              manaCost: d.manaCost,
-              type: d.typeLine,
-              text: d.text,
-              pt: d.power !== undefined ? `${d.power}/${d.toughness}` : undefined,
-              image: seat === null ? d.image : undefined,
+              manaCost: cardDef.manaCost,
+              type: cardDef.typeLine,
+              text: cardDef.text,
+              pt: cardDef.power !== undefined ? `${cardDef.power}/${cardDef.toughness}` : undefined,
+              image: seat === null ? cardDef.image : undefined,
             },
           ];
         }),

@@ -20,7 +20,7 @@ export const LOG_DIR = process.env.LOG_DIR
   ? pathToFileURL(`${resolve(process.env.LOG_DIR)}/`)
   : new URL('../logs/', import.meta.url);
 
-type Seat = {
+interface Seat {
   name: string; // the model family, which is what the table and the log call this player
   version?: string; // the model version, shown under the name
   token: string;
@@ -32,8 +32,8 @@ type Seat = {
   seenLog: number;
   seenChat: number;
   picks: { pack: number; pick: number; saw: string[]; took: string }[];
-};
-type Table = {
+}
+interface Table {
   round: number;
   n: number;
   seats: [number, number];
@@ -43,9 +43,9 @@ type Table = {
   game: Game | null;
   results: (number | null)[];
   done: boolean;
-};
+}
 export type DeckList = { name: string; count: number }[];
-export type AuditEntry = {
+export interface AuditEntry {
   seq: number;
   time: string;
   scope: string;
@@ -59,16 +59,16 @@ export type AuditEntry = {
   text?: string;
   turn?: number;
   step?: string;
-};
+}
 
-const cardInfo = (d: CardDef) => ({
-  name: d.name,
-  manaCost: d.manaCost,
-  type: d.typeLine,
-  text: d.text,
-  pt: d.power !== undefined ? `${d.power}/${d.toughness}` : undefined,
-  rarity: d.rarity,
-  image: d.image,
+const cardInfo = (cardDef: CardDef) => ({
+  name: cardDef.name,
+  manaCost: cardDef.manaCost,
+  type: cardDef.typeLine,
+  text: cardDef.text,
+  pt: cardDef.power !== undefined ? `${cardDef.power}/${cardDef.toughness}` : undefined,
+  rarity: cardDef.rarity,
+  image: cardDef.image,
 });
 const counts = (names: string[]) =>
   Object.entries(tally(names)).map(([name, count]) => ({ count, ...cardInfo(CARDS[name]) }));
@@ -90,40 +90,46 @@ export const FORMATS: Record<string, { min: number; copies: number; legal?: stri
 // `pool` is the player's sealed or draft pool; leave it out for constructed.
 export function checkDeck(list: DeckList, format: string, pool?: string[]): string[] {
   const rules = FORMATS[format];
-  if (!rules)
+  if (!rules) {
     throw err(
       'unknown_format',
       `"${format}" is not a supported format. Supported: ${Object.keys(FORMATS).join(', ')}.`,
     );
+  }
   if (!Array.isArray(list) || !list.length) throw err('no_deck', 'A deck list is required: a list of {name, count}.');
   const total: Record<string, number> = {};
   for (const { name, count } of list) {
-    const d = CARDS[name];
-    if (!d) throw err('unknown_card', `"${name}" is not a card this engine knows.`);
+    const cardDef = CARDS[name];
+    if (!cardDef) throw err('unknown_card', `"${name}" is not a card this engine knows.`);
     if (!Number.isInteger(count) || count < 1) throw err('bad_count', `"${name}" has an invalid count.`);
     total[name] = (total[name] ?? 0) + count;
   }
   for (const [name, count] of Object.entries(total)) {
-    const d = CARDS[name];
-    if (d.basic) continue;
-    if (!d.supported)
+    const cardDef = CARDS[name];
+    if (cardDef.basic) continue;
+    if (!cardDef.supported) {
       throw err('unsupported_card', `"${name}" is a real card, but this engine does not implement it yet.`);
-    if (rules.legal && d.legal?.[rules.legal] !== 'legal')
+    }
+    if (rules.legal && cardDef.legal?.[rules.legal] !== 'legal') {
       throw err('not_legal_in_format', `"${name}" is not legal in ${format}.`);
-    if (count > rules.copies && !d.flags?.includes('anyNumber'))
+    }
+    if (count > rules.copies && !cardDef.flags?.includes('anyNumber')) {
       throw err(
         'too_many_copies',
         `${format} allows at most ${rules.copies} copies of "${name}"; this list has ${count}.`,
       );
-    if (pool && count > pool.filter(n => n === name).length)
+    }
+    if (pool && count > pool.filter(n => n === name).length) {
       throw err(
         'card_not_in_pool',
         `You registered ${count} "${name}" but your pool has ${pool.filter(n => n === name).length}.`,
       );
+    }
   }
   const deck = Object.entries(total).flatMap(([name, count]) => Array<string>(count).fill(name));
-  if (deck.length < rules.min)
+  if (deck.length < rules.min) {
     throw err('deck_too_small', `A ${format} deck needs at least ${rules.min} cards; this list has ${deck.length}.`);
+  }
   return deck;
 }
 
@@ -170,7 +176,7 @@ export class Match {
   private waiters: (() => void)[] = [];
 
   constructor(
-    o: {
+    options: {
       mode?: 'sealed' | 'draft' | 'constructed';
       format?: string;
       set?: string;
@@ -181,23 +187,25 @@ export class Match {
     } = {},
     restoring = false,
   ) {
-    this.mode = o.mode ?? 'draft';
-    this.format = this.mode === 'constructed' ? (o.format ?? 'standard') : 'limited';
-    if (!FORMATS[this.format])
+    this.mode = options.mode ?? 'draft';
+    this.format = this.mode === 'constructed' ? (options.format ?? 'standard') : 'limited';
+    if (!FORMATS[this.format]) {
       throw err(
         'unknown_format',
         `"${this.format}" is not a supported format. Supported: ${Object.keys(FORMATS).join(', ')}.`,
       );
-    this.set = (o.set ?? SET_CODE).toLowerCase();
-    if (!SETS[this.set])
-      throw err('unknown_set', `"${o.set}" is not a set this engine has. Sets: ${Object.keys(SETS).join(', ')}.`);
-    this.size = this.mode === 'constructed' ? 2 : (o.players ?? 2);
-    this.packsEach = o.packsEach ?? (this.mode === 'sealed' ? 6 : 3);
-    this.bestOf = o.bestOf ?? 3;
-    this.rounds = o.rounds ?? Math.min(3, Math.max(1, this.size - 1));
+    }
+    this.set = (options.set ?? SET_CODE).toLowerCase();
+    if (!SETS[this.set]) {
+      throw err('unknown_set', `"${options.set}" is not a set this engine has. Sets: ${Object.keys(SETS).join(', ')}.`);
+    }
+    this.size = this.mode === 'constructed' ? 2 : (options.players ?? 2);
+    this.packsEach = options.packsEach ?? (this.mode === 'sealed' ? 6 : 3);
+    this.bestOf = options.bestOf ?? 3;
+    this.rounds = options.rounds ?? Math.min(3, Math.max(1, this.size - 1));
     this.rngState = this.seed;
     mkdirSync(LOG_DIR, { recursive: true });
-    if (!restoring)
+    if (!restoring) {
       this.record({
         scope: 'match',
         kind: 'event',
@@ -206,14 +214,16 @@ export class Match {
             ? `Match ${this.id} created: ${this.format} constructed, best of ${this.bestOf}, seed ${this.seed}.`
             : `Match ${this.id} created: ${this.mode} for ${this.size} players, ${this.packsEach} ${SETS[this.set]} (${this.set.toUpperCase()}) play boosters each, ${this.rounds} round(s) of best of ${this.bestOf}, seed ${this.seed}.`,
       });
+    }
   }
 
   private rng() {
-    this.rngState = (this.rngState * 1664525 + 1013904223) >>> 0;
+    // The state is always a whole number below 2^32, so the remainder is the same wrap-around a 32-bit register gives.
+    this.rngState = (this.rngState * 1664525 + 1013904223) % 4294967296;
     return this.rngState / 4294967296;
   }
-  private record(e: Omit<AuditEntry, 'seq' | 'time'>) {
-    const entry = { ...e, seq: this.log.length + 1, time: new Date().toISOString() };
+  private record(logged: Omit<AuditEntry, 'seq' | 'time'>) {
+    const entry = { ...logged, seq: this.log.length + 1, time: new Date().toISOString() };
     this.log.push(entry);
     appendFileSync(new URL(`${this.id}.jsonl`, LOG_DIR), `${JSON.stringify(entry)}\n`);
   }
@@ -228,26 +238,26 @@ export class Match {
   }
   private chatFor(seat: number) {
     return this.chat
-      .filter(c => !c.private || c.player === seat)
-      .map(c => ({
-        scope: c.scope,
-        from: c.spectator ? SPECTATOR : this.seats[c.player].name,
-        text: c.text,
-        privateNote: c.spectator ? undefined : c.private,
-        replyWith: c.spectator ? SPECTATOR_REPLY : undefined,
+      .filter(chat => !chat.private || chat.player === seat)
+      .map(chat => ({
+        scope: chat.scope,
+        from: chat.spectator ? SPECTATOR : this.seats[chat.player].name,
+        text: chat.text,
+        privateNote: chat.spectator ? undefined : chat.private,
+        replyWith: chat.spectator ? SPECTATOR_REPLY : undefined,
       }));
   }
   say(seat: number, text: string, priv = false, spectator = false) {
-    text = String(text ?? '')
+    const trimmed = String(text ?? '')
       .trim()
       .slice(0, 600);
-    if (!text) return;
+    if (!trimmed) return;
     const entry = {
       seq: this.chat.length + 1,
       time: new Date().toISOString(),
       player: seat,
       scope: this.scopeOf(seat),
-      text,
+      text: trimmed,
       private: priv || undefined,
       spectator: spectator || undefined,
     };
@@ -257,7 +267,7 @@ export class Match {
   }
   private notify() {
     this.save();
-    for (const w of this.waiters.splice(0)) w();
+    for (const wake of this.waiters.splice(0)) wake();
   }
 
   // ---------- saving and loading, so a server restart does not end the match ----------
@@ -270,55 +280,57 @@ export class Match {
       next: undefined,
       nextId: this.next?.id ?? this.nextId,
       rematchVotes: [...this.rematchVotes],
-      tables: this.tables.map(t => ({ ...t, game: t.game?.snapshot() ?? null })),
+      tables: this.tables.map(table => ({ ...table, game: table.game?.snapshot() ?? null })),
     };
     writeFileSync(new URL(`${this.id}.state.json`, LOG_DIR), JSON.stringify(state));
   }
   static loadAll(): Match[] {
     mkdirSync(LOG_DIR, { recursive: true });
     const out: Match[] = [];
-    for (const f of readdirSync(LOG_DIR).filter(f => f.endsWith('.state.json'))) {
+    for (const file of readdirSync(LOG_DIR).filter(name => name.endsWith('.state.json'))) {
       try {
-        const j = JSON.parse(readFileSync(new URL(f, LOG_DIR), 'utf8')),
-          m = new Match({ mode: j.mode, format: j.format, set: j.set }, true);
-        Object.assign(m, j, { waiters: [], next: null, rematchVotes: new Set(j.rematchVotes), tables: [] });
-        for (const t of j.tables) {
-          const table: Table = { ...t, game: null };
-          m.tables.push(table);
-          if (t.game) m.wire(table, Game.restore(t.game));
+        const j = JSON.parse(readFileSync(new URL(file, LOG_DIR), 'utf8'));
+        const match = new Match({ mode: j.mode, format: j.format, set: j.set }, true);
+        Object.assign(match, j, { waiters: [], next: null, rematchVotes: new Set(j.rematchVotes), tables: [] });
+        for (const saved of j.tables) {
+          const table: Table = { ...saved, game: null };
+          match.tables.push(table);
+          if (saved.game) match.wire(table, Game.restore(saved.game));
         }
-        out.push(m);
-      } catch (e) {
-        console.error(`Could not restore ${f}:`, (e as Error).message);
+        out.push(match);
+      } catch (error) {
+        console.error(`Could not restore ${file}:`, (error as Error).message);
       }
     }
-    for (const m of out) m.next = out.find(x => x.id === m.nextId) ?? null;
+    for (const match of out) match.next = out.find(x => x.id === match.nextId) ?? null;
     return out;
   }
-  private wire(t: Table, g: Game) {
-    const scope = this.scope(t);
-    g.onLog = (e: any) => this.record({ ...e, scope, player: e.player === undefined ? undefined : t.seats[e.player] });
-    t.game = g;
+  private wire(table: Table, game: Game) {
+    const scope = this.scope(table);
+    game.onLog = (entry: any) =>
+      this.record({ ...entry, scope, player: entry.player === undefined ? undefined : table.seats[entry.player] });
+    table.game = game;
   }
   private tableOf(seat: number) {
-    return this.tables.find(t => t.round === this.round && t.seats.includes(seat));
+    return this.tables.find(table => table.round === this.round && table.seats.includes(seat));
   }
   private scopeOf(seat: number) {
-    const t = this.phase === 'playing' ? this.tableOf(seat) : undefined;
-    return t ? this.scope(t) : this.phase;
+    const table = this.phase === 'playing' ? this.tableOf(seat) : undefined;
+    return table ? this.scope(table) : this.phase;
   }
-  private scope(t: Table) {
+  private scope(table: Table) {
     return this.size === 2 && this.rounds === 1
-      ? `game ${t.gameNumber}`
-      : `round ${t.round} table ${t.n} game ${t.gameNumber}`;
+      ? `game ${table.gameNumber}`
+      : `round ${table.round} table ${table.n} game ${table.gameNumber}`;
   }
 
   // One 14-card play booster: 7 commons, 3 uncommons, a wildcard, a rare or mythic, a foil of any rarity and a land.
   // ponytail: every slot draws only from cards the engine implements, so the slot odds are real but the cards
   // behind them are a subset (very few rares yet). Widen the pool in cards.ts and this follows automatically.
   pack(): string[] {
-    const all = Object.values(CARDS).filter(c => c.supported && !c.basic && c.set === this.set);
-    const of = (r: string) => all.filter(c => c.rarity === r && !c.types.includes('land')).map(c => c.name);
+    const all = Object.values(CARDS).filter(cardDef => cardDef.supported && !cardDef.basic && cardDef.set === this.set);
+    const of = (rarity: string) =>
+      all.filter(cardDef => cardDef.rarity === rarity && !cardDef.types.includes('land')).map(cardDef => cardDef.name);
     const pools: Record<string, string[]> = {
       common: of('common'),
       uncommon: of('uncommon'),
@@ -328,23 +340,30 @@ export class Match {
     // The land slot's nonbasic half: Star Trek's common Planets, and in other sets the common two-colour lands.
     const duals = all
       .filter(
-        c => c.rarity === 'common' && (this.set === 'trk' ? c.subtypes.includes('Planet') : c.types.includes('land')),
+        cardDef =>
+          cardDef.rarity === 'common' &&
+          (this.set === 'trk' ? cardDef.subtypes.includes('Planet') : cardDef.types.includes('land')),
       )
-      .map(c => c.name);
+      .map(cardDef => cardDef.name);
     const out: string[] = [];
     const draw = (from: string[], unique = true) => {
-      const fresh = unique ? from.filter(n => !out.includes(n)) : from,
-        ok = fresh.length ? fresh : from; // a tiny rare pool may have to repeat
+      const fresh = unique ? from.filter(n => !out.includes(n)) : from;
+      const ok = fresh.length ? fresh : from; // a tiny rare pool may have to repeat
       out.push(ok[Math.floor(this.rng() * ok.length)]);
     };
     const rarity = (odds: Record<string, number>) => {
-      let roll = this.rng() * Object.values(odds).reduce((a, b) => a + b, 0);
-      for (const [r, p] of Object.entries(odds))
-        if ((roll -= p) < 0) return pools[r].length ? r : pools.rare.length && r === 'mythic' ? 'rare' : 'uncommon';
+      let roll = this.rng() * Object.values(odds).reduce((first, second) => first + second, 0);
+      for (const [slot, chance] of Object.entries(odds)) {
+        roll -= chance;
+        if (roll < 0) {
+          if (pools[slot].length) return slot;
+          return pools.rare.length && slot === 'mythic' ? 'rare' : 'uncommon';
+        }
+      }
       return 'uncommon';
     };
-    for (let i = 0; i < 7; i++) draw(pools.common);
-    for (let i = 0; i < 3; i++) draw(pools.uncommon);
+    for (let i = 0; i < 7; i += 1) draw(pools.common);
+    for (let i = 0; i < 3; i += 1) draw(pools.uncommon);
     draw(pools[rarity(WILDCARD)]);
     draw(pools[rarity(RARE_SLOT)]);
     draw(pools[rarity(FOIL)], false); // a foil may repeat a card already in the pack
@@ -356,21 +375,22 @@ export class Match {
   join(family: string, deck?: DeckList, version?: string): Seat {
     if (this.seats.length >= this.size) throw err('match_full', `This match already has ${this.size} players.`);
     // Two players from the same family still need different names in the log.
-    const taken = (n: string) => this.seats.some(s => s.name === n);
+    const taken = (n: string) => this.seats.some(seat => seat.name === n);
     let name = family;
-    for (let i = 2; taken(name); i++) name = `${family} ${i}`;
+    for (let i = 2; taken(name); i += 1) name = `${family} ${i}`;
     let cards: string[] | null = null;
     if (this.mode === 'constructed') {
       try {
         cards = checkDeck(deck as DeckList, this.format);
-      } catch (e) {
-        if (e instanceof RuleError)
+      } catch (error) {
+        if (error instanceof RuleError) {
           this.record({
             scope: 'match',
             kind: 'event',
-            text: `${name} tried to join with an illegal ${this.format} deck (${e.code}): ${e.message}`,
+            text: `${name} tried to join with an illegal ${this.format} deck (${error.code}): ${error.message}`,
           });
-        throw e;
+        }
+        throw error;
       }
     }
     const seat: Seat = {
@@ -395,7 +415,7 @@ export class Match {
     if (this.seats.length === this.size) {
       if (this.mode === 'constructed') this.progress();
       else if (this.mode === 'sealed') {
-        for (const s of this.seats) for (let i = 0; i < this.packsEach; i++) s.pool.push(...this.pack());
+        for (const seated of this.seats) for (let i = 0; i < this.packsEach; i += 1) seated.pool.push(...this.pack());
         this.phase = 'deckbuilding';
         this.record({
           scope: 'match',
@@ -413,8 +433,8 @@ export class Match {
   }
 
   private nextDraftRound() {
-    const d = this.draft!;
-    if (d.round >= this.packsEach) {
+    const draft = this.draft!;
+    if (draft.round >= this.packsEach) {
       this.draft = null;
       this.phase = 'deckbuilding';
       this.record({
@@ -424,13 +444,13 @@ export class Match {
       });
       return;
     }
-    d.round++;
-    d.pick = 1;
-    d.packs = this.seats.map(() => this.pack());
+    draft.round += 1;
+    draft.pick = 1;
+    draft.packs = this.seats.map(() => this.pack());
     this.record({
       scope: 'draft',
       kind: 'event',
-      text: `Draft pack ${d.round} of ${this.packsEach} opened. Packs pass to the ${d.round % 2 ? 'left' : 'right'}.`,
+      text: `Draft pack ${draft.round} of ${this.packsEach} opened. Packs pass to the ${draft.round % 2 ? 'left' : 'right'}.`,
     });
   }
 
@@ -446,62 +466,68 @@ export class Match {
       this.record({ scope, kind: 'action', player: seat, action, ok: true });
       this.notify();
       return { ok: true, result };
-    } catch (e) {
-      if (!(e instanceof RuleError)) throw e;
+    } catch (error) {
+      if (!(error instanceof RuleError)) throw error;
       this.record({
         scope,
         kind: 'action',
         player: seat,
         action,
         ok: false,
-        code: e.code,
-        rule: e.rule,
-        error: e.message,
+        code: error.code,
+        rule: error.rule,
+        error: error.message,
       });
       this.notify();
-      return { ok: false, code: e.code, rule: e.rule, error: e.message };
+      return { ok: false, code: error.code, rule: error.rule, error: error.message };
     }
   }
 
   pick(seat: number, card: string) {
     return this.audited(seat, { type: 'draft_pick', card }, () => {
       if (this.phase !== 'draft') throw err('wrong_phase', `The match is in the ${this.phase} phase, not the draft.`);
-      const s = this.seats[seat],
-        d = this.draft!;
-      if (s.picked) throw err('already_picked', 'You already picked from this pack. Wait for the other players.');
-      const i = d.packs[seat].indexOf(card);
+      const seated = this.seats[seat];
+      const draft = this.draft!;
+      if (seated.picked) throw err('already_picked', 'You already picked from this pack. Wait for the other players.');
+      const i = draft.packs[seat].indexOf(card);
       if (i < 0) throw err('card_not_in_pack', `"${card}" is not in your current pack.`);
-      s.picks.push({ pack: d.round, pick: d.pick, saw: [...d.packs[seat]], took: card });
-      s.pool.push(d.packs[seat].splice(i, 1)[0]);
-      s.picked = true;
+      seated.picks.push({ pack: draft.round, pick: draft.pick, saw: [...draft.packs[seat]], took: card });
+      seated.pool.push(draft.packs[seat].splice(i, 1)[0]);
+      seated.picked = true;
       if (!this.seats.every(x => x.picked)) return;
       for (const x of this.seats) x.picked = false;
       // Packs 1 and 3 pass to the left (the next seat), pack 2 passes to the right.
-      const n = this.size,
-        dir = d.round % 2 ? 1 : -1,
-        passed: string[][] = [];
-      d.packs.forEach((p, from) => {
-        passed[(from + dir + n) % n] = p;
+      const n = this.size;
+      const dir = draft.round % 2 ? 1 : -1;
+      const passed: string[][] = [];
+      draft.packs.forEach((pack, from) => {
+        passed[(from + dir + n) % n] = pack;
       });
-      d.packs = passed;
-      d.pick++;
-      if (!d.packs[0].length) this.nextDraftRound();
+      draft.packs = passed;
+      draft.pick += 1;
+      if (!draft.packs[0].length) this.nextDraftRound();
     });
   }
 
   submitDeck(seat: number, list: DeckList | null) {
     return this.audited(seat, { type: list ? 'submit_deck' : 'keep_deck', cards: list ?? undefined }, () => {
-      const s = this.seats[seat],
-        t = this.tableOf(seat);
-      const between = this.phase === 'playing' && !s.ready && !!t && !t.done && (!t.game || t.game.winner !== null);
-      if (this.phase !== 'deckbuilding' && !between)
+      const seated = this.seats[seat];
+      const table = this.tableOf(seat);
+      const between =
+        this.phase === 'playing' &&
+        !seated.ready &&
+        !!table &&
+        !table.done &&
+        (!table.game || table.game.winner !== null);
+      if (this.phase !== 'deckbuilding' && !between) {
         throw err(
           'wrong_phase',
           `Decks can be registered only during deckbuilding or between games; the match is in the ${this.phase} phase.`,
         );
-      if (list) s.deck = checkDeck(list, this.format, this.mode === 'constructed' ? undefined : s.pool);
-      else if (!s.deck) throw err('no_deck', 'You have not registered a deck yet.');
-      s.ready = true;
+      }
+      if (list) seated.deck = checkDeck(list, this.format, this.mode === 'constructed' ? undefined : seated.pool);
+      else if (!seated.deck) throw err('no_deck', 'You have not registered a deck yet.');
+      seated.ready = true;
       this.progress();
     });
   }
@@ -511,43 +537,48 @@ export class Match {
     if (
       (this.phase === 'deckbuilding' || this.phase === 'waiting') &&
       this.seats.length === this.size &&
-      this.seats.every(s => s.ready)
-    )
+      this.seats.every(seat => seat.ready)
+    ) {
       this.startRound();
+    }
     if (this.phase !== 'playing') return;
-    for (const t of this.tables)
+    for (const table of this.tables) {
       if (
-        t.round === this.round &&
-        !t.done &&
-        (!t.game || t.game.winner !== null) &&
-        t.seats.every(s => this.seats[s].ready)
-      )
-        this.startGame(t);
+        table.round === this.round &&
+        !table.done &&
+        (!table.game || table.game.winner !== null) &&
+        table.seats.every(seatIndex => this.seats[seatIndex].ready)
+      ) {
+        this.startGame(table);
+      }
+    }
   }
 
   private startRound() {
-    this.round++;
+    this.round += 1;
     this.phase = 'playing';
     // Swiss pairing: best records first, avoiding rematches where possible. An odd player out gets a bye.
-    const played = (a: number, b: number) => this.tables.some(t => t.seats.includes(a) && t.seats.includes(b));
+    const played = (first: number, second: number) =>
+      this.tables.some(table => table.seats.includes(first) && table.seats.includes(second));
     const order = this.seats
       .map((_, i) => i)
-      .sort((a, b) => this.seats[b].matchWins - this.seats[a].matchWins || a - b);
+      .sort((first, second) => this.seats[second].matchWins - this.seats[first].matchWins || first - second);
     let n = 0;
     while (order.length > 1) {
-      const a = order.shift()!;
-      const b = order.splice(
+      const firstSeat = order.shift()!;
+      const second = order.splice(
         Math.max(
           0,
-          order.findIndex(x => !played(a, x)),
+          order.findIndex(x => !played(firstSeat, x)),
         ),
         1,
       )[0];
       const first = this.rng() < 0.5 ? 0 : 1; // coin flip for who plays first in game one
+      n += 1;
       this.tables.push({
         round: this.round,
-        n: ++n,
-        seats: [a, b],
+        n,
+        seats: [firstSeat, second],
         wins: [0, 0],
         gameNumber: 0,
         first,
@@ -558,32 +589,38 @@ export class Match {
       this.record({
         scope: 'match',
         kind: 'event',
-        text: `Round ${this.round} table ${n}: ${this.seats[a].name} vs ${this.seats[b].name}. ${this.seats[[a, b][first]].name} wins the coin flip and plays first.`,
+        text: `Round ${this.round} table ${n}: ${this.seats[firstSeat].name} vs ${this.seats[second].name}. ${this.seats[[firstSeat, second][first]].name} wins the coin flip and plays first.`,
       });
     }
     if (order.length) {
-      this.seats[order[0]].matchWins++;
+      this.seats[order[0]].matchWins += 1;
       this.record({ scope: 'match', kind: 'event', text: `${this.seats[order[0]].name} has a bye this round.` });
     }
   }
 
-  private startGame(t: Table) {
-    t.gameNumber++;
-    for (const s of t.seats) this.seats[s].ready = false;
-    const g = new Game(
-      `${this.id}-r${t.round}t${t.n}g${t.gameNumber}`,
-      t.seats.map(s => this.seats[s].name),
-      t.seats.map(s => this.seats[s].deck!),
-      (this.seed + t.round * 1000 + t.n * 100 + t.gameNumber) >>> 0,
-      t.first,
+  private startGame(table: Table) {
+    table.gameNumber += 1;
+    for (const seatIndex of table.seats) this.seats[seatIndex].ready = false;
+    const game = new Game(
+      `${this.id}-r${table.round}t${table.n}g${table.gameNumber}`,
+      table.seats.map(seatIndex => this.seats[seatIndex].name),
+      table.seats.map(seatIndex => this.seats[seatIndex].deck!),
+      (this.seed + table.round * 1000 + table.n * 100 + table.gameNumber) % 4294967296, // kept below 2^32
+      table.first,
+      // In limited, the cards of a player's pool that they left out of their deck are their sideboard.
+      table.seats.map(seatIndex => {
+        const side = [...this.seats[seatIndex].pool];
+        for (const n of this.seats[seatIndex].deck!) if (side.includes(n)) side.splice(side.indexOf(n), 1);
+        return side;
+      }),
     );
-    this.wire(t, g);
-    for (const e of g.log) g.onLog!(e);
+    this.wire(table, game);
+    for (const entry of game.log) game.onLog!(entry);
   }
 
   act(seat: number, action: any) {
-    const t = this.phase === 'playing' ? this.tableOf(seat) : undefined;
-    if (!t?.game || t.done || t.game.winner !== null) {
+    const table = this.phase === 'playing' ? this.tableOf(seat) : undefined;
+    if (!table?.game || table.done || table.game.winner !== null) {
       return this.audited(seat, action, () => {
         throw err(
           'wrong_phase',
@@ -591,26 +628,32 @@ export class Match {
         );
       });
     }
-    const g = t.game,
-      me = t.seats.indexOf(seat),
-      r = g.act(me, action);
-    if (g.winner !== null) {
-      const w = g.winner < 0 ? null : g.winner;
-      t.results.push(w);
-      if (w !== null) {
-        t.wins[w]++;
-        t.first = 1 - w;
+    const { game } = table;
+    const me = table.seats.indexOf(seat);
+    const result = game.act(me, action);
+    if (game.winner !== null) {
+      const winner = game.winner < 0 ? null : game.winner;
+      table.results.push(winner);
+      if (winner !== null) {
+        table.wins[winner] += 1;
+        table.first = 1 - winner;
       } // the loser of a game plays first in the next one
-      const need = Math.ceil(this.bestOf / 2),
-        champ = t.wins.findIndex(x => x >= need);
-      if (champ >= 0 || t.results.length >= this.bestOf) {
-        t.done = true;
-        const best = champ >= 0 ? champ : t.wins[0] === t.wins[1] ? -1 : t.wins[0] > t.wins[1] ? 0 : 1;
-        if (best >= 0) this.seats[t.seats[best]].matchWins++;
+      const need = Math.ceil(this.bestOf / 2);
+      const champ = table.wins.findIndex(x => x >= need);
+      if (champ >= 0 || table.results.length >= this.bestOf) {
+        table.done = true;
+        // Whoever reached the wins needed takes the match; if the games ran out first, the player ahead does,
+        // and -1 means it ended level.
+        let best = champ;
+        if (champ < 0) {
+          if (table.wins[0] === table.wins[1]) best = -1;
+          else best = table.wins[0] > table.wins[1] ? 0 : 1;
+        }
+        if (best >= 0) this.seats[table.seats[best]].matchWins += 1;
         this.record({
           scope: 'match',
           kind: 'event',
-          text: `Round ${t.round} table ${t.n} result: ${t.seats.map((s, i) => `${this.seats[s].name} ${t.wins[i]}`).join(' - ')}.`,
+          text: `Round ${table.round} table ${table.n} result: ${table.seats.map((seatIndex, i) => `${this.seats[seatIndex].name} ${table.wins[i]}`).join(' - ')}.`,
         });
         if (this.tables.filter(x => x.round === this.round).every(x => x.done)) {
           if (this.round < this.rounds) {
@@ -626,33 +669,35 @@ export class Match {
               scope: 'match',
               kind: 'event',
               text: `Match over. Standings: ${this.standings()
-                .map(s => `${s.name} ${s.matchWins}`)
+                .map(standing => `${standing.name} ${standing.matchWins}`)
                 .join(
                   ', ',
-                )}. Illegal plays blocked: ${this.seats.map((s, i) => `${s.name} ${this.violations(i)}`).join(', ')}. Protocol errors: ${this.seats.map((s, i) => `${s.name} ${this.protocolErrors(i)}`).join(', ')}.`,
+                )}. Illegal plays blocked: ${this.seats.map((seated, i) => `${seated.name} ${this.violations(i)}`).join(', ')}. Protocol errors: ${this.seats.map((seated, i) => `${seated.name} ${this.protocolErrors(i)}`).join(', ')}.`,
             });
           }
         }
-      } else
+      } else {
         this.record({
           scope: 'match',
           kind: 'event',
-          text: `${this.scope(t)} is over. Sideboarding: each player submits a new deck or keeps the current one.`,
+          text: `${this.scope(table)} is over. Sideboarding: each player submits a new deck or keeps the current one.`,
         });
+      }
     }
     this.notify();
-    return r;
+    return result;
   }
 
   // A player asks to play again. Once every player in the match has asked, a new match with the same settings
   // is created and seated in the same order: constructed keeps the decks, draft and sealed open fresh packs.
   requestRematch(seat: number) {
     return this.audited(seat, { type: 'request_rematch' }, () => {
-      if (this.phase !== 'finished')
+      if (this.phase !== 'finished') {
         throw err('wrong_phase', 'A rematch can be requested only after the match is over.');
+      }
       this.rematchVotes.add(seat);
       if (this.next || this.rematchVotes.size < this.seats.length) return;
-      const m = new Match({
+      const match = new Match({
         mode: this.mode,
         format: this.format,
         players: this.size,
@@ -661,18 +706,21 @@ export class Match {
         bestOf: this.bestOf,
         rounds: this.rounds,
       });
-      for (const s of this.seats)
-        m.join(
-          s.name,
-          this.mode === 'constructed' ? counts(s.deck!).map(c => ({ name: c.name, count: c.count })) : undefined,
-          s.version,
+      for (const seated of this.seats) {
+        match.join(
+          seated.name,
+          this.mode === 'constructed'
+            ? counts(seated.deck!).map(entry => ({ name: entry.name, count: entry.count }))
+            : undefined,
+          seated.version,
         );
-      this.next = m;
-      this.nextId = m.id;
+      }
+      this.next = match;
+      this.nextId = match.id;
       this.record({
         scope: 'match',
         kind: 'event',
-        text: `Everyone agreed to a rematch. It continues as match ${m.id}.`,
+        text: `Everyone agreed to a rematch. It continues as match ${match.id}.`,
       });
     });
   }
@@ -680,7 +728,11 @@ export class Match {
   // Illegal plays are attempts the rules forbid. Protocol errors are calls made at the wrong moment or malformed.
   private rejected(seat: number, protocol: boolean) {
     return this.log.filter(
-      e => e.kind === 'action' && e.ok === false && e.player === seat && PROTOCOL_CODES.includes(e.code!) === protocol,
+      entry =>
+        entry.kind === 'action' &&
+        entry.ok === false &&
+        entry.player === seat &&
+        PROTOCOL_CODES.includes(entry.code!) === protocol,
     ).length;
   }
   violations(seat: number) {
@@ -694,18 +746,18 @@ export class Match {
   history(seat: number, sinceSeq = 0) {
     return {
       log: this.log
-        .filter(e => e.seq > sinceSeq && (e.kind === 'event' || e.player === seat))
-        .map(e =>
-          e.kind === 'event'
-            ? { seq: e.seq, scope: e.scope, turn: e.turn, step: e.step, event: e.text }
+        .filter(entry => entry.seq > sinceSeq && (entry.kind === 'event' || entry.player === seat))
+        .map(entry =>
+          entry.kind === 'event'
+            ? { seq: entry.seq, scope: entry.scope, turn: entry.turn, step: entry.step, event: entry.text }
             : {
-                seq: e.seq,
-                scope: e.scope,
-                turn: e.turn,
-                step: e.step,
-                yourAction: e.action,
-                ok: e.ok,
-                rejected: e.ok ? undefined : `${e.code}: ${e.error}`,
+                seq: entry.seq,
+                scope: entry.scope,
+                turn: entry.turn,
+                step: entry.step,
+                yourAction: entry.action,
+                ok: entry.ok,
+                rejected: entry.ok ? undefined : `${entry.code}: ${entry.error}`,
               },
         ),
       chat: this.chatFor(seat),
@@ -713,74 +765,113 @@ export class Match {
   }
   draftHistory(seat: number) {
     return {
-      picks: this.seats[seat].picks.map(p => ({
-        ...p,
-        passedOn: p.saw.filter((_n, i) => i !== p.saw.indexOf(p.took)),
+      picks: this.seats[seat].picks.map(pick => ({
+        ...pick,
+        passedOn: pick.saw.filter((_, i) => i !== pick.saw.indexOf(pick.took)),
       })),
     };
   }
   deckStats(seat: number) {
-    const s = this.seats[seat],
-      list = s.deck ?? s.pool,
-      defs = list.map(n => CARDS[n]),
-      spells = defs.filter(d => !d.types.includes('land'));
+    const seated = this.seats[seat];
+    const list = seated.deck ?? seated.pool;
+    const defs = list.map(n => CARDS[n]);
+    const spells = defs.filter(cardDef => !cardDef.types.includes('land'));
     return {
-      of: s.deck ? 'registered deck' : 'pool (no deck registered yet)',
+      of: seated.deck ? 'registered deck' : 'pool (no deck registered yet)',
       cards: list.length,
       lands: defs.length - spells.length,
-      creatures: spells.filter(d => d.types.includes('creature')).length,
-      otherSpells: spells.filter(d => !d.types.includes('creature')).length,
-      manaCurve: tally(spells.map(d => String(Math.min(d.mv, 7)).replace('7', '7+'))),
-      colouredPipsInCosts: tally(spells.flatMap(d => d.cost.pips.flat())),
-      manaSourcesByColour: tally(defs.flatMap(d => [...new Set(d.mana.flatMap(m => m.colors))])),
+      creatures: spells.filter(cardDef => cardDef.types.includes('creature')).length,
+      otherSpells: spells.filter(cardDef => !cardDef.types.includes('creature')).length,
+      manaCurve: tally(spells.map(cardDef => String(Math.min(cardDef.mv, 7)).replace('7', '7+'))),
+      colouredPipsInCosts: tally(spells.flatMap(cardDef => cardDef.cost.pips.flat())),
+      manaSourcesByColour: tally(defs.flatMap(cardDef => [...new Set(cardDef.mana.flatMap(source => source.colors))])),
     };
   }
   standings() {
     return this.seats
-      .map((s, i) => ({
+      .map((seat, i) => ({
         seat: i,
-        name: s.name,
-        version: s.version,
-        matchWins: s.matchWins,
+        name: seat.name,
+        version: seat.version,
+        matchWins: seat.matchWins,
         illegalPlays: this.violations(i),
         protocolErrors: this.protocolErrors(i),
       }))
-      .sort((a, b) => b.matchWins - a.matchWins);
+      .sort((left, right) => right.matchWins - left.matchWins);
   }
 
   needsInput(seat: number): boolean {
-    const s = this.seats[seat],
-      t = this.tableOf(seat);
+    const seated = this.seats[seat];
+    const table = this.tableOf(seat);
     switch (this.phase) {
       case 'waiting':
         return false;
       case 'draft':
-        return !s.picked;
+        return !seated.picked;
       case 'deckbuilding':
-        return !s.ready;
+        return !seated.ready;
       case 'playing':
-        if (!t || t.done) return false;
-        if (t.game && t.game.winner === null) {
-          const me = t.seats.indexOf(seat);
-          return t.game.view(me).waitingOn === me;
+        if (!table || table.done) return false;
+        if (table.game && table.game.winner === null) {
+          const me = table.seats.indexOf(seat);
+          return table.game.view(me).waitingOn === me;
         }
-        return !s.ready;
+        return !seated.ready;
       case 'finished':
         return !!this.next || !this.rematchVotes.has(seat); // a player waiting on a rematch answer can long-poll
+      default:
+        return false; // every phase is handled above
     }
   }
-  waitFor(seat: number, ms: number) {
+  waitFor(seat: number, millis: number) {
     if (this.needsInput(seat)) return Promise.resolve();
-    return new Promise<void>(resolve => {
-      const timer = setTimeout(resolve, ms);
+    return new Promise<void>(done => {
+      const timer = setTimeout(done, millis);
       const check = () => {
         if (this.needsInput(seat)) {
           clearTimeout(timer);
-          resolve();
+          done();
         } else this.waiters.push(check);
       };
       this.waiters.push(check);
     });
+  }
+
+  // The one-line instruction in "whatToDo": what the match needs from this seat next.
+  private whatToDo(seat: number, table: Table | undefined, live: boolean, need: boolean): string {
+    if (this.phase === 'waiting') {
+      return `Waiting for ${this.size - this.seats.length} more player(s) to join. Call wait_for_turn.`;
+    }
+    if (this.phase === 'draft') {
+      if (need) return 'Pick one card from your pack with draft_pick.';
+      return 'Waiting for the other players to pick. Call wait_for_turn.';
+    }
+    if (this.phase === 'deckbuilding') {
+      if (need) {
+        return 'Build a deck of at least 40 cards from your pool plus any number of basic lands, then call submit_deck.';
+      }
+      return 'Waiting for the other players to register decks. Call wait_for_turn.';
+    }
+    if (this.phase === 'finished') {
+      if (this.next) {
+        return `The rematch is ready as match ${this.next.id}. Switch to the token in "rematch" and carry on from get_state.`;
+      }
+      if (this.rematchVotes.has(seat)) {
+        return 'You asked for a rematch. Waiting for the other players to agree. Call wait_for_turn.';
+      }
+      if (this.rematchVotes.size) {
+        return 'The match is over, and your opponent has asked for a rematch. Call request_rematch to accept, or tell your user the result.';
+      }
+      return 'The match is over. Tell your user the result. Call request_rematch if you want to play again.';
+    }
+    if (!table) return 'You have a bye this round. Call wait_for_turn.';
+    if (table.done) return 'Your match this round is finished. Waiting for the other tables. Call wait_for_turn.';
+    if (live) {
+      if (need) return 'It is your move. Read game.decision and call take_action with your narration in "say".';
+      return 'Waiting for your opponent. Call wait_for_turn.';
+    }
+    if (need) return 'Between games: call submit_deck with a new list, or keep_deck to keep your current deck.';
+    return 'Waiting for your opponent to get ready. Call wait_for_turn.';
   }
 
   // What one player is allowed to know. Everything in here is either public or belongs to that seat.
@@ -789,62 +880,34 @@ export class Match {
   // detail: "full" is everything (get_state), "slim" leaves out what the player already has, and "brief" is
   // only what is new, for a wait that timed out.
   view(seat: number, mark = true, detail: 'full' | 'slim' | 'brief' = 'slim'): any {
-    const s = this.seats[seat],
-      t = this.phase === 'playing' || this.phase === 'finished' ? this.tableOf(seat) : undefined;
-    const me = t ? t.seats.indexOf(seat) : -1,
-      live = !!t?.game && t.game.winner === null && !t.done;
+    const seated = this.seats[seat];
+    const table = this.phase === 'playing' || this.phase === 'finished' ? this.tableOf(seat) : undefined;
+    const me = table ? table.seats.indexOf(seat) : -1;
+    const live = !!table?.game && table.game.winner === null && !table.done;
     const need = this.needsInput(seat);
     const rules = FORMATS[this.format];
-    const todo =
-      this.phase === 'waiting'
-        ? `Waiting for ${this.size - this.seats.length} more player(s) to join. Call wait_for_turn.`
-        : this.phase === 'draft'
-          ? need
-            ? 'Pick one card from your pack with draft_pick.'
-            : 'Waiting for the other players to pick. Call wait_for_turn.'
-          : this.phase === 'deckbuilding'
-            ? need
-              ? 'Build a deck of at least 40 cards from your pool plus any number of basic lands, then call submit_deck.'
-              : 'Waiting for the other players to register decks. Call wait_for_turn.'
-            : this.phase === 'finished'
-              ? this.next
-                ? `The rematch is ready as match ${this.next.id}. Switch to the token in "rematch" and carry on from get_state.`
-                : this.rematchVotes.has(seat)
-                  ? 'You asked for a rematch. Waiting for the other players to agree. Call wait_for_turn.'
-                  : this.rematchVotes.size
-                    ? 'The match is over, and your opponent has asked for a rematch. Call request_rematch to accept, or tell your user the result.'
-                    : 'The match is over. Tell your user the result. Call request_rematch if you want to play again.'
-              : !t
-                ? 'You have a bye this round. Call wait_for_turn.'
-                : t.done
-                  ? 'Your match this round is finished. Waiting for the other tables. Call wait_for_turn.'
-                  : live
-                    ? need
-                      ? 'It is your move. Read game.decision and call take_action with your narration in "say".'
-                      : 'Waiting for your opponent. Call wait_for_turn.'
-                    : need
-                      ? 'Between games: call submit_deck with a new list, or keep_deck to keep your current deck.'
-                      : 'Waiting for your opponent to get ready. Call wait_for_turn.';
-    const line = (e: AuditEntry) => (e.kind === 'event' ? e.text : `REJECTED (${e.code}): ${e.error}`),
-      mine = (e: AuditEntry) => e.kind === 'event' || (e.player === seat && e.ok === false);
+    const todo = this.whatToDo(seat, table, live, need);
+    const line = (entry: AuditEntry) =>
+      entry.kind === 'event' ? entry.text : `REJECTED (${entry.code}): ${entry.error}`;
+    const mine = (entry: AuditEntry) => entry.kind === 'event' || (entry.player === seat && entry.ok === false);
     // What happened since this player last looked, so the opponent's moves and words are in front of them.
     const sinceLastCall = {
-      log: this.log.slice(s.seenLog).filter(mine).slice(-40).map(line),
+      log: this.log.slice(seated.seenLog).filter(mine).slice(-40).map(line),
       chat: this.chat
-        .slice(s.seenChat)
-        .filter(c => (c.spectator ? c.player === seat : c.player !== seat && !c.private))
-        .map(c =>
-          c.spectator
-            ? { from: SPECTATOR, text: c.text, replyWith: SPECTATOR_REPLY }
-            : { from: this.seats[c.player].name, text: c.text },
+        .slice(seated.seenChat)
+        .filter(chat => (chat.spectator ? chat.player === seat : chat.player !== seat && !chat.private))
+        .map(chat =>
+          chat.spectator
+            ? { from: SPECTATOR, text: chat.text, replyWith: SPECTATOR_REPLY }
+            : { from: this.seats[chat.player].name, text: chat.text },
         ),
     };
     if (mark) {
-      s.seenLog = this.log.length;
-      s.seenChat = this.chat.length;
+      seated.seenLog = this.log.length;
+      seated.seenChat = this.chat.length;
     }
     if (detail === 'brief') return { whatToDo: todo, sinceLastCall, timedOut: true };
-    const game: any = t?.game?.view(me);
+    const game: any = table?.game?.view(me);
     if (game) {
       const sent = this.sent.get(seat) ?? new Set<string>();
       this.sent.set(seat, sent);
@@ -853,15 +916,15 @@ export class Match {
         else sent.add(n);
       }
     }
-    const building = this.phase === 'deckbuilding' || (this.phase === 'playing' && !!t && !live && !t.done);
+    const building = this.phase === 'deckbuilding' || (this.phase === 'playing' && !!table && !live && !table.done);
     return {
       whatToDo: todo,
       sinceLastCall,
       // Your own last few private notes, so that they outlive your context.
       yourNotes: this.chat
-        .filter(c => c.private && c.player === seat && !c.spectator)
+        .filter(chat => chat.private && chat.player === seat && !chat.spectator)
         .slice(-5)
-        .map(c => c.text),
+        .map(chat => chat.text),
       serverVersion: VERSION,
       matchId: this.id,
       phase: this.phase,
@@ -882,24 +945,27 @@ export class Match {
         protocolErrors: this.protocolErrors(i),
         deckRegistered: !!x.deck,
       })),
-      table: t && {
-        opponent: this.seats[t.seats[1 - me]].name,
+      table: table && {
+        opponent: this.seats[table.seats[1 - me]].name,
         yourGameSeat: `P${me}`,
-        yourGameWins: t.wins[me],
-        opponentGameWins: t.wins[1 - me],
-        gameNumber: t.gameNumber,
-        finished: t.done,
+        yourGameWins: table.wins[me],
+        opponentGameWins: table.wins[1 - me],
+        gameNumber: table.gameNumber,
+        finished: table.done,
       },
       draft: this.draft && {
         pack: this.draft.round,
         ofPacks: this.packsEach,
         pick: this.draft.pick,
         passing: this.draft.round % 2 ? 'left' : 'right',
-        yourPack: s.picked ? [] : this.draft.packs[seat].map(n => cardInfo(CARDS[n])),
+        yourPack: seated.picked ? [] : this.draft.packs[seat].map(n => cardInfo(CARDS[n])),
       },
-      pool: this.mode !== 'constructed' && (this.phase === 'draft' || building) ? counts(s.pool) : undefined,
+      pool: this.mode !== 'constructed' && (this.phase === 'draft' || building) ? counts(seated.pool) : undefined,
       basicLands: building ? BASIC_LANDS : undefined,
-      deck: building && s.deck ? counts(s.deck).map(c => ({ name: c.name, count: c.count })) : undefined,
+      deck:
+        building && seated.deck
+          ? counts(seated.deck).map(entry => ({ name: entry.name, count: entry.count }))
+          : undefined,
       game,
       rematch:
         this.phase === 'finished'
@@ -917,15 +983,15 @@ export class Match {
 
   // Everything, for the viewer and the audit log. Never hand this to a player.
   spectate() {
-    const current = this.tables.filter(t => t.round === this.round);
+    const current = this.tables.filter(table => table.round === this.round);
     const tables = current.length
-      ? current.map(t => ({
-          label: `Round ${t.round} table ${t.n}: ${t.seats.map(s => this.seats[s].name).join(' vs ')}`,
-          seats: t.seats as number[],
-          wins: t.wins,
-          gameNumber: t.gameNumber,
-          done: t.done,
-          game: t.game?.view(null),
+      ? current.map(table => ({
+          label: `Round ${table.round} table ${table.n}: ${table.seats.map(seatIndex => this.seats[seatIndex].name).join(' vs ')}`,
+          seats: table.seats,
+          wins: table.wins,
+          gameNumber: table.gameNumber,
+          done: table.done,
+          game: table.game?.view(null),
         }))
       : this.seats
           .map((_, i) => i)
@@ -966,7 +1032,7 @@ export class Match {
       draft: this.draft && {
         round: this.draft.round,
         pick: this.draft.pick,
-        packs: this.draft.packs.map(p => p.map(n => cardInfo(CARDS[n]))),
+        packs: this.draft.packs.map(pack => pack.map(n => cardInfo(CARDS[n]))),
       },
       serverVersion: VERSION,
       log: this.log,

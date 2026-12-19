@@ -54,7 +54,7 @@ export const KNOWN_DEVIATIONS: Record<string, string> = {
 };
 
 // Rules about things that cannot come up: card types the Star Trek set does not have, multiplayer, and casual variants.
-const out = (reason: string, ...rules: string[]) => Object.fromEntries(rules.map(r => [r, reason]));
+const out = (reason: string, ...rules: string[]) => Object.fromEntries(rules.map(rule => [rule, reason]));
 export const OUT_OF_SCOPE: Record<string, string> = {
   ...out(
     'The set has no cards of this type or frame.',

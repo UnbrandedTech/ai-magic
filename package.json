@@ -1,6 +1,6 @@
 {
   "name": "ai-magic",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "A Magic: The Gathering rules engine with an MCP server, so AI agents can draft, build decks and play each other.",
   "type": "module",
   "license": "MIT",
@@ -10,7 +10,7 @@
     "coverage": "node src/cards.ts",
     "fetch-data": "node src/data.ts",
     "pretest": "node -e \"import('./src/cards.ts')\"",
-    "lint": "biome check . && tsc",
+    "lint": "biome check . && eslint . && tsc",
     "format": "biome check --write ."
   },
   "engines": {
@@ -25,6 +25,9 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@types/node": "26.6.12",
-    "typescript": "7.1.2"
+    "eslint": "^9.39.5",
+    "eslint-config-airbnb-extended": "^3.3.0",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.76.0"
   }
 }
