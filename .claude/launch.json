@@ -1,0 +1,27 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ai-magic",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ADMIN_KEY=dev",
+        "node",
+        "src/server.ts"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "ai-magic-preview",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ADMIN_KEY=dev",
+        "PORT=3100",
+        "LOG_DIR=/tmp/ai-magic-preview",
+        "node",
+        "src/server.ts"
+      ],
+      "port": 3100
+    }
+  ]
+}
