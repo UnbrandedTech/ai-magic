@@ -27,7 +27,7 @@ export class Effects extends Zones {
     const each = e.each === 'all' ? [me, opp] : e.each === 'opp' ? [opp] : [tpl ?? me];
     const needPerm =
       ['destroy', 'exile', 'bounce', 'tap', 'untap', 'stun', 'attach', 'fight'].includes(e.op) ||
-      (['pump', 'counters'].includes(e.op) && !e.team);
+      (['pump', 'counters'].includes(e.op) && !e.team && !e.filter);
     if (needPerm && !tp) return;
     switch (e.op) {
       case 'destroy':
@@ -70,7 +70,8 @@ export class Effects extends Zones {
           const i = pl.graveyard.findIndex(c => c.id === ref);
           if (i < 0) continue;
           const [c] = pl.graveyard.splice(i, 1);
-          if (e.op === 'reanimate') this.enter(c, me);
+          if (e.op === 'reanimate')
+            this.enter(c, me, { tapped: e.tapped, counters: e.counter ? { '+1/+1': 1 } : undefined });
           else {
             pl.library.push(c);
             this.shuffle(pl.library);
@@ -119,8 +120,12 @@ export class Effects extends Zones {
       }
       case 'counters': {
         const kind = e.kind ?? '+1/+1';
-        for (const p of e.team ? this.bf.filter(p => p.ctrl === me && this.isCreature(p)) : [tp!])
-          this.putCounters(p, kind, n);
+        const group = e.filter
+          ? this.bf.filter(p => this.matches(e.filter, p, me, ctx.source))
+          : e.team
+            ? this.bf.filter(p => p.ctrl === me && this.isCreature(p))
+            : [tp!];
+        for (const p of group) this.putCounters(p, kind, n);
         break;
       }
       case 'draw':
@@ -153,6 +158,46 @@ export class Effects extends Zones {
       case 'life':
         for (const i of each) this.life(i, n);
         break;
+      case 'exileUntil': {
+        if (!tp || !src) break; // CR 610.3c: if the source is already gone, nothing is exiled
+        const c = tp.card,
+          token = tp.token;
+        this.leave(tp, 'exile');
+        if (!token)
+          (src.onLeave ??= []).push(() => {
+            if (this.players[c.owner].exile.includes(c) && this.take(c)) this.enter(c, c.owner);
+          });
+        break;
+      }
+      case 'sacSelf':
+        if (src) this.leave(src, 'graveyard');
+        break;
+      case 'empower':
+        this.empower(me, n);
+        break;
+      case 'setBase':
+        tp?.mods.push({ p: 0, t: 0, kws: [], base: e.base });
+        break;
+      case 'prepare':
+        if (tp && this.d(tp).prep && !tp.prepared) {
+          tp.prepared = true;
+          this.event(`${this.label(tp)} becomes prepared.`);
+        }
+        break;
+      case 'handPick': {
+        if (tpl === undefined) break;
+        const pl = this.players[tpl];
+        this.event(`${pl.name} reveals their hand: ${pl.hand.map(c => c.name).join(', ') || 'no cards'}.`);
+        const ok = pl.hand.filter(c =>
+          this.cardMatches({ not: ['land'], ...(e.permanent && { types: ['permanent'] }) }, c),
+        );
+        this.pickCards(me, `Choose a card from ${pl.name}'s hand.`, ok, 1, 1, ([c]) => {
+          if (!c) return;
+          this.move(c, e.exile ? 'exile' : 'graveyard');
+          this.event(`${pl.name} ${e.exile ? 'exiles' : 'discards'} ${c.name}.`);
+        });
+        break;
+      }
       case 'token':
         ctx.made = [];
         for (let i = 0; i < n; i++)
@@ -202,7 +247,9 @@ export class Effects extends Zones {
         break;
       case 'mill': {
         const pl = this.players[me];
-        pl.graveyard.push(...pl.library.splice(0, n));
+        const milled = pl.library.splice(0, n);
+        pl.graveyard.push(...milled);
+        this.bump(me, 'milled', milled.length);
         this.event(`${pl.name} mills ${e.n} card(s).`);
         break;
       }
@@ -224,15 +271,18 @@ export class Effects extends Zones {
                     1,
                   )[0],
                 );
+              this.bump(me, 'milled', ids.length);
               this.event(`${pl.name} surveils ${e.n} and puts ${ids.length} card(s) into the graveyard.`);
             },
           );
+        this.bump(me, 'scried');
+        this.emit('scry', { player: me });
         break;
       }
       case 'counter': {
         const item = this.stack.find(s => s.id === (e.id ?? ref));
         if (!item) break;
-        if (item.card && def(item.card.name).uncounterable) {
+        if (item.noCounter || (item.card && def(item.card.name).uncounterable)) {
           this.event(`${item.name} can't be countered.`);
           break;
         }
@@ -351,6 +401,15 @@ export class Effects extends Zones {
       1,
       ([id]) => (id === 'yes' ? yes() : no?.()),
     );
+  }
+
+  // Empower Jace N: N loyalty counters on a Jace token you control, creating the token first if you have none.
+  empower(pi: number, n: number) {
+    const jace =
+      this.bf.find(p => p.ctrl === pi && p.token && this.subtypes(p).includes('Jace')) ??
+      this.enter({ id: this.newId('c'), name: 'Jace', owner: pi }, pi, { token: true });
+    this.putCounters(jace, 'loyalty', n);
+    this.event(`${this.pname(pi)} empowers Jace ${n}: ${this.label(jace)} has ${jace.counters.loyalty ?? 0} loyalty.`);
   }
 
   // Asks for cards from a list and hands back the cards chosen. With nothing to choose from it answers at once.
@@ -595,6 +654,27 @@ export class Effects extends Zones {
       if (this.perm(t)) this.emit('targeted', { perm: this.perm(t), by: item.ctrl });
       const p = this.perm(t),
         n = p && p.ctrl !== item.ctrl ? this.d(p).ward : 0;
+      const alt = p && p.ctrl !== item.ctrl && this.d(p).wardAlt;
+      if (p && alt) {
+        // Ward with a cost that is not mana: the card supplies how it is paid.
+        const text = `Counter ${item.name} unless its controller pays the ward cost: ${alt.text}.`;
+        const counter = (ctx: Ctx) => this.exec({ op: 'counter', id: item.id }, ctx);
+        this.stack.push({
+          id: this.newId('s'),
+          ctrl: p.ctrl,
+          name: `${this.d(p).name} ward trigger`,
+          kind: 'ability',
+          mode: {
+            text,
+            targets: [],
+            effects: [{ op: 'fn', fn: (g: any, ctx: Ctx) => alt.pay(g, item.ctrl, () => counter(ctx)) }],
+          },
+          targets: [],
+          source: p.id,
+          text,
+        });
+        this.event(`${this.label(p)}'s ward triggers: ${text}`);
+      }
       if (!p || !n) continue;
       const text = `Counter ${item.name} unless its controller pays {${n}}.`;
       this.stack.push({

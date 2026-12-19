@@ -1,5 +1,5 @@
 node_modules/
 logs/
 # Card text and art are downloaded from Scryfall at first run (src/data.ts).
-data/trk.json
-data/tokens.json
+data/*.json
+!data/cr-index.json

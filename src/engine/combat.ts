@@ -6,7 +6,9 @@ export class Combat extends Actions {
   protected defends(p: Perm) {
     return (
       this.kws(p).has('defender') &&
-      !(this.d(p).flags?.includes('attacksAfterNoncreature') && this.players[p.ctrl].stats.noncreature)
+      !(this.d(p).flags?.includes('attacksAfterNoncreature') && this.players[p.ctrl].stats.noncreature) &&
+      !(this.d(p).flags?.includes('attacksAfterScry') && this.players[p.ctrl].stats.scried) &&
+      !this.has(p.ctrl, 'noDefender')
     );
   }
 
@@ -33,13 +35,26 @@ export class Combat extends Actions {
     });
     if (atts.length === 1 && this.kws(atts[0]).has("can't attack alone"))
       throw err('illegal_attack', `${this.label(atts[0])} can't attack alone.`);
-    this.combat = { attackers: atts.map(p => ({ id: p.id, blockers: [], blocked: false })) };
+    const at: Record<string, string> = a.attackTargets ?? {};
+    for (const [id, to] of Object.entries(at)) {
+      const pw = this.perm(to);
+      if (!ids.includes(id))
+        throw err('illegal_attack', `attackTargets names "${id}", which is not among your attackers.`);
+      if (!pw || pw.ctrl === pi || !this.hasType(pw, 'planeswalker'))
+        throw err('illegal_attack', `"${to}" is not a planeswalker your opponent controls.`);
+    }
+    for (const to of new Set(Object.values(at)))
+      if (this.has(1 - pi, 'oneAttackerPerWalker') && Object.values(at).filter(x => x === to).length > 1)
+        throw err('illegal_attack', `No more than one creature can attack ${this.label(this.perm(to)!)} each combat.`);
+    this.combat = { attackers: atts.map(p => ({ id: p.id, blockers: [], blocked: false, target: at[p.id] })) };
     if (!atts.length) {
       this.event(`${this.pname(pi)} attacks with nothing.`);
       this.combat = null;
       return;
     }
-    this.event(`${this.pname(pi)} attacks with ${atts.map(p => this.label(p)).join(', ')}.`);
+    this.event(
+      `${this.pname(pi)} attacks with ${atts.map(p => this.label(p) + (at[p.id] ? ` (attacking ${this.label(this.perm(at[p.id])!)})` : '')).join(', ')}.`,
+    );
     for (const p of atts) {
       if (!this.kws(p).has('vigilance')) this.tap(p);
       this.emit('attacks', { perm: p });
@@ -79,6 +94,7 @@ export class Combat extends Actions {
       att.blockers = (by[att.id] ?? []).map(b => b.id);
       att.blocked = att.blockers.length > 0;
     }
+    for (const b of new Set(Object.values(by).flat())) this.emit('blocks', { perm: b });
     this.event(
       blocks.length
         ? `${this.pname(pi)} blocks: ${blocks.map(b => `${this.label(this.perm(b.blocker)!)} blocks ${this.label(this.perm(b.attacker)!)}`).join('; ')}.`
@@ -100,6 +116,14 @@ export class Combat extends Actions {
     return null;
   }
 
+  // The combat damage a creature assigns: its power, unless an effect says to use its toughness or to ignore the sign.
+  protected strike(p: Perm) {
+    const pw = this.power(p),
+      t = this.toughness(p);
+    if (t > pw && this.has(p.ctrl, 'toughnessDamage')) return Math.max(0, t);
+    return this.d(p).flags?.includes('absPower') ? Math.abs(pw) : Math.max(0, pw);
+  }
+
   protected combatDamage(first: boolean, anyFS: boolean) {
     const hits: { kws: Set<string>; ctrl: number; to: Perm | number; n: number; src?: Perm }[] = [];
     const deals = (p: Perm) => this.dealsNow(p, first, anyFS);
@@ -108,14 +132,19 @@ export class Combat extends Actions {
       if (!att || !this.isCreature(att)) continue;
       const blockers = a.blockers.map(id => this.perm(id)).filter((b): b is Perm => !!b && this.isCreature(b));
       const k = this.kws(att);
+      // CR 506.4c: if the planeswalker it attacked is gone, an unblocked attacker deals no combat damage.
+      const face: Perm | number | undefined = a.target ? this.perm(a.target) : 1 - att.ctrl;
+      const hit = (n: number) => {
+        if (face !== undefined) hits.push({ kws: k, ctrl: att.ctrl, to: face, n, src: att });
+      };
       if (deals(att)) {
-        let left = Math.max(0, this.power(att));
+        let left = this.strike(att);
         if (first) this.fsDealt.add(att.id);
-        if (!a.blocked) hits.push({ kws: k, ctrl: att.ctrl, to: 1 - att.ctrl, n: left, src: att });
+        if (!a.blocked) hit(left);
         else if (this.assigned[att.id]) {
           const chosen = this.assigned[att.id];
           for (const b of blockers) hits.push({ kws: k, ctrl: att.ctrl, to: b, n: chosen[b.id] ?? 0 });
-          if (chosen.player) hits.push({ kws: k, ctrl: att.ctrl, to: 1 - att.ctrl, n: chosen.player, src: att });
+          if (chosen.player) hit(chosen.player);
         } else {
           blockers.forEach((b, i) => {
             const lethal = k.has('deathtouch') ? 1 : Math.max(0, this.toughness(b) - b.damage);
@@ -123,16 +152,18 @@ export class Combat extends Actions {
             hits.push({ kws: k, ctrl: att.ctrl, to: b, n });
             left -= n;
           });
-          if (left > 0 && k.has('trample')) hits.push({ kws: k, ctrl: att.ctrl, to: 1 - att.ctrl, n: left, src: att });
+          if (left > 0 && k.has('trample')) hit(left);
         }
       }
       for (const b of blockers)
         if (deals(b)) {
-          hits.push({ kws: this.kws(b), ctrl: b.ctrl, to: att, n: Math.max(0, this.power(b)) });
+          hits.push({ kws: this.kws(b), ctrl: b.ctrl, to: att, n: this.strike(b), src: b });
           if (first) this.fsDealt.add(b.id);
         }
     }
     this.assigned = {};
+    this.inCombatDamage = true;
+    for (const h of hits) if (h.src && h.n > 0) h.src.used.dealt = 1;
     for (const h of hits)
       if (typeof h.to !== 'number') this.damagePerm(h.to, h.n, h.kws, h.ctrl);
       else {
@@ -140,6 +171,7 @@ export class Combat extends Actions {
         if (h.n > 0 && !this.players[h.to].stats.prevent)
           this.emit('combatDamage', { perm: h.src, player: h.to, n: h.n }, h.src);
       }
+    this.inCombatDamage = false;
   }
 
   protected dealsNow(p: Perm, first: boolean, anyFS: boolean) {
@@ -156,7 +188,7 @@ export class Combat extends Actions {
       if (!att || !this.isCreature(att) || !this.dealsNow(att, first, anyFS)) return;
       const blockers = a.blockers.map(id => this.perm(id)).filter((b): b is Perm => !!b && this.isCreature(b));
       const k = this.kws(att),
-        power = Math.max(0, this.power(att)),
+        power = this.strike(att),
         trample = k.has('trample');
       if (blockers.length < 2 || !power) return;
       const lethal = (b: Perm) => (k.has('deathtouch') ? 1 : Math.max(0, this.toughness(b) - b.damage));

@@ -51,13 +51,13 @@ export async function fetchData(set: string) {
   // Token art by token name; the first printing on the token sheet is used.
   const tokens: Record<string, string> = {};
   for (const t of await search(`set:t${set}`)) if (image(t)) tokens[t.name] ??= image(t)!;
-  writeFileSync(new URL('tokens.json', DIR), JSON.stringify(tokens));
+  writeFileSync(new URL(`${set}.tokens.json`, DIR), JSON.stringify(tokens));
   return { cards: cards.length, tokens: Object.keys(tokens).length };
 }
 
 // The set's cards and token art, downloaded first if this checkout does not have them yet.
 export async function loadData(set: string): Promise<{ cards: any[]; tokens: Record<string, string> }> {
-  const files = [new URL(`${set}.json`, DIR), new URL('tokens.json', DIR)];
+  const files = [new URL(`${set}.json`, DIR), new URL(`${set}.tokens.json`, DIR)];
   if (!files.every(f => existsSync(f))) {
     console.error(`Downloading the ${set} card data from Scryfall into data/ (first run only).`);
     await fetchData(set);

@@ -17,10 +17,16 @@ export type Filter = {
   blocking?: boolean;
   powerGE?: number;
   mvLE?: number;
+  mvGE?: number;
+  toughnessGE?: number;
+  kw?: string; // has this keyword
+  legendary?: boolean;
+  counter?: string; // has a counter of this kind
   not?: string[];
   nontoken?: boolean;
   token?: boolean;
   colors?: string[];
+  entered?: boolean; // entered the battlefield this turn
 };
 export type TargetSpec = {
   zone: 'bf' | 'any' | 'player' | 'opp' | 'stack' | 'gy';
@@ -54,15 +60,18 @@ export type Hooks = {
   enters?: (g: any, s: any, p: any) => void; // another permanent p is entering
   entering?: (g: any, p: any) => void; // this permanent is entering
   trigX?: (g: any, s: any, p: any, on: string) => number; // extra times a trigger of p triggers
-  less?: (g: any, pi: number, targets: (string | null)[]) => number; // generic mana this spell costs less
+  less?: (g: any, pi: number, targets: (string | null)[], kicked?: boolean) => number; // generic mana this spell costs less
   permit?: (g: any, s: any, pi: number) => any[]; // cards its controller may play from other zones
   onCast?: (g: any, item: any) => void;
+  tax?: (g: any, s: any, pi: number, d: CardDef) => number; // generic mana more (or, when negative, less) a spell of player pi costs
+  castable?: (g: any, pi: number) => string | null; // why this card cannot be cast at all right now
   asEnters?: (g: any, ctrl: number, enter: (o?: any) => any) => void; // a choice made as this permanent enters
   check?: (g: any, pi: number, c: { x: number; kicked: boolean; targets: (string | null)[] }) => string | null; // why this cast is illegal // "when you cast this spell"
 };
 export type Activated = {
   cost: {
     mana?: Cost;
+    loyalty?: number | 'X'; // loyalty counters added, or removed when negative; 'X' removes a chosen number
     tap?: boolean;
     sac?: boolean;
     less?: string; // costs this much less generic mana, as an amount key
@@ -76,6 +85,7 @@ export type Activated = {
   modes: Mode[];
   sorcery?: boolean;
   once?: boolean;
+  prep?: boolean; // casts the spell of a prepared creature
   text: string;
 };
 export type CardDef = {
@@ -93,9 +103,11 @@ export type CardDef = {
   colors: string[];
   text: string;
   rarity: string;
+  set?: string; // the set code the card was loaded from
   image?: string;
   keywords: string[];
   ward?: number;
+  wardAlt?: { text: string; pay: (g: any, pi: number, counter: () => void) => void }; // ward with a non-mana cost
   modes?: Mode[];
   triggers: Trigger[];
   activated: Activated[];
@@ -120,6 +132,12 @@ export type CardDef = {
   cda?: string;
   yourTurnKws?: string[];
   cycling?: { cost: Cost; search?: string };
+  loyalty?: number; // a planeswalker's starting loyalty
+  pwGrant?: Activated[]; // loyalty abilities this permanent gives to planeswalkers its controller controls
+  // The spell half of a prepare card: while the creature is prepared, its controller may cast a copy of it.
+  prep?: { name: string; manaCost: string; cost: Cost; instant: boolean; text: string; modes: Mode[]; enters: boolean };
+  flashback?: Cost;
+  tappedUnless?: string; // enters tapped unless its controller controls a permanent of this type
   beam?: Cost;
   token?: boolean;
   supported: boolean;
@@ -157,10 +175,11 @@ export const KEYWORDS = [
   'flash',
   'hexproof',
   'indestructible',
+  'prowess',
 ];
 const COLORS: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const BASICS: Record<string, string> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
-const CARD_TYPES = ['creature', 'artifact', 'enchantment', 'land', 'permanent', 'instant', 'sorcery'];
+const CARD_TYPES = ['creature', 'artifact', 'enchantment', 'land', 'permanent', 'instant', 'sorcery', 'planeswalker'];
 
 export function parseCost(s: string): Cost {
   const c: Cost = { generic: 0, pips: [] };
@@ -204,8 +223,30 @@ function parseFilter(s: string): Filter | null {
       s = s.slice(0, m.index);
       again = true;
     }
-    if ((m = s.match(/ with mana value (\d+) or less$/))) {
-      f.mvLE = +m[1];
+    if ((m = s.match(/ with mana value (\d+) or (less|greater)$/))) {
+      if (m[2] === 'less') f.mvLE = +m[1];
+      else f.mvGE = +m[1];
+      s = s.slice(0, m.index);
+      again = true;
+    }
+    if ((m = s.match(/ with toughness (\d+) or greater$/))) {
+      f.toughnessGE = +m[1];
+      s = s.slice(0, m.index);
+      again = true;
+    }
+    if ((m = s.match(/ with (flying|a \+1\/\+1 counter on it)$/))) {
+      if (m[1] === 'flying') f.kw = 'flying';
+      else f.counter = '+1/+1';
+      s = s.slice(0, m.index);
+      again = true;
+    }
+    if ((m = s.match(/ that's (white|blue|black|red|green) or (white|blue|black|red|green)$/))) {
+      f.colors = [COLORS[m[1]], COLORS[m[2]]];
+      s = s.slice(0, m.index);
+      again = true;
+    }
+    if ((m = s.match(/ that entered this turn$/))) {
+      f.entered = true;
       s = s.slice(0, m.index);
       again = true;
     }
@@ -214,7 +255,7 @@ function parseFilter(s: string): Filter | null {
     again = false;
     if (
       (m = s.match(
-        /^(tapped|attacking or blocking|attacking|nonland|nonartifact|noncreature|nontoken|other|another|(?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))?) /,
+        /^(tapped|attacking or blocking|attacking|nonland|nonartifact|noncreature|nontoken|nonlegendary|legendary|other|another|(?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))?)(?:,? |$)/,
       ))
     ) {
       const w = m[1];
@@ -224,11 +265,13 @@ function parseFilter(s: string): Filter | null {
       else if (w === 'attacking') f.attacking = true;
       else if (w === 'attacking or blocking') f.attacking = f.blocking = true;
       else if (w === 'other' || w === 'another') f.other = true;
+      else if (w.endsWith('legendary')) f.legendary = w === 'legendary';
       else (f.not ??= []).push(w.slice(3));
       s = s.slice(m[0].length);
       again = true;
     }
   }
+  if (!s && Object.keys(f).length) return f;
   const types = s.split(/, or |, | or | and\/or /).map(t => {
     if (!/^(creature|artifact|land|permanent) token$/.test(t)) return t;
     f.token = true;
@@ -274,6 +317,11 @@ const X_KEYS: [RegExp, string][] = [
   [/^one plus the amount of life you gained this turn$/i, 'lifeGained+1'],
   [/^the number of cards in your hand$/i, 'handSize'],
   [/^the greatest power among creatures you control$/i, 'greatestPower'],
+  [/^the number of creatures you control$/i, 'creatures'],
+  [/^the number of artifacts you control$/i, 'artifacts'],
+  [/^the number of Islands you control$/i, 'islands'],
+  [/^the number of cards in your graveyard$/i, 'graveyard'],
+  [/^the amount of life you gained this turn$/i, 'lifeGained'],
 ];
 const IF_DO =
   /^(?:(.+?)\. )?(you may )?(pay ((?:\{[^}]+\})+)( and exile a card from your graveyard)?|pay (\d+) life|sacrifice (?:an? )?([^.]+?)|exile a card from your hand|discard a card)\. (if|when) you do, (.+)$/i;
@@ -330,6 +378,24 @@ export function script(text: string, name?: string): Mode | null {
     };
 
     if ((m = s.match(/^untap (it|~)$/i))) return withT(m[1], t => ({ op: 'untap', t }));
+    if ((m = s.match(/^empower Jace (\d+|X)$/i))) return push({ op: 'empower', n: N(m[1]) });
+    if ((m = s.match(new RegExp(`^exile ${T} until ~ leaves the battlefield$`, 'i'))))
+      return withT(m[1], t => ({ op: 'exileUntil', t }));
+    if ((m = s.match(/^create (a|two|three)( tapped)? Heartwood tokens?$/i)))
+      return push({ op: 'token', n: num(m[1]), token: 'Heartwood', tapped: !!m[2] });
+    if ((m = s.match(new RegExp(`^${T} has base power and toughness (\\d+)\\/(\\d+) until end of turn$`, 'i'))))
+      return withT(m[1], t => ({ op: 'setBase', t, base: [+m![2], +m![3]] }));
+    if ((m = s.match(/^loses (\d+) life$/i)) && mode.targets.length) return push({ op: 'life', n: -m[1], t: it() });
+    if ((m = s.match(new RegExp(`^${T} becomes prepared$`, 'i')))) return withT(m[1], t => ({ op: 'prepare', t }));
+    if ((m = s.match(/^handpick (permanent|any) (exile|discard)$/))) {
+      mode.targets.push({ zone: 'opp' });
+      return push({
+        op: 'handPick',
+        t: mode.targets.length - 1,
+        permanent: m[1] === 'permanent',
+        exile: m[2] === 'exile',
+      });
+    }
     if ((m = s.match(new RegExp(`^return ${T} to its owner's hand$`, 'i'))))
       return withT(m[1], t => ({ op: 'bounce', t }));
     if ((m = s.match(new RegExp(`^tap ${T} and put (a|two) stun counters? on it$`, 'i'))))
@@ -394,7 +460,7 @@ export function script(text: string, name?: string): Mode | null {
     if (
       (m = s.match(
         new RegExp(
-          `^put (a|two|three|X) (\\+1\\/\\+1|charge|quest|peace|promotion) counters? on (?:(${T}|~|it|her|him)|(each creature you control))$`,
+          `^put (a|two|three|X) (\\+1\\/\\+1|-1\\/-1|charge|quest|peace|promotion|loyalty) counters? on (?:(${T}|~|it|her|him)|(each creature you control))$`,
           'i',
         ),
       ))
@@ -402,6 +468,13 @@ export function script(text: string, name?: string): Mode | null {
       return m[5]
         ? push({ op: 'counters', n: N(m[1]), team: true, kind: m[2] })
         : withT(/^(her|him)$/i.test(m[3]) ? '~' : m[3], t => ({ op: 'counters', n: N(m![1]), t, kind: m![2] }));
+    if (
+      (m = s.match(/^put (a|two) (\+1\/\+1|loyalty) counters? on each (other )?(.+)$/i)) &&
+      !/^creature you control$/i.test(m[4]) &&
+      parseFilter(m[4])
+    )
+      return push({ op: 'counters', n: num(m[1]), kind: m[2], filter: { ...parseFilter(m[4])!, other: !!m[3] } });
+    if (/^sacrifice ~$/i.test(s)) return push({ op: 'sacSelf' });
     if ((m = s.match(/^(?:you )?draws? (\w+) cards?$/i))) return push({ op: 'draw', n: N(m[1]) });
     if ((m = s.match(/^target (player|opponent) draws (\w+) cards?$/i)))
       return withT(`target ${m[1]}`, t => ({ op: 'draw', n: num(m![2]), t }));
@@ -416,12 +489,12 @@ export function script(text: string, name?: string): Mode | null {
       return withT('target opponent', t => ({ op: 'life', n: -m![1], t }));
     if (
       (m = s.match(
-        /^(?:(its controller) )?creates? (a tapped|\w+) (\d+)\/(\d+) (colorless|white|blue|black|red|green)(?: and (white|blue|black|red|green))? ((?:[A-Z][\w'-]+ )+)(artifact )?creature tokens?(?: with ([a-z ,]+))?$/i,
+        /^(?:(its controller) )?creates? (a tapped|\w+) (\d+)\/(\d+) (colorless|white|blue|black|red|green)(?: and (white|blue|black|red|green))? ((?:[A-Z][\w'-]+ )+)(artifact )?creature tokens?(?: named ([A-Z][\w']+))?(?: with ([a-z ,]+))?$/i,
       ))
     ) {
       const theirs = !!m[1];
       m = m.slice(1) as RegExpMatchArray;
-      const kws = m[8] ? kwsOf(m[8]) : [];
+      const kws = m[9] ? kwsOf(m[9]) : [];
       if (!kws) return false;
       const subtypes = m[6].trim().split(' ');
       return push({
@@ -430,7 +503,7 @@ export function script(text: string, name?: string): Mode | null {
         tapped: /tapped/.test(m[1]),
         theirs,
         token: tokenName(
-          subtypes.join(' '),
+          m[8] ?? subtypes.join(' '),
           +m[2],
           +m[3],
           [m[4], m[5]].filter(c => c && c !== 'colorless').map(c => COLORS[c.toLowerCase()]),
@@ -448,15 +521,22 @@ export function script(text: string, name?: string): Mode | null {
     if ((m = s.match(/^mill (\w+) cards?$/i))) return push({ op: 'mill', n: num(m[1]) });
     if (
       (m = s.match(
-        /^counter target spell(?: with mana value (\d+) or less)?(?: unless its controller pays \{(\d+)\})?$/i,
+        /^counter target (noncreature |(?:white|blue|black|red|green) or (?:white|blue|black|red|green) )?spell(?: with mana value (\d+) or less)?(?: unless its controller pays \{(\d+)\})?$/i,
       ))
     ) {
-      mode.targets.push({ zone: 'stack', filter: m[1] ? { mvLE: +m[1] } : {} });
-      return push({ op: 'counter', t: mode.targets.length - 1, unless: m[2] ? +m[2] : undefined });
+      const w = m[1]?.trim();
+      mode.targets.push({
+        zone: 'stack',
+        filter: {
+          ...(m[2] && { mvLE: +m[2] }),
+          ...(w === 'noncreature' ? { not: ['creature'] } : w ? { colors: w.split(' or ').map(c => COLORS[c]) } : {}),
+        },
+      });
+      return push({ op: 'counter', t: mode.targets.length - 1, unless: m[3] ? +m[3] : undefined });
     }
     if (
       (m = s.match(
-        /^(?:you may )?search your library for a basic (\w+) card( or Planet card)?, put it (into your hand|onto the battlefield tapped)$/i,
+        /^(?:you may )?search your library for a basic (\w+) card( or Planet card)?, put (?:it|that card) (into your hand|onto the battlefield tapped)$/i,
       ))
     )
       return push({
@@ -466,10 +546,12 @@ export function script(text: string, name?: string): Mode | null {
         to: m[3].startsWith('into') ? 'hand' : 'bf',
       });
     if (
-      (m = s.match(/^return (up to one )?target ([\w, -]+?) card from your graveyard to your hand$/i)) &&
-      parseFilter(m[2])
+      (m = s.match(
+        /^return (up to one )?(?:another )?target ([\w, -]+?) card( with mana value \d+ or less)? from your graveyard to your hand$/i,
+      )) &&
+      parseFilter(m[2] + (m[3] ?? ''))
     ) {
-      mode.targets.push({ zone: 'gy', yours: true, filter: parseFilter(m[2])!, optional: !!m[1] });
+      mode.targets.push({ zone: 'gy', yours: true, filter: parseFilter(m[2] + (m[3] ?? ''))!, optional: !!m[1] });
       return push({ op: 'raise', t: mode.targets.length - 1 });
     }
     if ((m = s.match(/^put target ([\w ]+?) card from your graveyard on top of your library$/i)) && parseFilter(m[1])) {
@@ -497,9 +579,14 @@ export function script(text: string, name?: string): Mode | null {
     if (/^return the exiled card to the battlefield under its owner's control$/i.test(s))
       return push({ op: 'returnHeld' });
     if (/^exile a card from your hand$/i.test(s)) return push({ op: 'exileFromHand' });
-    if ((m = s.match(/^return target ([\w ]+?) card from your graveyard to the battlefield$/i)) && parseFilter(m[1])) {
-      mode.targets.push({ zone: 'gy', yours: true, filter: parseFilter(m[1])! });
-      return push({ op: 'reanimate', t: mode.targets.length - 1 });
+    if (
+      (m = s.match(
+        /^return target ([\w ]+?) card( with mana value \d+ or less)? from your graveyard to the battlefield( tapped)?( with an additional \+1\/\+1 counter on it)?$/i,
+      )) &&
+      parseFilter(m[1] + (m[2] ?? ''))
+    ) {
+      mode.targets.push({ zone: 'gy', yours: true, filter: parseFilter(m[1] + (m[2] ?? ''))! });
+      return push({ op: 'reanimate', t: mode.targets.length - 1, tapped: !!m[3], counter: !!m[4] });
     }
     if (
       /^choose up to two target cards in graveyards\. the owners of those cards shuffle them into their libraries$/i.test(
@@ -525,6 +612,13 @@ export function script(text: string, name?: string): Mode | null {
     .replace(
       /Exile the top (card|two cards) of your library\. (?:Until the end of your next turn, you may play (?:that card|those cards)|You may play that card this turn)/gi,
       (all, n) => `impulse ${n === 'card' ? 1 : 2} ${/this turn$/i.test(all) ? 'turn' : 'next'}`,
+    )
+    // ponytail: with two players, "for each opponent ... that player controls" is one opponent.
+    .replace(/for each opponent, (.+?) that player controls/gi, '$1 an opponent controls')
+    .replace(
+      /Target opponent reveals their hand\. You choose a (nonland|nonland permanent) card from it\. (That player discards|Exile) that card/gi,
+      (_all, what, how) =>
+        `handpick ${/permanent/.test(what) ? 'permanent' : 'any'} ${/exile/i.test(how) ? 'exile' : 'discard'}`,
     )
     .replace(/\b(?:you )?gain life equal to (the [^.]+)/gi, 'you gain X life, where X is $1')
     .replace(/\bdraw cards equal to (the [^.]+)/gi, 'draw X cards, where X is $1')
@@ -553,7 +647,9 @@ export function script(text: string, name?: string): Mode | null {
   return mode.effects.length ? mode : null;
 }
 
-const TRIGGERS: [RegExp, string][] = [
+type When = (g: any, p: any, c: any) => boolean;
+const kind = (g: any, x: any, ...ts: string[]) => ts.some(t => g.d(x).types.includes(t));
+const TRIGGERS: [RegExp, string, When?][] = [
   [/^when ~ enters untapped,\s*/i, 'etbUntapped'],
   [/^when ~ enters?,\s*/i, 'etb'],
   [/^when ~ dies?,\s*/i, 'dies'],
@@ -572,13 +668,67 @@ const TRIGGERS: [RegExp, string][] = [
   [/^whenever you face a dilemma,\s*/i, 'dilemma'],
   [/^whenever you attack while creatures you control have total power 8 or greater,\s*/i, 'attack8'],
   [/^whenever equipped creature attacks,\s*/i, 'equippedAttacks'],
+  [/^whenever you scry or surveil,\s*/i, 'scry'],
+  [/^whenever you activate a loyalty ability,\s*/i, 'loyalty'],
+  [/^whenever ~ or another creature you control enters,\s*/i, 'creatureEnters'],
+  [
+    /^whenever another creature you control enters,\s*/i,
+    'creatureEnters',
+    (_g, p, c) => c.perm !== p && c.perm.ctrl === p.ctrl,
+  ],
+  [
+    /^whenever another creature or planeswalker you control enters,\s*/i,
+    'enters',
+    (g, p, c) => c.perm !== p && c.perm.ctrl === p.ctrl && (g.isCreature(c.perm) || kind(g, c.perm, 'planeswalker')),
+  ],
+  [
+    /^whenever another creature or planeswalker you control dies,\s*/i,
+    'leaves',
+    (g, p, c) =>
+      c.to === 'graveyard' && c.perm !== p && c.perm.ctrl === p.ctrl && kind(g, c.perm, 'creature', 'planeswalker'),
+  ],
+  [/^whenever a creature you control dies,\s*/i, 'creatureDies', (_g, p, c) => c.perm.ctrl === p.ctrl],
+  [/^whenever ~ deals combat damage to a player,\s*/i, 'combatDamage', (_g, p, c) => c.perm === p],
+  [/^at the beginning of (?:the|each) end step,\s*/i, 'eachEnd', () => true],
+  [/^at the beginning of each upkeep,\s*/i, 'eachUpkeep', () => true],
+  [
+    /^whenever you cast a creature spell,\s*/i,
+    'cast',
+    (_g, p, c) => c.player === p.ctrl && c.d.types.includes('creature'),
+  ],
+  // ponytail: "you put" is read as "a planeswalker you control receives"; an opponent adding loyalty to yours is rare.
+  [
+    /^whenever you put one or more loyalty counters on a planeswalker,\s*/i,
+    'countersPut',
+    (_g, p, c) => c.kind === 'loyalty' && c.perm.ctrl === p.ctrl,
+  ],
+  [/^whenever a (Plains|Island|Swamp|Mountain|Forest) you control enters,\s*/i, 'landfall'],
+  [
+    /^whenever (?:one or more opponents are|an opponent is) dealt noncombat damage,\s*/i,
+    'noncombatDamage',
+    (_g, p, c) => c.player !== p.ctrl,
+  ],
+  [
+    /^whenever another nontoken creature you control enters,\s*/i,
+    'creatureEnters',
+    (_g, p, c) => c.perm !== p && c.perm.ctrl === p.ctrl && !c.perm.token,
+  ],
+  [/^whenever a player discards one or more cards,\s*/i, 'discard', () => true],
+  [
+    /^whenever you cast an artifact or creature spell,\s*/i,
+    'cast',
+    (_g, p, c) => c.player === p.ctrl && (c.d.types.includes('artifact') || c.d.types.includes('creature')),
+  ],
 ];
 
 // Token art from the set's token sheet on Scryfall, by token name.
+// The sets the engine knows, oldest first. A limited match opens boosters of one of them.
+export const SETS: Record<string, string> = { fra: 'Reality Fracture', trk: 'Star Trek' };
 export const SET_CODE = 'trk';
 // Downloaded from Scryfall on first use; see data.ts. Nothing of the cards' text or art lives in the repository.
-const DATA = await loadData(SET_CODE);
-const TOKEN_IMAGES = DATA.tokens;
+const DATA: Record<string, { cards: any[]; tokens: Record<string, string> }> = {};
+for (const s of Object.keys(SETS)) DATA[s] = await loadData(s);
+const TOKEN_IMAGES: Record<string, string> = Object.assign({}, ...Object.values(DATA).map(d => d.tokens));
 const blank = (name: string): CardDef => ({
   name,
   image: TOKEN_IMAGES[name],
@@ -655,6 +805,26 @@ function builtinTokens() {
     text: '{2}, {T}, Sacrifice this token: You gain 3 life.',
     activated: [act('{2}, {T}, Sacrifice ~: You gain 3 life.')],
   };
+  TOKENS.Heartwood = {
+    ...blank('Heartwood'),
+    token: true,
+    types: ['artifact'],
+    subtypes: ['Heartwood'],
+    colors: ['R', 'G'],
+    typeLine: 'Token Artifact — Heartwood',
+    text: '{T}: Add {R} or {G}.',
+    mana: [{ colors: ['R', 'G'] }],
+  };
+  TOKENS.Jace = {
+    ...blank('Jace'),
+    token: true,
+    types: ['planeswalker'],
+    subtypes: ['Jace'],
+    colors: ['U'],
+    typeLine: 'Token Planeswalker — Jace',
+    text: '−1: Surveil 1.\n−3: Draw a card.',
+    activated: [act('−1: Surveil 1.'), act('−3: Draw a card.')],
+  };
   TOKENS['New Planet'] = {
     ...blank('New Planet'),
     token: true,
@@ -667,15 +837,62 @@ function builtinTokens() {
 }
 
 function compileActivated(line: string, modes?: Mode[]): Activated | null {
-  const m = line.match(/^((?:\{[^}]+\}|Sacrifice ~|, )+): (.+)$/);
+  const m = line.match(
+    /^((?:\{[^}]+\}|Sacrifice (?:~|another [^:,]+|an? [^:,]+)|Discard an? (?:legendary )?card|Exile ~|, )+|\[?[+−-]?(?:\d+|X)\]?): (.+)$/,
+  );
   if (!m) return null;
   let body = m[2];
   const a: Activated = { cost: {}, modes: [], text: line };
+  const loyal = m[1].match(/^\[?([+−-]?)(\d+|X)\]?$/);
+  if (loyal) {
+    a.cost.loyalty = loyal[2] === 'X' ? 'X' : (loyal[1] === '+' || !loyal[1] ? 1 : -1) * +loyal[2];
+    m[1] = '';
+  }
   if (/ Activate only as a sorcery and only once each turn\.$/.test(body)) a.sorcery = a.once = true;
   else if (/ Activate only as a sorcery\.$/.test(body)) a.sorcery = true;
   else if (/ Activate only once each turn\.$/.test(body)) a.once = true;
-  body = body.replace(/ Activate only .*$/, '');
-  for (const part of m[1].split(', ')) {
+  body = body.replace(/ Activate only (as a sorcery|once each turn|as a sorcery and only once each turn)\.$/, '');
+  if (/ Activate only /.test(body)) return null;
+  for (const part of m[1] ? m[1].split(', ') : []) {
+    const x = part.match(/^(Discard an? (legendary )?card|Sacrifice (another|an?) (.+)|Exile ~)$/);
+    if (x && part !== 'Sacrifice ~') {
+      const f = x[4] ? parseFilter(x[4]) : undefined;
+      if (f === null) return null;
+      if (f && x[3] === 'another') f.other = true;
+      const hand = (g: any, pi: number) => g.players[pi].hand.filter((c: any) => !x[2] || def(c.name).legendary);
+      const perms = (g: any, p: any, pi: number) =>
+        g.bf.filter((q: any) => q.ctrl === pi && g.matches({ ...f, ctrl: undefined }, q, pi, p.id));
+      a.cost.extra = /^Discard/.test(part)
+        ? {
+            can: (g, _p, pi) => hand(g, pi).length > 0,
+            pay: (g, _p, pi, _paid, next) =>
+              g.pickCards(pi, `${part}.`, hand(g, pi), 1, 1, ([c]: any[]) => {
+                g.move(c, 'graveyard');
+                g.event(`${g.pname(pi)} discards ${c.name}.`);
+                g.bump(pi, 'discarded');
+                g.emit('discard', { player: pi, n: 1 });
+                next();
+              }),
+          }
+        : f
+          ? {
+              can: (g, p, pi) => perms(g, p, pi).length > 0,
+              pay: (g, p, pi, paid, next) =>
+                g.pickPerms(pi, `${part}.`, perms(g, p, pi), 1, 1, ([q]: any[]) => {
+                  paid.def = g.d(q);
+                  g.leave(q, 'graveyard');
+                  next();
+                }),
+            }
+          : {
+              can: () => true,
+              pay: (g, p, _pi, _paid, next) => {
+                g.leave(p, 'exile');
+                next();
+              },
+            };
+      continue;
+    }
     if (part === '{T}') a.cost.tap = true;
     else if (part === 'Sacrifice ~') a.cost.sac = true;
     else if (/^(\{[^}]+\})+$/.test(part) && !part.includes('{T}')) a.cost.mana = parseCost(part);
@@ -689,6 +906,17 @@ function compileActivated(line: string, modes?: Mode[]): Activated | null {
 }
 
 function compile(raw: any): CardDef {
+  // A prepare card is a creature with a second, spell face; the card itself has the first face's characteristics.
+  const faces = raw.layout === 'prepare' ? raw.card_faces : null;
+  if (faces)
+    raw = {
+      ...raw,
+      ...faces[0],
+      name: raw.name,
+      colors: raw.colors,
+      text: `${faces[0].oracle_text}\n// ${faces[1].name} ${faces[1].mana_cost} (${faces[1].type_line}): ${faces[1].oracle_text}`,
+    };
+  const self = faces ? faces[0].name : raw.name;
   const [left, right = ''] = raw.type_line.split(' — ');
   const leftWords = left.toLowerCase().split(' ');
   const d: CardDef = {
@@ -702,7 +930,7 @@ function compile(raw: any): CardDef {
     legendary: leftWords.includes('legendary'),
     basic: leftWords.includes('basic'),
     colors: raw.colors ?? [],
-    text: raw.oracle_text ?? '',
+    text: raw.text ?? raw.oracle_text ?? '',
     rarity: raw.rarity,
     image: raw.image,
     legal: raw.legalities,
@@ -715,13 +943,39 @@ function compile(raw: any): CardDef {
     d.supported = false;
     d.unsupported = d.unsupported ? `${d.unsupported} | ${why}` : why;
   };
-  if (raw.layout !== 'normal' && raw.layout !== 'saga') fail(`layout ${raw.layout}`);
+  if (!['normal', 'saga', 'prepare'].includes(raw.layout)) fail(`layout ${raw.layout}`);
+  if (raw.loyalty) d.loyalty = +raw.loyalty;
+  if (faces) {
+    const f = faces[1];
+    const mode = script(f.oracle_text.replace(/\s*\([^)]*\)/g, '').replaceAll(f.name, '~'));
+    if (!mode) fail(`prepared spell: ${f.oracle_text}`);
+    d.prep = {
+      name: f.name,
+      manaCost: f.mana_cost,
+      cost: parseCost(f.mana_cost),
+      instant: f.type_line === 'Instant',
+      text: f.oracle_text,
+      modes: mode ? [mode] : [],
+      enters: /enters prepared/.test(faces[0].oracle_text),
+    };
+    // The copy on the stack needs a definition of its own to resolve as.
+    TOKENS[f.name] ??= {
+      ...blank(f.name),
+      types: [f.type_line.toLowerCase()],
+      typeLine: f.type_line,
+      manaCost: f.mana_cost,
+      cost: d.prep.cost,
+      text: f.oracle_text,
+      modes: d.prep.modes,
+      image: raw.image,
+    };
+  }
   for (const sub of d.subtypes) if (BASICS[sub]) d.mana.push({ colors: [BASICS[sub]] });
 
-  let text = d.text
+  let text = (raw.oracle_text ?? '')
     .replace(/\s*\([^)]*\)/g, '')
-    .replaceAll(raw.name, '~')
-    .replaceAll(raw.name.split(',')[0], '~');
+    .replaceAll(self, '~')
+    .replaceAll(self.split(',')[0], '~');
   if (d.legendary) {
     // Legendary cards refer to themselves by short names ("Captain Burnham", "Neelix").
     const words = new Set(
@@ -740,9 +994,16 @@ function compile(raw: any): CardDef {
         : run,
     );
     text = text.replaceAll('\u0001', '').replace(/\b(her|his|their) power\b/g, "~'s power");
+    // "Put a counter on Ajani", "untap Arni": the short name after a word, which the pass above leaves alone.
+    const short = self.split(/[ ,]/)[0];
+    text = text
+      .replace(new RegExp(`\\b(on|untap|Untap) ${short}\\b`, 'g'), '$1 ~')
+      .replace(/\b(on|untap) (her|him)\b/g, '$1 ~')
+      .replace(/\b(He|She) gains\b/g, '~ gains')
+      .replace(/mpower ~/g, 'mpower Jace');
   }
   text = text.replace(
-    /\bthis (creature|artifact|enchantment|land|Spacecraft|Equipment|Aura|Saga|token|permanent|spell)\b/gi,
+    /\bthis (creature|artifact|enchantment|land|Spacecraft|Equipment|Aura|Saga|token|permanent|spell|planeswalker)\b/gi,
     '~',
   );
 
@@ -750,6 +1011,25 @@ function compile(raw: any): CardDef {
     .split('\n')
     .map((l: string) => l.trim())
     .filter(Boolean);
+  let spell = '';
+  // A static ability that applies while a condition holds, as a boost hook.
+  const COND: [RegExp, (g: any, ctrl: number) => boolean][] = [
+    [/^there are seven or more cards in your graveyard$/i, (g, c) => g.players[c].graveyard.length >= 7],
+    [
+      /^you control a Jace planeswalker$/i,
+      (g, c) => g.bf.some((p: any) => p.ctrl === c && g.subtypes(p).includes('Jace')),
+    ],
+    [/^an opponent was dealt noncombat damage this turn$/i, (g, c) => !!g.players[1 - c].stats.noncombat],
+    [/^you've scried or surveilled this turn$/i, (g, c) => !!g.players[c].stats.scried],
+  ];
+  const addBoost = (f: (g: any, s: any, p: any) => any) => {
+    const prev = d.h?.boost;
+    d.h = { ...d.h, boost: (g, s, p) => f(g, s, p) || prev?.(g, s, p) };
+  };
+  const addTax = (f: NonNullable<Hooks['tax']>) => {
+    const prev = d.h?.tax;
+    d.h = { ...d.h, tax: (g, s, pi, c) => f(g, s, pi, c) + (prev?.(g, s, pi, c) ?? 0) };
+  };
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
     let m: RegExpMatchArray | null;
@@ -799,6 +1079,141 @@ function compile(raw: any): CardDef {
     if (/^~ enters tapped\.$/.test(line)) {
       d.entersTapped = true;
       continue;
+    }
+    if (/^~ enters prepared\.$/.test(line)) continue;
+    if (
+      (m =
+        line.match(new RegExp(`^(?:Threshold — )?()~ (?:gets ${PT})?(?: and )?(?:has (.+?))? as long as (.+)\\.$`)) ??
+        line.match(/^(As long as) (.+?), ~ ()()has (.+)\.$/))
+    ) {
+      const [p, t, kwText, condText] = m[1] ? [m[3], m[4], m[5], m[2]] : [m[2], m[3], m[4], m[5]];
+      const cond = COND.find(([re]) => re.test(condText))?.[1];
+      const kws = kwText ? parseKws(kwText)?.kws : [];
+      if (cond && kws) {
+        addBoost((g, s, q) => q === s && cond(g, s.ctrl) && { p: +(p || 0), t: +(t || 0), kws });
+        continue;
+      }
+    }
+    // "Thopters you control have haste", "Each other creature you control with a +1/+1 counter on it has haste".
+    if (
+      (m = line.match(
+        new RegExp(
+          `^(?:Each )?(other )?(.+?) you control( with [^.]+?)? (?:gets? ${PT})?(?: and )?(?:ha(?:ve|s) (.+))?\\.$`,
+        ),
+      )) &&
+      !/^(artifact )?creatures$/i.test(m[2]) &&
+      (m[4] || m[6])
+    ) {
+      const what = m[2].replace(/^(\w+?)s$/, '$1').replace(/^(\w+) tokens$/, '$1 token');
+      const f = parseFilter(
+        `${/^[A-Z]/.test(what) && !/^[A-Z]\w+ /.test(what) && CARD_TYPES.includes(what.toLowerCase()) ? what.toLowerCase() : what}${m[3] ?? ''}`,
+      );
+      const kws = m[6] ? parseKws(m[6])?.kws : [];
+      const other = !!m[1];
+      if (f && kws) {
+        const b = { p: +(m[4] ?? 0), t: +(m[5] ?? 0), kws };
+        addBoost((g, s, q) => q.ctrl === s.ctrl && (!other || q !== s) && g.matches(f, q, s.ctrl) && b);
+        continue;
+      }
+    }
+    if (
+      (m = line.match(
+        /^(Noncreature|Planeswalker) spells (you|your opponents) cast cost \{(\d)\} (less|more) to cast\.$/,
+      ))
+    ) {
+      const [, what, who, n, dir] = m;
+      addTax((_g, s, pi, c) =>
+        (who === 'you') === (pi === s.ctrl) &&
+        (what === 'Planeswalker' ? c.types.includes('planeswalker') : !c.types.includes('creature'))
+          ? (dir === 'more' ? 1 : -1) * +n
+          : 0,
+      );
+      continue;
+    }
+    if (
+      (m = line.match(
+        /^~ costs \{(\d|X)\} less to cast(?: if (.+?)|, where X is the greatest (power|toughness) among creatures you control)\.$/,
+      ))
+    ) {
+      const [, n, cond, stat] = m;
+      const test: ((g: any, pi: number) => boolean) | undefined =
+        cond === 'you control a legendary creature'
+          ? (g, pi) => g.bf.some((p: any) => p.ctrl === pi && g.isCreature(p) && g.d(p).legendary)
+          : cond === "you've cast a noncreature spell this turn"
+            ? (g, pi) => !!g.players[pi].stats.noncreature
+            : undefined;
+      if (stat || test) {
+        d.h = {
+          ...d.h,
+          less: (g, pi) =>
+            stat
+              ? Math.max(0, ...g.bf.filter((p: any) => p.ctrl === pi && g.isCreature(p)).map((p: any) => g[stat](p)))
+              : test!(g, pi)
+                ? +n
+                : 0,
+        };
+        continue;
+      }
+    }
+    if (/^~ can't be countered\.$/.test(line)) {
+      d.uncounterable = true;
+      continue;
+    }
+    // Equipment that also gives the creature an attack trigger.
+    if ((m = line.match(/^(Equipped creature .+?) and (?:has )?"Whenever ~ attacks, (.+)"$/)) && script(m[2])) {
+      d.triggers.push({ on: 'equippedAttacks', modes: [script(m[2])!] });
+      lines[i--] = `${m[1]}.`;
+      continue;
+    }
+    if (/^~ enters tapped unless you control a planeswalker\.$/.test(line)) {
+      d.tappedUnless = 'planeswalker';
+      continue;
+    }
+    if ((m = line.match(/^flashback (\{.+\})$/i))) {
+      d.flashback = parseCost(m[1]);
+      continue;
+    }
+    if ((m = line.match(/^~ enters with (a|two|three|X) \+1\/\+1 counters? on it\.$/))) {
+      const n = m[1];
+      d.h = { ...d.h, entering: (g, p) => g.putCounters(p, '+1/+1', n === 'X' ? (p.cast?.x ?? 0) : num(n)) };
+      continue;
+    }
+    if (/^at the beginning of your upkeep, if ~ isn't prepared, it becomes prepared\.$/i.test(line)) {
+      d.triggers.push({
+        on: 'upkeep',
+        when: (_g, p, c) => c.player === p.ctrl && !p.prepared,
+        modes: [{ text: line, targets: [], effects: [{ op: 'prepare', t: 'self' }] }],
+      });
+      continue;
+    }
+    // Loyalty abilities that a permanent gives to its controller's planeswalkers.
+    if ((m = line.match(/^Planeswalkers you control have "(\[[+−-]?\d+\]: .+)"$/))) {
+      const a = compileActivated(m[1].replace(/\.$/, '.').replace(/this planeswalker/gi, '~'));
+      if (a) {
+        (d.pwGrant ??= []).push(a);
+        continue;
+      }
+    }
+    // Abilities of the card while it is in a graveyard or a hand.
+    if (
+      (m = line.match(/^((?:\{[^}]+\})+), (Exile this card from your graveyard|Discard this card): (.+)$/)) ||
+      (m = line.match(/^((?:\{[^}]+\})+)(): (Return this card from your graveyard to your hand\.)$/))
+    ) {
+      const a = compileActivated(`${m[1]}: ${m[2] ? m[3] : 'Draw a card.'}`);
+      if (a) {
+        if (!m[2])
+          a.modes = [
+            {
+              text: m[3],
+              targets: [],
+              effects: [{ op: 'fn', fn: (g: any, ctx: any) => g.move(ctx.paid.card, 'hand') }],
+            },
+          ];
+        a.text = line;
+        a.cost.card = m[2].startsWith('Exile') ? 'exile' : m[2] ? 'discard' : undefined;
+        (d.zoneAbs ??= []).push({ zone: m[2].startsWith('Discard') ? 'hand' : 'graveyard', ab: a });
+        continue;
+      }
     }
     if ((m = line.match(/^~ enters tapped unless you control (\w+) or more other lands\.$/))) {
       d.tappedUnlessLands = num(m[1]);
@@ -875,7 +1290,7 @@ function compile(raw: any): CardDef {
         continue;
       }
     }
-    if (/^(\{[^}]+\}|Sacrifice ~)/.test(line)) {
+    if (/^(\{[^}]+\}|Sacrifice (~|an|another)\b|[+−-]?(\d+|X):)/.test(line)) {
       const a = compileActivated(modes ? `${line} x` : line, modes ?? undefined);
       if (a) {
         d.activated.push(a);
@@ -884,28 +1299,47 @@ function compile(raw: any): CardDef {
       fail(line);
       continue;
     }
+    if ((m = line.match(/^when ~ enters or dies, (.+)$/i))) {
+      const ms = body(m[1]);
+      if (ms) {
+        d.triggers.push({ on: 'etb', modes: ms }, { on: 'dies', modes: ms });
+        continue;
+      }
+    }
     const trig = TRIGGERS.find(([re]) => re.test(line));
     if (trig) {
       let rest = line.replace(trig[0], '');
       const once = / This ability triggers only once each turn\.$/.test(rest);
       rest = rest.replace(/ This ability triggers only once each turn\.$/, '');
-      const ms = body(rest);
+      // A trigger about some other object says "it" or "that creature" for that object, which the sentence
+      // compiler would read as this permanent, so those are left to hand-written code.
+      const ms =
+        trig[2] && /\b(it|its|they|that (creature|card|player|permanent|spell))\b/i.test(rest) ? null : body(rest);
+      const basic = line.match(trig[0])?.[1]; // "whenever a Plains you control enters"
+      const when: When | undefined = basic
+        ? (g, p, c) => c.perm.ctrl === p.ctrl && g.subtypes(c.perm).includes(basic)
+        : trig[2];
       if (ms) {
-        d.triggers.push({ on: trig[1], modes: ms, once });
+        d.triggers.push({ on: trig[1], modes: ms, once, ...(when && { when }) });
         continue;
       }
       fail(line);
       continue;
     }
-    if ((d.types.includes('instant') || d.types.includes('sorcery')) && !d.modes) {
-      const ms = line ? body(line) : modes;
+    if (d.types.includes('instant') || d.types.includes('sorcery')) {
+      // A spell's paragraphs are one set of instructions, carried out in order.
+      const whole = spell ? `${spell} ${line}` : line;
+      const ms = d.modes ? (modes || d.modes.length > 1 ? null : body(whole)) : line ? body(line) : modes;
       if (ms) {
         d.modes = ms;
+        spell = whole;
         continue;
       }
     }
     fail(line || 'modal');
   }
+  for (const _ of d.keywords.filter(k => k === 'prowess'))
+    d.triggers.push({ on: 'castNoncreature', modes: [script('~ gets +1/+1 until end of turn.')!] });
   if ((d.types.includes('instant') || d.types.includes('sorcery')) && !d.modes) fail('no spell effect');
   if (d.subtypes.includes('Aura') && !d.enchant) fail('aura without enchant');
   return d;
@@ -919,13 +1353,17 @@ export const CARDS: Record<string, CardDef> = {};
 export const REGEX_FORM: Record<string, string> = {};
 export const TREE_FORM: Record<string, string> = {};
 export const TREE_GAPS: Record<string, string[]> = {};
-for (const raw of DATA.cards) {
+for (const [set, raw] of Object.entries(DATA).flatMap(([set, d]) => d.cards.map(c => [set, c] as const))) {
+  if (CARDS[raw.name]) continue; // basic lands are in every set
   const d = compile(raw);
+  d.set = set;
   CARDS[d.name] = d;
   if (d.basic) continue;
   const t = translate(d, { script, parseCost });
-  if (t.unknown.length || !d.supported) {
-    TREE_GAPS[d.name] = t.unknown;
+  // The comparison below cannot see functions, so a card whose regex result carries one keeps the regex result.
+  const coded = d.triggers.some(x => x.when) || d.activated.some(x => x.cost.extra || x.only);
+  if (t.unknown.length || !d.supported || coded) {
+    TREE_GAPS[d.name] = coded ? ['a hand-written test'] : t.unknown;
     continue;
   }
   const station = d.station && { at: d.station.at, kws: d.station.kws };
@@ -939,7 +1377,8 @@ for (const raw of DATA.cards) {
 // ponytail: one hash for the whole set; if this warning ever fires, re-check the slices in custom.ts and update it.
 const WORDING = '6644478dfee4e05c';
 const wording = createHash('sha256')
-  .update(DATA.cards.map(c => `${c.name}\n${c.oracle_text ?? ''}`).join('\n\n'))
+  // ponytail: only Star Trek has hand-written cards so far, so only its wording is hashed.
+  .update(DATA.trk.cards.map(c => `${c.name}\n${c.oracle_text ?? ''}`).join('\n\n'))
   .digest('hex')
   .slice(0, 16);
 if (wording !== WORDING)
@@ -953,10 +1392,11 @@ export const BASIC_LANDS = Object.keys(BASICS);
 // `npm run coverage` prints how much of the set the compiler understands.
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const all = Object.values(CARDS);
-  for (const r of ['common', 'uncommon', 'rare', 'mythic']) {
-    const of = all.filter(c => c.rarity === r);
-    console.log(`${r}: ${of.filter(c => c.supported).length}/${of.length} supported`);
-  }
+  for (const s of Object.keys(SETS))
+    for (const r of ['common', 'uncommon', 'rare', 'mythic']) {
+      const of = all.filter(c => c.rarity === r && c.set === s);
+      console.log(`${s} ${r}: ${of.filter(c => c.supported).length}/${of.length} supported`);
+    }
   if (process.argv.includes('-v'))
     for (const c of all.filter(c => !c.supported)) console.log(`  ${c.rarity[0]} ${c.name}: ${c.unsupported}`);
   // How many cards take their abilities from the parse tree, and whether the regex compiler agrees with it.

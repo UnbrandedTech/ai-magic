@@ -36,7 +36,8 @@ export class GameState {
 
   passes = 0;
 
-  combat: { attackers: { id: string; blockers: string[]; blocked: boolean }[] } | null = null;
+  // target: the planeswalker an attacker is attacking; without one it attacks the defending player.
+  combat: { attackers: { id: string; blockers: string[]; blocked: boolean; target?: string }[] } | null = null;
 
   fsStage = 0;
 
@@ -130,8 +131,20 @@ export class GameState {
   }
 
   d(p: Perm): CardDef {
-    return def(p.as ?? p.card.name);
+    const d = def(p.as ?? p.card.name);
+    if (p.blank !== true && p.blank !== this.turn) return d;
+    // CR 113.10-style "loses all abilities": the same card with nothing printed in its text box.
+    let b = this.blanks.get(d.name);
+    if (!b) {
+      b = { ...d, keywords: [], triggers: [], activated: [], mana: [], anthems: [], flags: [] };
+      for (const k of ['h', 'ward', 'pwGrant', 'prep', 'zoneAbs', 'cda', 'yourTurnKws', 'station'] as const)
+        delete b[k];
+      this.blanks.set(d.name, b);
+    }
+    return b;
   }
+
+  protected blanks = new Map<string, CardDef>();
 
   own(p: Perm) {
     return p.perma ? [...p.perma, ...p.mods] : p.mods;
@@ -200,6 +213,8 @@ export class GameState {
 
   hasType(p: Perm, t: string) {
     const d = this.d(p);
+    // ponytail: an emblem is kept on the battlefield list so its abilities work, but it is not a permanent.
+    if (d.types.includes('emblem')) return t === 'emblem';
     return (
       t === 'permanent' || (t === 'creature' ? this.isCreature(p) : d.types.includes(t)) || this.subtypes(p).includes(t)
     );
@@ -211,6 +226,9 @@ export class GameState {
   }
 
   // Cards a player may play from exile, and until which turn. Infinity means for as long as the card stays exiled.
+  // Cards in a graveyard that have flashback for their mana cost during the turn given.
+  flash = new Map<string, number>();
+  inCombatDamage = false;
   playable = new Map<string, { by: number; until: number; free?: boolean; more?: number; any?: boolean }>();
 
   // A number on an effect is either printed or computed when the effect resolves.
@@ -240,7 +258,17 @@ export class GameState {
                     ? this.players[me].hand.length
                     : k === 'lifeGained+1'
                       ? 1 + (this.players[me].stats.lifeGained ?? 0)
-                      : 0;
+                      : k === 'lifeGained'
+                        ? (this.players[me].stats.lifeGained ?? 0)
+                        : k === 'creatures'
+                          ? mine.length
+                          : k === 'artifacts'
+                            ? this.bf.filter(p => p.ctrl === me && this.hasType(p, 'artifact')).length
+                            : k === 'islands'
+                              ? this.bf.filter(p => p.ctrl === me && this.subtypes(p).includes('Island')).length
+                              : k === 'graveyard'
+                                ? this.players[me].graveyard.length
+                                : 0;
     return neg ? -val : val;
   }
 
@@ -311,6 +339,12 @@ export class GameState {
     }
     if (f.powerGE !== undefined && this.power(p) < f.powerGE) return false;
     if (f.mvLE !== undefined && this.d(p).mv > f.mvLE) return false;
+    if (f.mvGE !== undefined && this.d(p).mv < f.mvGE) return false;
+    if (f.toughnessGE !== undefined && this.toughness(p) < f.toughnessGE) return false;
+    if (f.kw && !this.kws(p).has(f.kw)) return false;
+    if (f.legendary !== undefined && this.d(p).legendary !== f.legendary) return false;
+    if (f.counter && !p.counters[f.counter]) return false;
+    if (f.entered && p.used.entered !== this.turn) return false;
     return true;
   }
 
@@ -318,6 +352,8 @@ export class GameState {
     const d = def(c.name);
     if (f?.colors && !f.colors.some(x => d.colors.includes(x))) return false;
     if (f?.mvLE !== undefined && d.mv > f.mvLE) return false;
+    if (f?.mvGE !== undefined && d.mv < f.mvGE) return false;
+    if (f?.legendary !== undefined && d.legendary !== f.legendary) return false;
     if (f?.not?.some(t => d.types.includes(t) || d.subtypes.includes(t))) return false;
     return (
       !f?.types ||
@@ -341,17 +377,18 @@ export class GameState {
       case 'bf':
         return this.bf.filter(p => this.matches(spec.filter, p, ctrl, source) && canTarget(p)).map(p => p.id);
       case 'any':
-        return [...pls, ...this.bf.filter(p => this.isCreature(p) && canTarget(p)).map(p => p.id)];
+        return [
+          ...pls,
+          ...this.bf
+            .filter(p => (this.isCreature(p) || this.hasType(p, 'planeswalker')) && canTarget(p))
+            .map(p => p.id),
+        ];
       case 'player':
         return pls;
       case 'opp':
         return pls.filter(x => x !== `P${ctrl}`);
       case 'stack':
-        return this.stack
-          .filter(
-            s => s.kind === 'spell' && (spec.filter?.mvLE === undefined || def(s.card!.name).mv <= spec.filter.mvLE),
-          )
-          .map(s => s.id);
+        return this.stack.filter(s => s.kind === 'spell' && this.cardMatches(spec.filter, s.card!)).map(s => s.id);
       case 'gy':
         return this.players.flatMap((pl, i) =>
           spec.yours && i !== ctrl ? [] : pl.graveyard.filter(c => this.cardMatches(spec.filter, c)).map(c => c.id),
@@ -403,15 +440,26 @@ export class GameState {
     const out: { perm?: Perm; poolIdx?: number; colors: string[]; sac?: boolean }[] = this.players[pi].pool.map(
       (colors, poolIdx) => ({ poolIdx, colors }),
     );
+    const tags = (tag ?? '').split(' ');
     for (const p of this.bf) {
       if (p.ctrl !== pi || p.tapped || exclude.includes(p.id)) continue;
+      // CR 702.51: convoke. An untapped creature pays for {1} or for one mana of a colour it has.
+      if (tags.includes('convoke') && this.isCreature(p)) {
+        out.push({ perm: p, colors: this.d(p).colors });
+        continue;
+      }
       if (this.isCreature(p) && p.sick && !this.kws(p).has('haste')) continue;
-      const m = this.d(p).mana.filter(x => !x.only || x.only === tag);
+      // The tag lists what the mana is for: "hand" for a spell cast from hand, "convoke", and the spell's card types.
+      const m = this.d(p)
+        .mana.filter(x => (!x.only ? true : x.only === 'notHand' ? !tags.includes('hand') : tags.includes(x.only)))
+        .map(x => ({ ...x, colors: x.colors.map(c => (c === 'chosen' ? (p.note ?? 'C') : c)) }));
       if (m[0]?.sac && this.d(p).name === 'Treasure' && this.has(pi, 'noSacTreasure')) continue;
       // ponytail: a creature given "{T}: Add {G}{G}" is offered as two green units; mixing that with its own mana ability is not modelled.
       if (this.isCreature(p) && this.bf.some(s => s.ctrl === pi && this.d(s).flags?.includes('creaturesTapGG')))
         out.push({ perm: p, colors: ['G'] }, { perm: p, colors: ['G'] });
       else if (m.length) out.push({ perm: p, colors: [...new Set(m.flatMap(x => x.colors))], sac: m[0].sac });
+      if (this.players[pi].stats.mountainsAddR && this.subtypes(p).includes('Mountain'))
+        out.push({ perm: p, colors: ['R'] });
     }
     return out.sort((a, b) => +!!a.perm - +!!b.perm || +!!a.sac - +!!b.sac || a.colors.length - b.colors.length);
   }

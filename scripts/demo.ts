@@ -1,5 +1,5 @@
 // Random bots play a match against a running server through MCP, so you can watch the viewer without
-// spending model tokens.  Usage: node scripts/demo.ts [http://127.0.0.1:3000] [delayMs] [draft|sealed] [players]
+// spending model tokens.  Usage: node scripts/demo.ts [http://127.0.0.1:3000] [delayMs] [draft|sealed] [players] [set]
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { botAction, buildDeck, narrate } from '../test/bot.ts';
@@ -7,7 +7,8 @@ import { botAction, buildDeck, narrate } from '../test/bot.ts';
 const base = process.argv[2] ?? 'http://127.0.0.1:3000',
   delay = +(process.argv[3] ?? 400),
   mode = process.argv[4] ?? 'draft',
-  players = +(process.argv[5] ?? 2);
+  players = +(process.argv[5] ?? 2),
+  set = process.argv[6];
 const connect = async () => {
   const c = new Client({ name: 'demo-bot', version: '1' });
   await c.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
@@ -18,7 +19,7 @@ const call = async (c: Client, name: string, args: any) =>
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const host = await connect();
-const { matchId } = await call(host, 'create_match', { mode, players });
+const { matchId } = await call(host, 'create_match', { mode, players, ...(set && { set }) });
 console.log('match', matchId);
 await Promise.all(
   Array.from({ length: players }, async (_, i) => {

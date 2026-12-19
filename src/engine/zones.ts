@@ -58,6 +58,8 @@ export class Zones extends GameState {
     } = {},
   ) {
     if (o.token && this.has(ctrl, 'tokensIllusion')) card = { ...card, name: 'Illusion artifact 3/3' };
+    if (o.token && def(card.name).types.includes('artifact') && this.has(ctrl, 'artifactTokensDragons'))
+      card = { ...card, name: 'Dragon 5/5 flying' };
     const d = def(o.as ?? card.name);
     const land = d.types.includes('land');
     const p: Perm = {
@@ -66,7 +68,12 @@ export class Zones extends GameState {
       ctrl,
       tapped:
         !(land && this.has(ctrl, 'landsUntapped')) &&
-        !!(o.tapped || d.entersTapped || this.lands(ctrl).length < (d.tappedUnlessLands ?? 0)),
+        !!(
+          o.tapped ||
+          d.entersTapped ||
+          this.lands(ctrl).length < (d.tappedUnlessLands ?? 0) ||
+          (d.tappedUnless && !this.bf.some(x => x.ctrl === ctrl && this.hasType(x, d.tappedUnless!)))
+        ),
       sick: true,
       damage: 0,
       dt: false,
@@ -74,13 +81,15 @@ export class Zones extends GameState {
       mods: [],
       attached: o.attachTo,
       token: !!o.token,
-      used: {},
+      used: { entered: this.turn },
       as: o.as,
       cast: o.cast,
     };
     this.bf.push(p);
     this.event(`${this.label(p)} enters the battlefield under ${this.pname(ctrl)}'s control.`);
     for (const [k, n] of Object.entries(o.counters ?? {})) this.putCounters(p, k, n);
+    if (d.loyalty) this.putCounters(p, 'loyalty', d.loyalty);
+    if (d.prep?.enters) p.prepared = true;
     for (const s of this.bf) if (s !== p) this.d(s).h?.enters?.(this, s, p);
     d.h?.entering?.(this, p);
     if (d.subtypes.includes('Equipment') || d.subtypes.includes('Spacecraft')) this.bump(ctrl, 'gear');
@@ -190,8 +199,17 @@ export class Zones extends GameState {
   }
 
   protected damagePerm(p: Perm, n: number, srcKws: Set<string>, srcCtrl: number) {
-    if (n <= 0 || !this.isCreature(p)) return;
+    if (n <= 0) return;
+    if (!this.inCombatDamage && p.ctrl !== srcCtrl) n += this.has(srcCtrl, 'noncombatPlus1');
+    // CR 120.3c: damage dealt to a planeswalker removes that many loyalty counters from it.
+    if (!this.isCreature(p)) {
+      if (!this.hasType(p, 'planeswalker')) return;
+      p.counters.loyalty = Math.max(0, (p.counters.loyalty ?? 0) - n);
+      if (srcKws.has('lifelink')) this.life(srcCtrl, n);
+      return this.event(`${this.label(p)} takes ${n} damage and has ${p.counters.loyalty} loyalty.`);
+    }
     p.damage += n;
+    this.emit('damaged', { perm: p, n });
     if (srcKws.has('deathtouch')) p.dt = true;
     if (srcKws.has('lifelink')) this.life(srcCtrl, n);
     this.event(`${this.label(p)} takes ${n} damage.`);
@@ -199,11 +217,22 @@ export class Zones extends GameState {
 
   protected damagePlayer(pi: number, n: number, srcKws: Set<string>, srcCtrl: number) {
     if (n <= 0 || this.players[pi].stats.prevent) return;
+    if (!this.inCombatDamage && pi !== srcCtrl) n += this.has(srcCtrl, 'noncombatPlus1');
     this.life(pi, -n);
     if (srcKws.has('lifelink')) this.life(srcCtrl, n);
+    if (!this.inCombatDamage) {
+      this.bump(pi, 'noncombat');
+      this.emit('noncombatDamage', { player: pi });
+    }
   }
 
   emit(on: string, c: any, extra?: Perm) {
+    if (
+      ['etb', 'etbUntapped', 'creatureEnters', 'enters'].includes(on) &&
+      (this.isCreature(c.perm) || this.hasType(c.perm, 'artifact')) &&
+      this.bf.some(p => this.d(p).flags?.includes('noEtbTriggers'))
+    )
+      return;
     for (const t of this.turnTrigs)
       if (t.on === on && t.test(c)) this.stackFnLater(t.ctrl, t.name, t.text, () => t.fn(c));
     for (const pl of this.players)
@@ -307,15 +336,23 @@ export class Zones extends GameState {
     const pl = this.players[pi];
     n = Math.min(n, pl.hand.length);
     if (!n) return;
-    this.choose(pi, `Discard ${n} card(s).`, this.cardOpts(pl.hand), n, n, ids => {
-      for (const id of ids)
-        pl.graveyard.push(
-          pl.hand.splice(
-            pl.hand.findIndex(c => c.id === id),
-            1,
-          )[0],
-        );
-      this.event(`${pl.name} discards ${n} card(s).`);
-    });
+    this.choose(pi, `Discard ${n} card(s).`, this.cardOpts(pl.hand), n, n, ids =>
+      this.discardCards(
+        pi,
+        pl.hand.filter(c => ids.includes(c.id)),
+      ),
+    );
+  }
+
+  discardCards(pi: number, cards: Card[]) {
+    const pl = this.players[pi];
+    cards = cards.filter(c => pl.hand.includes(c));
+    if (!cards.length) return;
+    pl.hand = pl.hand.filter(c => !cards.includes(c));
+    pl.graveyard.push(...cards);
+    this.event(`${pl.name} discards ${cards.map(c => c.name).join(', ')}.`);
+    this.bump(pi, 'discarded', cards.length);
+    this.emit('discard', { player: pi, n: cards.length });
+    for (const card of cards) this.emit('discarded', { player: pi, card });
   }
 }

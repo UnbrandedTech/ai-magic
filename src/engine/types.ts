@@ -12,6 +12,7 @@ export const CITE: Record<string, string | [RegExp, string][]> = {
   missing_target: '601.2c',
   missing_mode: '601.2b',
   once_per_turn: '602.5b',
+  loyalty: '606.3',
   already_tapped: '118.3',
   summoning_sick: '302.6',
   not_your_permanent: '602.2',
@@ -79,12 +80,14 @@ export type Perm = {
   as?: string; // the card it is a copy of
   nonLegend?: boolean;
   onLeave?: (() => void)[];
+  blank?: number | true; // has lost all abilities: for that turn number, or until something clears it
   cast?: { x?: number; kicked?: boolean; colors?: number }; // how it was cast, if it was
   note?: any; // a choice made as it entered
   attached?: string;
   held?: Card[]; // cards exiled with this permanent
   token: boolean;
   used: Record<string, number>;
+  prepared?: boolean; // CR-style status of a prepare card: while true its controller may cast a copy of its spell
 };
 export type StackItem = {
   id: string;
@@ -103,6 +106,9 @@ export type StackItem = {
   finality?: boolean;
   hold?: boolean; // its controller asked to keep priority after putting it on the stack
   copy?: boolean; // a copy of a spell: it has no card
+  prepared?: boolean; // cast from a prepared creature
+  flashback?: boolean; // cast from a graveyard with flashback
+  noCounter?: boolean; // an effect says this spell can't be countered
   ev?: any; // the event that triggered it
   paid?: any; // what was given up to pay its cost
 };
@@ -147,6 +153,7 @@ export type Player = {
   drewEmpty: boolean;
   violations: number;
   stops: string[];
+  last?: Record<string, number>; // the same counts for the turn before
   stats: Record<string, number>; // things counted during the current turn, such as life gained
   noMax?: number; // no maximum hand size through this turn number
 };
@@ -212,7 +219,7 @@ export const costText = (c: Cost) =>
 
 export function describeTarget(s: TargetSpec): string {
   if (s.desc) return s.desc;
-  if (s.zone === 'any') return 'any target (a creature or a player, as P0 or P1)';
+  if (s.zone === 'any') return 'any target (a creature, a planeswalker or a player, as P0 or P1)';
   if (s.zone === 'player') return 'a player (P0 or P1)';
   if (s.zone === 'opp') return 'an opponent';
   if (s.zone === 'stack')

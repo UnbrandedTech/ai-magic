@@ -282,7 +282,7 @@ function card(c, o = {}) {
   const base = (byId.cards?.[c.name]?.pt ?? '').split('/').map(Number);
   const pt = c.isCreature ? `<span class="pt ${c.damage ? 'hurt' : c.power > base[0] || c.toughness > base[1] ? 'buff' : ''}">${c.power}/${c.toughness - (c.damage || 0)}</span>` : '';
   const twin = c.id && !(c.type ?? '').includes('Land') && Object.values(byId).filter(x => x?.name === c.name).length > 1 && nth(c.id);
-  const tags = [...Object.entries(c.counters ?? {}).filter(([, n]) => n).map(counter), twin && esc(twin.trim()), c.token && 'token', c.attachedTo && esc(`on ${byId[c.attachedTo]?.name ?? c.attachedTo}${nth(c.attachedTo)}`), o.count > 1 && `x${o.count}`].filter(Boolean);
+  const tags = [...Object.entries(c.counters ?? {}).filter(([, n]) => n).map(counter), twin && esc(twin.trim()), c.token && 'token', c.prepared && 'prepared', c.attachedTo && esc(`on ${byId[c.attachedTo]?.name ?? c.attachedTo}${nth(c.attachedTo)}`), o.count > 1 && `x${o.count}`].filter(Boolean);
   const kw = (c.keywords ?? []).slice(0, 3).map(k => `<span>${esc(k)}</span>`).join('');
   const style = (c.image ? `background-image:url('${esc(c.image)}');` : '') + (o.live ? vtn(c.cardId ?? c.id) : '');
   return `<div class="${cls}" style="${style}" ${c.image ? `data-img="${esc(c.image)}"` : ''} ${c.id ? `data-id="${esc(c.id)}"` : ''} title="${esc(c.name)}">${c.image ? '' : `<b>${esc(c.name)}</b>${esc(c.type ?? '')}`}<div class="tags">${tags.map(t => t.startsWith('<') ? t : `<span>${t}</span>`).join('')}</div><div class="kw">${kw}</div>${pt}</div>`;
@@ -431,7 +431,7 @@ function render(m) {
   const playing = g && g.winner === null, over = g && g.winner !== null;
   const head = m.phase === 'draft' ? `PACK ${m.draft.round} · PICK ${m.draft.pick}` : t?.gameNumber ? `${m.rounds > 1 ? `ROUND ${m.round} · ` : ''}GAME ${t.gameNumber} OF ${m.bestOf}` : esc(m.mode).toUpperCase();
   const waiting = playing && g.waitingOn !== null ? `Waiting on <b>${esc(g.players[g.waitingOn].name)}</b>: ${esc(g.waitingFor ?? (g.stack.length ? 'respond or pass' : 'has priority'))}` : m.phase === 'draft' ? `Packs pass to the ${m.draft.round % 2 ? 'left' : 'right'}. Still to pick: ${esc(m.players.filter(p => !p.picked).map(p => p.name).join(', ') || 'nobody')}` : '';
-  $('turninfo').innerHTML = `<div class="g">${esc(m.format).toUpperCase()} · ${head}</div><div class="t">${playing ? `TURN ${g.turn}` : esc(m.phase).toUpperCase()}</div>
+  $('turninfo').innerHTML = `<div class="g">${esc(m.format).toUpperCase()}${m.set ? ` · ${esc(m.set).toUpperCase()}` : ''} · ${head}</div><div class="t">${playing ? `TURN ${g.turn}` : esc(m.phase).toUpperCase()}</div>
     ${playing ? `<div class="who" style="color:${g.activePlayer === 0 ? 'var(--gold)' : 'var(--teal)'}">${esc(g.players[g.activePlayer].name)}'s turn</div>` : ''}
     ${over ? `<div class="g">${g.winner < 0 ? 'DRAW' : esc(g.players[g.winner].name) + ' WON'}</div>` : ''}
     <div class="wait">${waiting}</div>

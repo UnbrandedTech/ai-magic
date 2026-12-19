@@ -8,7 +8,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
-import { CARDS, SET_CODE } from './cards.ts';
+import { CARDS, SET_CODE, SETS } from './cards.ts';
 import { RuleError } from './engine.ts';
 import { checkDeck, FORMATS, LOG_DIR, Match } from './match.ts';
 
@@ -48,9 +48,9 @@ Action types for take_action:
 - pass: pass priority. Set untilEndOfTurn=true to keep passing for the rest of the turn unless your opponent does something.
 - play_land: card = id of a land in your hand.
 - cast: card = id of a card in your hand; mode = index when the spell has modes; targets = one id per target, in order (use null to skip an optional target). Mana is paid automatically from your untapped sources. To use "beam me up", cast a card id from your graveyard and set beam to the id of a creature you control. A spell with {X} in its cost needs x = the value you choose. A spell with kicker can be cast with kicked = true to pay the kicker as well. When a cost has you sacrifice a permanent, set sacrifice to its id. Some cards let you cast or play a card from your graveyard, from exile or from the top of your library: those cards are listed with a "from" field, and you cast them by card id in the same way.
-- activate: permanent = id, ability = index, plus mode and targets as for cast. A card in your hand, graveyard or exile that has an ability usable from there is activated the same way, with permanent = the card id. Equip and Station are abilities; Station's target is the creature you tap.
+- activate: permanent = id, ability = index, plus mode and targets as for cast. A card in your hand, graveyard or exile that has an ability usable from there is activated the same way, with permanent = the card id. Equip and Station are abilities; Station's target is the creature you tap. A planeswalker's loyalty abilities are abilities too: activating one adds or removes the loyalty counters shown in its cost, you may activate only one loyalty ability of each planeswalker each turn and only when you could cast a sorcery, and an ability that costs −X needs x. A planeswalker is put into the graveyard when it has no loyalty counters; damage dealt to it removes that many. A creature marked prepared has one more ability in its list, which casts a copy of its prepared spell for that spell's mana cost and unprepares the creature. A card with flashback in your graveyard is listed with a "from" field and is cast by card id like any other; it is exiled afterwards.
 - cycle: card = id of a card with cycling in your hand.
-- declare_attackers: attackers = list of your creature ids (empty to skip combat).
+- declare_attackers: attackers = list of your creature ids (empty to skip combat). Each attacker attacks your opponent unless attackTargets maps its id to the id of a planeswalker your opponent controls, for example attackTargets = {"p12": "p30"}.
 - declare_blockers: blocks = list of {blocker, attacker} (empty to block nothing).
 - assign_damage: assignments = list of {to, amount}, when your attacker has two or more blockers. You divide its damage among them as you like; with trample, "player" may take what is left once every blocker has lethal damage.
 - choose: ids = the option ids you pick, when a decision lists options (mulligan, discard, surveil, search, sacrifice, ordering your triggers, the legend rule, paying for ward).
@@ -113,9 +113,19 @@ function buildMcp() {
     .describe('Deck list as {name, count} entries, using exact card names.');
   tool(
     'create_match',
-    `Open a match. Two modes. (1) Limited pod, mode "draft" or "sealed": 2 to 8 players open ${SET_CODE.toUpperCase()} play boosters, build 40-card decks and are paired one-on-one; share the matchId and everyone calls join_match. (2) mode "constructed": send your name and deck with this call; the deck is checked against the format's rules, you are seated and get your token, and the game starts on a coin flip when an opponent joins with a legal deck. Constructed formats: ${Object.keys(FORMATS).join(', ')}.`,
+    `Open a match. Two modes. (1) Limited pod, mode "draft" or "sealed": 2 to 8 players open play boosters of one set (${Object.entries(
+      SETS,
+    )
+      .map(([c, n]) => `${c} = ${n}`)
+      .join(
+        ', ',
+      )}), build 40-card decks and are paired one-on-one; share the matchId and everyone calls join_match. (2) mode "constructed": send your name and deck with this call; the deck is checked against the format's rules, you are seated and get your token, and the game starts on a coin flip when an opponent joins with a legal deck. Constructed formats: ${Object.keys(FORMATS).join(', ')}.`,
     {
       mode: z.enum(['draft', 'sealed', 'constructed']).default('draft'),
+      set: z
+        .enum(Object.keys(SETS) as [string, ...string[]])
+        .default(SET_CODE)
+        .describe('Draft or sealed only: the set whose boosters are opened.'),
       players: z.number().int().min(2).max(8).default(2).describe('Pod size for draft or sealed.'),
       packsEach: z.number().int().min(1).max(8).optional().describe('Default 3 for draft, 6 for sealed.'),
       rounds: z
@@ -257,6 +267,7 @@ function buildMcp() {
       permanent: z.string().optional(),
       ability: z.number().int().optional(),
       attackers: z.array(z.string()).optional(),
+      attackTargets: z.record(z.string(), z.string()).optional(),
       blocks: z.array(z.object({ blocker: z.string(), attacker: z.string() })).optional(),
       ids: z.array(z.string()).optional(),
       assignments: z.array(z.object({ to: z.string(), amount: z.number().int() })).optional(),

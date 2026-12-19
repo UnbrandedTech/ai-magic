@@ -100,6 +100,8 @@ function objectOf(list: any, b: Build): Ref {
     // "artifact, instant, or sorcery card" arrives split between types and qualifiers.
     const named = p.subtypes?.length ? p.subtypes : [...(p.types ?? []), ...(p.qualifiers ?? [])];
     const types = named.filter((t: string) => t !== 'card');
+    if (types.some((t: string) => /legendary|planeswalker/.test(t)) || / with /.test(p.raw ?? ''))
+      no(`card filter "${p.raw}"`);
     return slot({
       zone: 'gy',
       ...(zone.owner === 'your' && { yours: true }),
@@ -164,6 +166,7 @@ const EFFECTS: Record<string, (e: any, b: Build) => Effect> = {
     return fromGy && e.destination === 'on top of your library' ? { op: 'gyTop', t } : no(`put "${e.raw}"`);
   },
   CounterEffect: (e, b) => {
+    if (!/counter target spell/i.test(e.raw)) no('counter with a kind of spell');
     const unless =
       e.unless == null
         ? undefined
@@ -430,7 +433,9 @@ export function translate(d: Pick<CardDef, 'name' | 'typeLine' | 'text'>, h: Hel
   const isSpell = /Instant|Sorcery/.test(d.typeLine);
   const one = (a: any) => {
     const k = kind(a);
-    if (k === 'KeywordAbility') return;
+    if (/"/.test(a.raw ?? '')) no('an ability in quotes');
+    if (/ until [^.]* leaves the battlefield/.test(a.raw ?? '')) no('an effect that lasts until its source leaves');
+    if (k === 'KeywordAbility') return /prowess/i.test(a.raw ?? names(a).join()) ? no('prowess') : undefined;
     if (k === 'AbilityWordAbility') return one(a.inner); // "Federation —" and the like only label the ability
     if (k === 'TriggeredAbility') {
       const on = (EVENTS[kind(a.event)] ?? (() => null))(a.event) || no(`trigger "${a.trigger}"`);
@@ -446,8 +451,10 @@ export function translate(d: Pick<CardDef, 'name' | 'typeLine' | 'text'>, h: Hel
     } else if (k === 'ActivatedAbility') {
       if (sentencesOf(a.body)[0]?.clauseEffects?.some((e: any) => kind(e) === 'AddManaEffect')) return; // mana abilities live in d.mana
       out.activated.push({ cost: costOf(a.cost), ...modesOf(a), text: a.raw });
-    } else if (k === 'SpellAbility' && isSpell) out.spell.push(...modesOf(a).modes);
-    else if (k !== 'SpellAbility') no(k); // static lines on permanents are outside this slice
+    } else if (k === 'SpellAbility' && isSpell) {
+      if (out.spell.length) no('a spell of several paragraphs');
+      out.spell.push(...modesOf(a).modes);
+    } else if (k !== 'SpellAbility') no(k); // static lines on permanents are outside this slice
   };
   for (const a of tree.abilities) {
     try {

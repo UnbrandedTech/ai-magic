@@ -15,6 +15,8 @@ type Permit = {
   landOnly?: boolean;
   spellOnly?: boolean;
   once?: Perm; // the permanent whose once-a-turn permission this uses
+  cost?: Cost; // an alternative cost, such as flashback
+  exile?: boolean; // the spell is exiled as it leaves the stack
 };
 
 export class Actions extends Effects {
@@ -37,8 +39,12 @@ export class Actions extends Effects {
         const x = this.playable.get(c.id);
         if (x?.by === pi) out.push({ c, zone: o.exile, more: x.more, free: x.free, any: x.any });
       }
-    for (const c of pl.graveyard)
-      if (def(c.name).castFrom === 'graveyard') out.push({ c, zone: pl.graveyard, finality: true, spellOnly: true });
+    for (const c of pl.graveyard) {
+      const d = def(c.name);
+      if (d.castFrom === 'graveyard') out.push({ c, zone: pl.graveyard, finality: true, spellOnly: true });
+      const fb = d.flashback ?? (this.flash.get(c.id) === this.turn ? d.cost : undefined);
+      if (fb) out.push({ c, zone: pl.graveyard, cost: fb, exile: true, spellOnly: true });
+    }
     for (const c of pl.exile)
       if (def(c.name).castFrom === 'exile' && !this.playable.has(c.id))
         out.push({ c, zone: pl.exile, spellOnly: true });
@@ -53,7 +59,12 @@ export class Actions extends Effects {
   }
 
   protected landLimit(pi: number) {
-    return 1 + this.has(pi, 'extraLand') + this.bf.filter(p => p.ctrl === pi && p.note === 'extraLand').length;
+    return (
+      1 +
+      this.has(pi, 'extraLand') +
+      (this.players[pi].stats.extraLand ?? 0) +
+      this.bf.filter(p => p.ctrl === pi && p.note === 'extraLand').length
+    );
   }
 
   protected playLand(pi: number, a: any) {
@@ -88,8 +99,25 @@ export class Actions extends Effects {
         (d.beam || !this.d(p).flags?.includes('scotty')),
     );
   }
+  // Effects that stop every spell and every ability that is not a mana ability.
+  protected locked() {
+    const spell = this.stack.find(
+      s =>
+        s.kind === 'spell' &&
+        s.card &&
+        this.has(s.ctrl, 'splitSecond') &&
+        /instant|sorcery/.test(def(s.card.name).types.join()),
+    );
+    if (spell) return `${spell.name} has split second: nothing can be cast or activated while it is on the stack.`;
+    if (/Combat|declare/.test(this.step) && this.bf.some(p => this.d(p).flags?.includes('noSpellsInCombat')))
+      return 'During combat, players cannot cast spells or activate abilities that are not mana abilities.';
+    return null;
+  }
+
   protected castCheck(pi: number, c: Card, beam: boolean) {
     const d = def(c.name);
+    const lock = this.locked() ?? d.h?.castable?.(this, pi);
+    if (lock) throw err('timing', lock);
     if (d.types.includes('land')) throw err('not_a_spell', `${c.name} is a land. Use "play_land".`);
     if (!d.supported) throw err('unsupported_card', `${c.name} is not implemented by this engine.`);
     // Scotty: during your main phase, each card in your graveyard has beam me up for its own mana cost.
@@ -115,7 +143,9 @@ export class Actions extends Effects {
         `${d.name} needs "sacrifice" set to a permanent you control that fits its ${d.addSac ? 'additional' : 'kicker'} cost.`,
       );
     const k = kicked ? d.kicker!.mana : undefined;
-    const less = d.h?.less?.(this, pi, targets) ?? 0;
+    // Static effects of permanents that make spells cost more or less, for either player.
+    const tax = this.bf.reduce((n, s) => n + (this.d(s).h?.tax?.(this, s, pi, d) ?? 0), 0);
+    const less = (d.h?.less?.(this, pi, targets, kicked) ?? 0) - tax;
     const any = held?.any ? base.pips.length : 0; // mana of any type may be spent
     const cost: Cost = held?.free
       ? { generic: 0, pips: [] }
@@ -143,11 +173,20 @@ export class Actions extends Effects {
       throw err('beam_cost', `${this.label(returned)} can't be beamed up.`);
     const mode = this.modeOf(modes, a.mode);
     const targets = this.checkTargets(mode, a.targets, pi);
-    const { x, kicked, sac, cost } = this.price(pi, d, base, a, held, targets);
+    const { x, kicked, sac, cost } = this.price(pi, d, held?.cost ?? base, a, held, targets);
     const bad = d.h?.check?.(this, pi, { x, kicked, targets });
     if (bad) throw err('illegal_target', bad);
     const exclude = [...(returned ? [returned.id] : []), ...(sac ? [sac.id] : [])];
-    const plan = this.plan(pi, cost, 0, exclude, d.types.includes('artifact') ? 'artifact' : undefined);
+    const plan = this.plan(
+      pi,
+      cost,
+      0,
+      exclude,
+      ['hand']
+        .filter(() => !held)
+        .concat(d.flags?.includes('convoke') ? 'convoke' : [], d.types)
+        .join(' '),
+    );
     if (!plan)
       throw err('insufficient_mana', `You cannot pay ${costText(cost)} for ${c.name} with your untapped mana sources.`);
     this.pay(pi, plan);
@@ -169,7 +208,8 @@ export class Actions extends Effects {
       card: c,
       mode,
       targets,
-      exileAfter: beam,
+      exileAfter: beam || held?.exile,
+      flashback: !!held?.exile,
       text: mode.text,
       x,
       kicked,
@@ -187,6 +227,10 @@ export class Actions extends Effects {
 
   protected afterCast(pi: number, item: StackItem, modal: boolean) {
     const d = def(item.card!.name);
+    if (this.players[pi].stats.nextNoCounter) {
+      item.noCounter = true;
+      this.players[pi].stats.nextNoCounter = 0;
+    }
     this.wardTriggers(item);
     d.h?.onCast?.(this, item);
     if (!d.types.includes('creature')) this.emit('castNoncreature', { player: pi, item });
@@ -274,14 +318,62 @@ export class Actions extends Effects {
           },
         ],
       });
+    // Loyalty abilities that other permanents give to planeswalkers, and the spell of a prepared creature.
+    if (d.types.includes('planeswalker'))
+      for (const s of this.bf) if (s.ctrl === p.ctrl) out.push(...(this.d(s).pwGrant ?? []));
+    if (d.prep && p.prepared)
+      out.push({
+        cost: { mana: d.prep.cost },
+        sorcery: !d.prep.instant,
+        prep: true,
+        text: `Cast a copy of ${d.prep.name} ${d.prep.manaCost} (this creature becomes unprepared): ${d.prep.text}`,
+        modes: d.prep.modes,
+      });
     return out;
+  }
+
+  // CR-style "prepared": the creature's controller casts a copy of its spell, which unprepares the creature.
+  protected castPrepared(pi: number, p: Perm, mode: Mode, targets: (string | null)[]) {
+    const prep = this.d(p).prep!;
+    p.prepared = false;
+    this.casts[pi]++;
+    this.bump(pi, 'spells');
+    this.bump(pi, 'noncreature');
+    this.stack.push({
+      id: this.newId('s'),
+      ctrl: pi,
+      name: prep.name,
+      kind: 'spell',
+      card: { id: this.newId('c'), name: prep.name, owner: pi },
+      mode,
+      targets,
+      text: mode.text,
+      x: 0,
+      copy: true,
+      prepared: true,
+    });
+    this.event(
+      `${this.pname(pi)} casts ${prep.name}, the prepared spell of ${this.label(p)}${targets.some(Boolean) ? `, targeting ${targets.filter(Boolean).join(', ')}` : ''}.`,
+    );
+    this.afterCast(pi, this.stack.at(-1)!, false);
   }
 
   protected activateCheck(pi: number, p: Perm, idx: number) {
     const ab = this.abilities(p)[idx];
     if (!ab) throw err('no_such_ability', `${this.label(p)} has no ability ${idx}.`);
-    if (ab.sorcery && !this.sorceryTime(pi))
+    const lock = this.locked();
+    if (lock) throw err('timing', lock);
+    const loyal = ab.cost.loyalty !== undefined;
+    if (
+      (ab.sorcery || (loyal && !(this.players[pi].stats.jaceAnyTime && this.subtypes(p).includes('Jace')))) &&
+      !this.sorceryTime(pi)
+    )
       throw err('timing', 'That ability can be activated only during your own main phase while the stack is empty.');
+    // CR 606.3: one loyalty ability of each planeswalker per turn.
+    if (loyal && p.used.loyalty === this.turn)
+      throw err('loyalty', `A loyalty ability of ${this.label(p)} has already been activated this turn.`);
+    if (typeof ab.cost.loyalty === 'number' && (p.counters.loyalty ?? 0) + ab.cost.loyalty < 0)
+      throw err('loyalty', `${this.label(p)} has ${p.counters.loyalty ?? 0} loyalty, too little for that ability.`);
     if (ab.once && p.used[`a${idx}`] === this.turn)
       throw err('once_per_turn', 'That ability has already been activated this turn.');
     const why = ab.only?.(this, p, pi);
@@ -321,6 +413,7 @@ export class Actions extends Effects {
 
   protected cardAbilityOk(pi: number, z: { c: Card; ab: Activated }) {
     const { ab, c } = z;
+    if (this.locked()) return this.locked();
     if (ab.sorcery && !this.sorceryTime(pi))
       return 'That ability can be activated only during your own main phase while the stack is empty.';
     return (
@@ -395,10 +488,22 @@ export class Actions extends Effects {
       this.hasType(p, 'artifact') ? 'artifact' : undefined,
     );
     if (!plan) throw err('insufficient_mana', `You cannot pay ${costText(cost)} with your untapped mana sources.`);
+    const lx = ab.cost.loyalty === 'X' ? a.x : 0;
+    if (ab.cost.loyalty === 'X' && (!Number.isInteger(lx) || lx < 0 || lx > (p.counters.loyalty ?? 0)))
+      throw err('loyalty', `Send "x" from 0 to ${p.counters.loyalty ?? 0}, the loyalty counters you remove.`);
     this.pay(pi, plan);
     if (ab.cost.tap) this.tap(p);
     if (ab.cost.sac) this.leave(p, 'graveyard');
     p.used[`a${idx}`] = this.turn;
+    if (ab.cost.loyalty !== undefined) {
+      const dl = ab.cost.loyalty === 'X' ? -lx : ab.cost.loyalty;
+      p.used.loyalty = this.turn;
+      if (dl > 0) this.putCounters(p, 'loyalty', dl);
+      else p.counters.loyalty = (p.counters.loyalty ?? 0) + dl;
+      this.bump(pi, 'loyalty');
+      this.emit('loyalty', { player: pi, perm: p, removed: -dl });
+    }
+    if (ab.prep) return this.castPrepared(pi, p, mode, targets);
     let item: Mode = mode,
       tg = targets;
     if (crew) {
@@ -424,6 +529,7 @@ export class Actions extends Effects {
         source: p.id,
         text: item.text,
         paid,
+        x: lx,
       });
       this.event(
         `${this.pname(pi)} activates ${label}: ${ab.text}${tg.some(Boolean) ? ` (targets ${tg.filter(Boolean).join(', ')})` : ''}`,
@@ -535,13 +641,22 @@ export class Actions extends Effects {
         const cost = this.price(
           pi,
           { ...d, cost: { ...d.cost, x: false }, addSac: undefined },
-          base,
+          held?.cost ?? base,
           {},
           held,
           [],
         ).cost;
         if (
-          !this.plan(pi, cost, 0, [], d.types.includes('artifact') ? 'artifact' : undefined) ||
+          !this.plan(
+            pi,
+            cost,
+            0,
+            [],
+            ['hand']
+              .filter(() => !held)
+              .concat(d.flags?.includes('convoke') ? 'convoke' : [], d.types)
+              .join(' '),
+          ) ||
           !this.targetable(modes, pi)
         )
           return;
@@ -614,7 +729,14 @@ export class Actions extends Effects {
               modes[0].targets[0].candidates = modes[0].targets[0].candidates.filter(id => !this.perm(id)!.tapped);
               if (!modes[0].targets[0].candidates.length) return;
             }
-            out.activate.push({ permanent: p.id, name: this.d(p).name, ability, text: ab.text, modes });
+            out.activate.push({
+              permanent: p.id,
+              name: this.d(p).name,
+              ability,
+              text: ab.text,
+              modes,
+              ...(ab.cost.loyalty === 'X' && { x: 'send "x" with the number of loyalty counters you remove' }),
+            });
           } catch (e) {
             if (!(e instanceof RuleError)) throw e;
           }

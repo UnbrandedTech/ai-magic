@@ -122,9 +122,10 @@ for the viewer and appended to `logs/<matchId>.jsonl`. Each game also records it
 ## The card pool
 
 The card text and art belong to Wizards of the Coast, so the repository does not contain them. The first time
-the server, the tests or the coverage script run, `src/data.ts` downloads the Star Trek set (`trk`) from the
-Scryfall API into `data/trk.json` and `data/tokens.json`, which git ignores; `npm run fetch-data` does the same
-on demand, and a machine without network access needs those two files copied in. `src/cards.ts` compiles each
+the server, the tests or the coverage script run, `src/data.ts` downloads each set the engine knows, Star Trek (`trk`) and Reality Fracture (`fra`), from the
+Scryfall API into `data/<set>.json` and `data/<set>.tokens.json`, which git ignores; `npm run fetch-data` does the
+same on demand, and a machine without network access needs those files copied in. A limited match is played with
+one set, which `create_match` takes as `set` and which defaults to Star Trek. `src/cards.ts` compiles each
 card's oracle text into a small effect language by pattern matching, and a card only counts as supported when
 every line of its text was understood. Where [oracle-of-pie](https://github.com/matortheeternal/oracle-of-pie)'s
 parse tree covers every ability on a card, `src/pie.ts` builds the card's abilities from that tree, and the
@@ -135,7 +136,8 @@ two disagree, with:
 npm run coverage -- -v
 ```
 
-At the moment that is 66 of 96 commons, 35 of 110 uncommons and 3 of the 105 rares and mythics. Packs are made
+At the moment that is all 306 Star Trek cards and 282 of the 285 Reality Fracture cards; the three still missing
+are Emrakul, the Exigent Doom, Extrapolate the Impossible and Uldaros Theorix. Packs are made
 only from supported cards, so nobody is ever handed a card the engine cannot play. To widen the pool you add a
 text pattern in `src/cards.ts` and, if it needs a new effect, a case in `exec` in `src/engine/effects.ts`.
 

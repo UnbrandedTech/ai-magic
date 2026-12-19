@@ -2,12 +2,12 @@
 import { BASIC_LANDS, CARDS } from '../src/cards.ts';
 
 const COLOR_OF: Record<string, string> = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
-export function randomDeck(rng: () => number): string[] {
+export function randomDeck(rng: () => number, set?: string): string[] {
   const colors = Object.keys(COLOR_OF)
     .sort(() => rng() - 0.5)
     .slice(0, 2);
   const pool = Object.values(CARDS).filter(
-    c => c.supported && !c.types.includes('land') && c.colors.every(x => colors.includes(x)),
+    c => c.supported && !c.types.includes('land') && c.colors.every(x => colors.includes(x)) && (!set || c.set === set),
   );
   const deck: string[] = [];
   while (deck.length < 23) deck.push(pool[Math.floor(rng() * pool.length)].name);
@@ -63,8 +63,14 @@ export function botAction(view: any, rng: () => number): any {
         .slice(0, n);
       return { type: 'choose', ids };
     }
-    case 'declare_attackers':
-      return { type: 'declare_attackers', attackers: d.canAttack.filter(() => rng() < 0.7) };
+    case 'declare_attackers': {
+      const attackers: string[] = d.canAttack.filter(() => rng() < 0.7);
+      // Half of the attackers go after a planeswalker when the opponent has one.
+      const attackTargets = Object.fromEntries(
+        attackers.filter(() => d.planeswalkers?.length && rng() < 0.5).map(id => [id, pick(rng, d.planeswalkers)]),
+      );
+      return { type: 'declare_attackers', attackers, attackTargets };
+    }
     case 'declare_blockers':
       return {
         type: 'declare_blockers',
@@ -98,6 +104,7 @@ export function botAction(view: any, rng: () => number): any {
       permanent: a.permanent,
       ability: a.ability,
       ...fill(rng, a.modes),
+      ...(a.x && { x: Math.floor(rng() * 2) }),
     })),
     ...d.cycle.map((c: any) => ({ type: 'cycle', card: c.card })),
   ];

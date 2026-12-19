@@ -88,7 +88,15 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
   const pairs = (ms: Mode[]) => ms.flatMap((a, i) => ms.slice(i + 1).map(b => both(a, b)));
 
   // Searches a library for up to `max` cards passing the test, then shuffles.
-  const search = (g: G, pi: number, what: string, test: (d: CardDef) => boolean, cb: (c: any) => void, max = 1) => {
+  const search = (
+    g: G,
+    pi: number,
+    what: string,
+    test: (d: CardDef) => boolean,
+    cb: (c: any) => void,
+    max = 1,
+    after?: () => void,
+  ) => {
     const pl = g.players[pi];
     const found = pl.library.filter((c: any) => test(def(c.name)));
     const opts = max === 1 ? [...new Map(found.map((c: any) => [c.name, c])).values()] : found;
@@ -99,6 +107,7 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
         cb(c);
       }
       g.shuffle(pl.library);
+      after?.();
     });
   };
   // Looks at the top n cards, takes up to one that passes the test, and puts the rest away.
@@ -1260,26 +1269,6 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
       ),
     ),
   );
-  card('Malfunctioning Holodeck', d =>
-    trig(
-      d,
-      'etb',
-      M(
-        'Exile target nonland permanent an opponent controls until Malfunctioning Holodeck leaves the battlefield.',
-        [bf(d.text.slice(177, 215))],
-        fn((g, ctx) => {
-          const s = g.perm(ctx.source),
-            p = g.perm(ctx.targets[0]);
-          if (!s || !p) return;
-          const c = p.card,
-            token = p.token;
-          g.leave(p, 'exile');
-          if (!token)
-            (s.onLeave ??= []).push(() => g.players[c.owner].exile.includes(c) && g.take(c) && g.enter(c, c.owner));
-        }),
-      ),
-    ),
-  );
   card("Miles O'Brien, Transporter Ops", d =>
     trig(d, 'eachEnd', S('Draw a card.'), { when: (g, s) => g.players[s.ctrl].stats.bounced > 0 }),
   );
@@ -1619,9 +1608,6 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
 
   // ------------------------------------------------------------------ black
 
-  card('Armus, Skin of Evil', d =>
-    zoneAb(d, 'hand', d.text.split('\n').at(-1)!, '{2}{B}', 'discard', S(d.text.slice(105, 150))),
-  );
   card('Blastoneuron', d => {
     trig(
       d,
@@ -1696,20 +1682,6 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
       when: (g, s) => g.players[s.ctrl].graveyard.length >= 7,
     });
   });
-  card('General Chang, Cold Warrior', d =>
-    ability(
-      d,
-      d.text.split('\n').at(-1)!,
-      { mana: '{1}', extra: sacOne('a creature', (g, x) => g.isCreature(x)) },
-      M(
-        d.text.slice(27, 75),
-        [],
-        fn((g, ctx) => {
-          for (const p of mine(g, ctx.ctrl, x => g.hasType(x, 'Klingon'))) g.putCounters(p, '+1/+1', 1);
-        }),
-      ),
-    ),
-  );
   card('Georgiou, Terran Emperor', d => {
     flag(d, 'noLifeLoss');
     trig(
@@ -1781,16 +1753,6 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
             .map((c: any) => ({ c, zone: g.players[pi].graveyard, finality: true, spellOnly: true, once: s }))
         : [];
   });
-  card('Relentless Drednok', d =>
-    zoneAb(
-      d,
-      'graveyard',
-      d.text.split('\n').at(-1)!,
-      '{2}{B}',
-      'exile',
-      M(d.text.slice(54, 86), [], { op: 'draw', n: 1 }, { op: 'life', n: -1 }),
-    ),
-  );
   card('Salt Vampire', d =>
     trig(
       d,
@@ -2076,10 +2038,7 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
       ),
     ),
   );
-  card('Quark, Humble Proprietor', d => {
-    flag(d, 'noSacTreasure');
-    trig(d, 'eachUpkeep', S('Create a Treasure token.'), { when: () => true });
-  });
+  card('Quark, Humble Proprietor', d => flag(d, 'noSacTreasure'));
   card(
     'Ravenous Cosmozoan',
     d =>
@@ -2311,9 +2270,6 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
       when: (g, s, ev) => ev.perm.ctrl === s.ctrl && ev.by !== s.ctrl && g.isCreature(ev.perm),
     }),
   );
-  card('Photosynthetic Physician', d =>
-    zoneAb(d, 'graveyard', d.text.split('\n').at(-1)!, '{G}', 'exile', S(d.text.slice(48, 88)), true),
-  );
   card('Rok-Tahk, Budding Scientist', d => {
     flag(d, 'creaturesTapGG');
     const murf = tokenName('Murf', 0, 1, ['G'], ['Ooze', 'Slug'], false, ['indestructible']);
@@ -2496,14 +2452,6 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
       ),
     );
   });
-  card("Dal R'El, Augment Orphan", d =>
-    ability(
-      d,
-      d.text.split('\n').at(-1)!,
-      { mana: '{3}', extra: sacOne('a land', (g, x) => g.hasType(x, 'land')) },
-      S('Draw a card.'),
-    ),
-  );
   card('Daniels, Temporal Agent', d =>
     zoneAb(d, 'graveyard', d.text.split('\n').at(-1)!, '{2}', 'bottom', S('You gain 2 life.')),
   );
@@ -2655,32 +2603,6 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
       { when: (_g, s, ev) => ev.perm !== s && ev.perm.ctrl === s.ctrl },
     );
   });
-  card('Locutus, the One Who Speaks', d =>
-    zoneAb(
-      d,
-      'hand',
-      d.text.split('\n').at(-1)!,
-      '{W}{B}',
-      'discard',
-      M(
-        'Locutus deals 2 damage to target creature. You gain 2 life.',
-        [bf('creature')],
-        { op: 'damage', n: 2, t: 0 },
-        { op: 'life', n: 2 },
-      ),
-    ),
-  );
-  card("L'Rell, Fierce Visionary", d =>
-    ability(
-      d,
-      d.text.split('\n').at(-1)!,
-      {
-        mana: '{2}',
-        extra: sacOne(d.text.slice(168, 196), (g, x, p) => x !== p && (g.isCreature(x) || g.hasType(x, 'artifact'))),
-      },
-      S('Surveil 1.'),
-    ),
-  );
   card('Nog, Ambitious Cadet', d => {
     const stage = (s: any) => (s.note === 'extraLand' ? 2 : s.note === 'scout' ? 1 : 0);
     ability(
@@ -2991,6 +2913,2407 @@ export function customize(CARDS: Record<string, CardDef>, api: any) {
           newPlanet(g, ctx.ctrl);
         }),
       ),
+    ),
+  );
+  // ================================================================== Reality Fracture
+
+  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
+  const T = (d: CardDef, has: string) => d.text.split('\n').find(l => l.includes(has)) ?? has;
+  const pl = (ref?: string | null) => (ref?.match(/^P[01]$/) ? +ref[1] : undefined);
+  const boost = (d: CardDef, f: (g: G, s: any, p: any) => any) => {
+    const prev = d.h?.boost;
+    hooks(d).boost = (g, s, p) => f(g, s, p) || prev?.(g, s, p);
+  };
+  const self = (d: CardDef, f: (g: G, s: any) => any) => boost(d, (g, s, p) => p === s && f(g, s));
+  const sub = (g: G, p: any, t: string) => g.subtypes(p).includes(t);
+  const walkers = (g: G, pi: number) => mine(g, pi, p => g.hasType(p, 'planeswalker'));
+  const died = (g: G) => g.players[0].stats.died ?? 0;
+  const scried = (g: G, pi: number) => {
+    g.bump(pi, 'scried');
+    g.emit('scry', { player: pi });
+  };
+  // Asks each player in turn order, starting with `first`.
+  const eachPlayer = (first: number, f: (pi: number, next: () => void) => void, done: () => void = () => {}) =>
+    f(first, () => f(1 - first, done));
+  const prepSpell = (d: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
+    (d.prep!.modes = [M(d.prep!.text, targets, ...effects)]);
+  const greatest = (xs: number[]) => Math.max(0, ...xs);
+
+  // ------------------------------------------------------------------ white
+
+  card('Enlightened Confidant', d =>
+    trig(
+      d,
+      'endStep',
+      M(
+        T(d, 'end step'),
+        [],
+        fn((g, ctx) => {
+          const me = g.players[ctx.ctrl],
+            c = me.library[0];
+          scried(g, ctx.ctrl);
+          if (!c) return;
+          g.may(ctx.ctrl, `Surveil 1: you see ${c.name}. Put it into your graveyard?`, () => {
+            if (me.library[0] !== c) return;
+            me.graveyard.push(me.library.shift());
+            g.bump(ctx.ctrl, 'milled');
+            if (def(c.name).mv <= (me.stats.lifeGained ?? 0)) g.move(c, 'hand');
+          });
+        }),
+      ),
+      { when: (g, s, ev) => ev.player === s.ctrl && g.players[s.ctrl].stats.lifeGained > 0 },
+    ),
+  );
+  card('Flickering Hound', d =>
+    trig(
+      d,
+      'cast',
+      M(
+        T(d, 'Whenever'),
+        [bf('other creature you control', { optional: true })],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          const c = p.card,
+            token = p.token;
+          g.leave(p, 'exile');
+          if (!token && g.take(c)) g.enter(c, c.owner);
+        }),
+      ),
+      { when: (_g, s, ev) => ev.player === s.ctrl && ev.d.types.includes('creature') },
+    ),
+  );
+  card('Graft Surgeon', d =>
+    trig(
+      d,
+      'dies',
+      M(
+        T(d, 'dies'),
+        [bf('creature you control', { optional: true })],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (p) for (const [k, n] of Object.entries(ctx.ev.perm.counters)) if (n) g.putCounters(p, k, n);
+        }),
+      ),
+    ),
+  );
+  card('Guiding Hydra', d =>
+    trig(
+      d,
+      'combat',
+      M(
+        T(d, 'beginning of combat'),
+        [],
+        fn((g, ctx) => {
+          const s = g.perm(ctx.source);
+          if (s?.counters['+1/+1'] > 0)
+            g.may(
+              ctx.ctrl,
+              `Remove a +1/+1 counter from ${d.name} to put one on each other creature you control?`,
+              () => {
+                if (!(s.counters['+1/+1'] > 0)) return;
+                s.counters['+1/+1']--;
+                for (const p of creatures(g, ctx.ctrl)) if (p !== s) g.putCounters(p, '+1/+1', 1);
+              },
+            );
+        }),
+      ),
+    ),
+  );
+  card('Kindred Judgment', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [],
+        fn((g, ctx) => {
+          const all = g.bf.filter((p: any) => g.isCreature(p));
+          const types = [...new Set(all.flatMap((p: any) => g.subtypes(p)))].sort() as string[];
+          g.choose(
+            ctx.ctrl,
+            'Choose a creature type. Creatures of that type survive.',
+            [...types.map(t => ({ id: t, label: t })), { id: '-', label: 'A type no creature has' }],
+            1,
+            1,
+            ([t]: string[]) => {
+              g.event(`${g.pname(ctx.ctrl)} chooses ${t === '-' ? 'a type no creature has' : t}.`);
+              for (const p of all) if (!sub(g, p, t)) g.destroy(p);
+            },
+          );
+        }),
+      ),
+    ),
+  );
+  card('Loyal Tutor', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [],
+        fn((g, ctx) => {
+          let found: any;
+          search(
+            g,
+            ctx.ctrl,
+            'a planeswalker card',
+            x => x.types.includes('planeswalker'),
+            c => (found = c),
+            1,
+            () => found && g.players[ctx.ctrl].library.unshift(found),
+          );
+        }),
+      ),
+    ),
+  );
+  card('Predictive Preparations', d =>
+    spell(
+      d,
+      M(
+        T(d, 'Put a'),
+        [bf('creature'), bf('creature', { optional: true })],
+        fn((g, ctx) => {
+          for (const t of new Set(ctx.targets)) if (g.perm(t)) g.putCounters(g.perm(t), '+1/+1', 1);
+        }),
+      ),
+    ),
+  );
+  card('Prophesied End', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [bf('creature')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          const attacking = g.combat?.attackers.some((a: any) => a.id === p.id);
+          g.destroy(p);
+          if (!attacking) g.draw(p.ctrl, 1);
+        }),
+      ),
+    ),
+  );
+  card('Return to the Light Realms', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [],
+        fn((g, ctx) => {
+          // ponytail: Auras stay in the graveyard, because returning one needs a choice of what it enchants.
+          const cs = g.players[ctx.ctrl].graveyard.filter((c: any) => {
+            const x = def(c.name);
+            return isPermanent(x) && !isLand(x) && !x.enchant;
+          });
+          for (const c of cs) if (g.take(c)) g.enter(c, ctx.ctrl);
+        }),
+      ),
+    ),
+  );
+
+  // ------------------------------------------------------------------ blue
+
+  const jaceSeen = (g: G, pi: number) =>
+    mine(g, pi, p => sub(g, p, 'Jace')).length > 0 ||
+    g.players[pi].hand.some((c: any) => def(c.name).subtypes?.includes('Jace'));
+  // ponytail: "behold a Jace or pay {1}" is settled for the player: a Jace they control or hold is beheld without a
+  // prompt, otherwise the spell costs {1} more. Ask instead if hiding a Jace in hand ever matters.
+  card('Countersculpt', d => {
+    d.cost = { ...d.cost, generic: d.cost.generic + 1 };
+    hooks(d).less = (g, pi) => (jaceSeen(g, pi) ? 1 : 0);
+  });
+  card('Cruel Calculations', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [{ zone: 'player' }],
+        fn((g, ctx) => {
+          const t = pl(ctx.targets[0]);
+          if (t !== undefined) g.draw(ctx.ctrl, g.players[t].stats.milled ?? 0);
+        }),
+      ),
+    ),
+  );
+  card('Icy Reception', d => {
+    const counter = S('Counter target spell unless its controller pays {3}.');
+    counter.text = T(d, 'Counter');
+    counter.targets = [
+      onStack('creature or legendary spell', s => {
+        const x = s.card && def(s.card.name);
+        return !!x && (x.types.includes('creature') || x.legendary);
+      }),
+    ];
+    spell(d, counter, S('Target creature gets -5/-0 until end of turn.'));
+  });
+  card("Jace's Machinations", d =>
+    d.modes![0].effects.unshift(fn((g, ctx) => (g.players[ctx.ctrl].stats.jaceAnyTime = 1))),
+  );
+  card('Plan for All Outcomes', d => {
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [bf('other nonland permanent', { optional: true })],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (p)
+            g.choose(
+              p.card.owner,
+              `Put ${g.label(p)} on the top or the bottom of your library.`,
+              [
+                { id: 'top', label: 'Top' },
+                { id: 'bottom', label: 'Bottom' },
+              ],
+              1,
+              1,
+              ([to]: any[]) => g.bf.includes(p) && g.leave(p, to),
+            );
+        }),
+      ),
+    );
+    trig(d, 'castNoncreature', S('Empower Jace 1.'), {
+      when: (g, s, ev) => ev.player === s.ctrl && g.players[s.ctrl].stats.noncreature === 1,
+    });
+  });
+  card('Seasoned Cryomancer', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [],
+        fn((g, ctx) => {
+          const me = ctx.ctrl,
+            hand = g.players[me].hand;
+          g.draw(me, 2);
+          const n = Math.min(2, hand.length);
+          g.pickCards(me, `Discard ${n} card(s).`, hand, n, n, (cs: any[]) => {
+            for (const c of cs) g.move(c, 'graveyard');
+            g.event(`${g.pname(me)} discards ${names(cs)}.`);
+            g.bump(me, 'discarded', cs.length);
+            if (cs.length) g.emit('discard', { player: me, n: cs.length });
+            const k = cs.filter(c => !isLand(def(c.name))).length;
+            // ponytail: the creatures are chosen as this resolves; the printed card targets them with a second trigger.
+            if (k)
+              g.pickPerms(
+                me,
+                `Tap up to ${k} creature(s) and put a stun counter on each.`,
+                g.bf.filter((p: any) => g.isCreature(p) && g.candidates(bf('creature'), me, ctx.source).includes(p.id)),
+                0,
+                k,
+                (ps: any[]) => {
+                  for (const p of ps) {
+                    g.tap(p);
+                    g.putCounters(p, 'stun', 1);
+                  }
+                },
+              );
+          });
+        }),
+      ),
+    ),
+  );
+  card('Sphinx of False Conclusions', d =>
+    trig(
+      d,
+      'dies',
+      M(
+        T(d, 'dies'),
+        [],
+        fn((g, ctx) => g.copyToken(d.name, ctx.ctrl)),
+      ),
+      { when: (_g, s, ev) => ev.perm === s && !s.token },
+    ),
+  );
+  card("Sphinx's Approach", d => {
+    flag(d, 'anyNumber');
+    spell(
+      d,
+      M(
+        d.text.split('\n')[0],
+        [],
+        fn((g, ctx) => {
+          const me = ctx.ctrl,
+            mine4 = () => g.players[me].graveyard.filter((c: any) => c.name === d.name).slice(0, 4);
+          g.draw(me, 2);
+          if (ctx.item.card && !ctx.item.copy && mine4().length === 4)
+            g.may(
+              me,
+              `Exile ${d.name} and four cards named ${d.name} from your graveyard to search for a Sphinx?`,
+              () => {
+                const four = mine4();
+                if (four.length < 4) return;
+                for (const c of four) g.move(c, 'exile');
+                ctx.item.exileAfter = true;
+                search(
+                  g,
+                  me,
+                  'a Sphinx creature card',
+                  x => x.types.includes('creature') && !!x.subtypes?.includes('Sphinx'),
+                  c => g.enter(c, me),
+                );
+              },
+            );
+        }),
+      ),
+    );
+  });
+  card('Surveillance Phantasm', d => flag(d, 'attacksAfterScry'));
+  card('The Theorist, Jace Beleren', d =>
+    trig(d, 'drawStep', S('Draw a card.'), { when: (_g, s, ev) => ev.player !== s.ctrl }),
+  );
+  card("Theorist's Proxy", d =>
+    ability(
+      d,
+      T(d, 'Sacrifice'),
+      { mana: '{U}', sac: true },
+      M(
+        T(d, 'Sacrifice').split(': ')[1],
+        [],
+        fn((g, ctx) => (g.players[ctx.ctrl].stats.nextNoCounter = 1)),
+      ),
+    ),
+  );
+  card('Variable Chaser // Arc of Fortune', d =>
+    prepSpell(
+      d,
+      [],
+      fn((g, ctx) =>
+        eachPlayer(ctx.ctrl, (pi, next) =>
+          g.may(
+            pi,
+            'Discard your hand and draw seven cards?',
+            () => {
+              const me = g.players[pi],
+                n = me.hand.length;
+              me.graveyard.push(...me.hand.splice(0));
+              g.event(`${me.name} discards their hand.`);
+              if (n) {
+                g.bump(pi, 'discarded', n);
+                g.emit('discard', { player: pi, n });
+              }
+              g.draw(pi, 7);
+              next();
+            },
+            next,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  // ------------------------------------------------------------------ black
+
+  card('Bloodline Recollector // Ancestral Craving', d =>
+    trig(d, 'eachEnd', M(T(d, 'end step'), [], { op: 'prepare', t: 'self' }), { when: g => died(g) >= 3 }),
+  );
+  card('Break Under Pressure', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [OPP],
+        fn((g, ctx) => {
+          const t = pl(ctx.targets[0]);
+          if (t === undefined) return;
+          const ps = mine(g, t, p => g.isCreature(p) || g.hasType(p, 'planeswalker')),
+            top = greatest(ps.map((p: any) => g.d(p).mv));
+          g.pickPerms(
+            t,
+            'Sacrifice a creature or planeswalker with the greatest mana value.',
+            ps.filter((p: any) => g.d(p).mv === top),
+            1,
+            1,
+            ([p]: any[]) => p && g.leave(p, 'graveyard'),
+          );
+          g.life(ctx.ctrl, 2);
+        }),
+      ),
+    ),
+  );
+  card('Dark Matter Manipulator', d =>
+    self(d, (g, s) => ({ p: 2 * Math.floor(g.players[s.ctrl].graveyard.length / 7), t: 0, kws: [] })),
+  );
+  card('Darklight Phoenix', d => {
+    d.gyTrigs = [
+      {
+        on: 'combat',
+        when: (g, s, ev) => ev.player === s.ctrl && died(g) >= 2,
+        modes: [
+          M(
+            T(d, 'beginning of combat'),
+            [],
+            fn((g, ctx) => {
+              const c = ctx.ev.card;
+              if (g.players[c.owner].graveyard.includes(c) && g.take(c)) g.enter(c, c.owner);
+            }),
+          ),
+        ],
+      },
+    ];
+  });
+  card('Overwrite the Multiverse', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [],
+        fn((g, ctx) => {
+          const all = g.bf.filter((p: any) => g.isCreature(p));
+          for (const p of all) g.leave(p, 'exile');
+          g.empower(ctx.ctrl, all.length);
+        }),
+      ),
+    ),
+  );
+  card('Rise of the Deathbringer', d =>
+    spell(
+      d,
+      M(
+        T(d, 'Draw cards').replace('• ', ''),
+        [],
+        fn((g, ctx) => {
+          const me = g.players[ctx.ctrl],
+            n = Math.min(greatest(creatures(g, ctx.ctrl).map((p: any) => g.power(p))), me.library.length);
+          g.draw(ctx.ctrl, n);
+          g.life(ctx.ctrl, -n);
+        }),
+      ),
+      M(
+        T(d, 'All creatures').replace('• ', ''),
+        [],
+        fn(g => {
+          for (const p of g.bf) if (g.isCreature(p)) eot(p, { p: -3, t: -3 });
+        }),
+      ),
+    ),
+  );
+  card('Sanctum Lurker', d => flag(d, 'pwStay'));
+  card('Silence the Echo', d => {
+    // ponytail: "sacrifice a creature or planeswalker or pay {3}" reuses kicker: the spell costs {3} more, and
+    // sending "kicked" with "sacrifice" takes the {3} back off.
+    d.cost = { ...d.cost, generic: d.cost.generic + 3 };
+    d.kicker = { sac: F('creature or planeswalker'), text: `${T(d, 'additional cost')} Send "kicked" to sacrifice.` };
+    hooks(d).less = (_g, _pi, _t, kicked) => (kicked ? 3 : 0);
+  });
+
+  // ------------------------------------------------------------------ red
+
+  const CADET = tokenFx('Create a 2/2 colorless Wizard Soldier creature token named Cadet.');
+  const hit = (g: G, src: any, to: any, n: number) => g.damagePerm(to, n, g.kws(src), src.ctrl);
+  const burn = (g: G, ctx: Ctx, pi: number, n: number) => g.damagePlayer(pi, n, ctx.kws, ctx.ctrl);
+  const chooseKw = (g: G, pi: number, p: any, kws: string[]) =>
+    g.choose(
+      pi,
+      `Choose what ${g.label(p)} gains until end of turn.`,
+      kws.map(k => ({ id: k, label: k })),
+      1,
+      1,
+      ([k]: string[]) => eot(p, { kws: [k] }),
+    );
+  // An ability of this card while it is in its owner's graveyard that puts it onto the battlefield.
+  const rise = (d: CardDef, mana: string, o: any, only?: Activated['only'], extra?: Activated['cost']['extra']) =>
+    (d.zoneAbs ??= []).push({
+      zone: 'graveyard',
+      ab: {
+        cost: { mana: parseCost(mana), extra },
+        text: T(d, 'from your graveyard to the battlefield'),
+        only,
+        modes: [
+          M(
+            T(d, 'from your graveyard to the battlefield').split(': ')[1],
+            [],
+            fn((g, ctx) => {
+              const c = ctx.paid.card;
+              if (g.players[c.owner].graveyard.includes(c) && g.take(c)) g.enter(c, c.owner, o);
+            }),
+          ),
+        ],
+      },
+    });
+
+  card('Command the Stage', d => {
+    spell(
+      d,
+      M(
+        d.text.split('\n')[0],
+        [],
+        fn((g, ctx) => {
+          const before = mine(g, ctx.ctrl, p => p.token && sub(g, p, 'Wizard'));
+          make(g, ctx, CADET);
+          for (const p of before) g.putCounters(p, '+1/+1', 1);
+        }),
+      ),
+    );
+    d.gyTrigs = [
+      {
+        on: 'eachUpkeep',
+        when: (g, s) => !!g.players[1 - s.ctrl].last?.noncombat,
+        modes: [
+          M(
+            T(d, 'each upkeep'),
+            [],
+            fn((g, ctx) => g.move(ctx.ev.card, 'hand')),
+          ),
+        ],
+      },
+    ];
+  });
+  card('Craterclaw Colossus', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [],
+        fn((g, ctx) => {
+          const n = mine(g, ctx.ctrl, p => g.hasType(p, 'artifact')).length;
+          for (const p of creatures(g, ctx.ctrl)) eot(p, { p: n, kws: ['trample'] });
+        }),
+      ),
+    ),
+  );
+  card('Curse-Marred Demon', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [],
+        fn((g, ctx) => {
+          const me = g.players[ctx.ctrl];
+          search(
+            g,
+            ctx.ctrl,
+            'a card',
+            () => true,
+            c => me.hand.push(c),
+            1,
+            () => {
+              const c = me.hand[Math.floor(g.rng() * me.hand.length)];
+              if (!c) return;
+              g.move(c, 'graveyard');
+              g.event(`${me.name} discards ${c.name} at random.`);
+              g.bump(ctx.ctrl, 'discarded');
+              g.emit('discard', { player: ctx.ctrl, n: 1 });
+            },
+          );
+        }),
+      ),
+    ),
+  );
+  tokenFx('Create a 5/5 red Dragon creature token with flying.');
+  card('Draconic Visitor', d => flag(d, 'artifactTokensDragons'));
+  card('Eardrum Rattler', d =>
+    ability(
+      d,
+      d.text,
+      { mana: '{1}', tap: true },
+      M(
+        d.text.split(': ')[1],
+        [
+          {
+            ...bf('another creature you control'),
+            desc: 'another creature you control with power 2 or less',
+            pick: (g, ctrl, src) =>
+              g
+                .candidates(bf('another creature you control'), ctrl, src)
+                .filter((id: string) => g.power(g.perm(id)) <= 2),
+          },
+        ],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (p) eot(p, { kws: ["can't be blocked"] });
+        }),
+      ),
+    ),
+  );
+  card('Essence Burn', d => {
+    const m = S('~ deals 5 damage to target creature or planeswalker.');
+    m.text = d.text.replaceAll(d.name, '~');
+    m.targets[0] = {
+      ...m.targets[0],
+      desc: 'black or green creature or planeswalker',
+      pick: (g, ctrl, src) =>
+        g
+          .candidates(bf('creature or planeswalker'), ctrl, src)
+          .filter((id: string) => g.d(g.perm(id)).colors.some((c: string) => 'BG'.includes(c))),
+    };
+    m.effects.unshift(
+      fn((g, ctx) => {
+        const p = g.perm(ctx.targets[0]);
+        if (p) eot(p, { kws: ['exile instead'] });
+      }),
+    );
+    spell(d, m);
+  });
+  card('Face Yourself', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [{ zone: 'player' }],
+        fn((g, ctx) => {
+          const t = pl(ctx.targets[0]),
+            me = ctx.ctrl;
+          if (t === undefined) return;
+          for (const p of creatures(g, t)) {
+            const tok = g.copyToken(p, me, { kws: ['haste'] });
+            const check = () => {
+              if (!g.bf.includes(tok)) return;
+              if (walkers(g, tok.ctrl).length)
+                g.later(me, d.name, 'Sacrifice the token if you control no planeswalker.', check);
+              else g.leave(tok, 'graveyard');
+            };
+            g.later(me, d.name, 'Sacrifice the token if you control no planeswalker.', check);
+          }
+        }),
+      ),
+    ),
+  );
+  card('Fulminous Forte', d =>
+    spell(
+      d,
+      M(
+        T(d, 'each creature').replace('• ', ''),
+        [],
+        fn((g, ctx) => {
+          for (const p of mine(g, 1 - ctx.ctrl, x => g.isCreature(x) || g.hasType(x, 'planeswalker')))
+            g.damagePerm(p, 1, ctx.kws, ctx.ctrl);
+        }),
+      ),
+      S('~ deals 5 damage to target creature or planeswalker.'),
+    ),
+  );
+  card('Identity Echo', d =>
+    ability(
+      d,
+      d.text,
+      { mana: '{3}{R}' },
+      M(
+        d.text.split(': ')[1],
+        [bf('creature or planeswalker you control')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]),
+            me = ctx.ctrl;
+          if (!p) return;
+          g.leave(p, 'exile');
+          const { hit: found, rest } = g.digUntil(me, (x: CardDef) =>
+            x.types.some(t => t === 'creature' || t === 'planeswalker'),
+          );
+          g.event(`${g.pname(me)} reveals ${names([...rest, ...found])}.`);
+          for (const c of found) g.enter(c, me);
+          g.bottomRandom(me, rest);
+        }),
+      ),
+      { sorcery: true },
+    ),
+  );
+  // ponytail: a Mountain simply offers a second red mana for the rest of the turn.
+  card('Pyre Rhymer // Molten Tide', d =>
+    prepSpell(
+      d,
+      [],
+      fn((g, ctx) => (g.players[ctx.ctrl].stats.mountainsAddR = 1)),
+    ),
+  );
+  card('Stingcaster Mage', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [gy('instant or sorcery card in your graveyard', x => x.types.some(t => t === 'instant' || t === 'sorcery'))],
+        fn((g, ctx) => ctx.targets[0] && g.flash.set(ctx.targets[0], g.turn)),
+      ),
+    ),
+  );
+  card('Violent Echoes', d =>
+    spell(
+      d,
+      M(
+        d.text.split(' (')[0],
+        [bf('creature or planeswalker')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          const room = g.isCreature(p) ? Math.max(0, g.toughness(p) - p.damage) : (p.counters.loyalty ?? 0);
+          g.damagePerm(p, 6, ctx.kws, ctx.ctrl);
+          if (6 > room) g.empower(ctx.ctrl, 6 - room);
+        }),
+      ),
+    ),
+  );
+
+  // ------------------------------------------------------------------ green
+
+  const legendary = (x: CardDef) => !!x.legendary;
+  card('Budding Insurgent', d =>
+    ability(
+      d,
+      T(d, 'Sacrifice'),
+      { sac: true },
+      M(
+        T(d, 'Sacrifice').split(': ')[1],
+        [bf('artifact or enchantment')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          const bonus = legendary(g.d(p)) && g.hasType(p, 'enchantment');
+          g.destroy(p);
+          if (bonus) g.draw(ctx.ctrl, 1);
+        }),
+      ),
+      { sorcery: true },
+    ),
+  );
+  card('Carnivorous Cultivator // Enroot', d =>
+    prepSpell(
+      d,
+      [],
+      fn((g, ctx) => search(g, ctx.ctrl, 'a land card', isLand, c => g.players[ctx.ctrl].graveyard.push(c))),
+    ),
+  );
+  const THEIRS = 'creature or planeswalker an opponent controls';
+  card('Compel Brutality', d =>
+    spell(
+      d,
+      ...[
+        ['creature you control', (g: G, p: any) => g.power(p)] as const,
+        ['planeswalker you control', (_g: G, p: any) => p.counters.loyalty ?? 0] as const,
+      ].map(([who, amount], i) =>
+        M(
+          d.text.split('\n')[i + 1].replace('• ', ''),
+          [bf(who), bf(THEIRS)],
+          fn((g, ctx) => {
+            const a = g.perm(ctx.targets[0]),
+              b = g.perm(ctx.targets[1]);
+            if (a && b) hit(g, a, b, amount(g, a));
+          }),
+        ),
+      ),
+    ),
+  );
+  card('Flourishing Grapple', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [
+          {
+            ...bf(THEIRS),
+            desc: 'red or white creature or planeswalker an opponent controls',
+            pick: (g, ctrl, src) =>
+              g
+                .candidates(bf(THEIRS), ctrl, src)
+                .filter((id: string) => g.d(g.perm(id)).colors.some((c: string) => 'RW'.includes(c))),
+          },
+          bf('creature you control'),
+        ],
+        fn((g, ctx) => {
+          const b = g.perm(ctx.targets[0]),
+            a = g.perm(ctx.targets[1]);
+          if (b) b.blank = g.turn;
+          if (a && b) hit(g, a, b, g.power(a));
+        }),
+      ),
+    ),
+  );
+  card('Infinite Coursework', d => {
+    flag(d, 'freeze');
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [],
+        fn((g, ctx) => {
+          const s = g.perm(ctx.source),
+            host = g.perm(s?.attached);
+          if (!host) return;
+          g.tap(host);
+          host.prepared = false;
+        }),
+      ),
+    );
+    // The Aura's static effect starts as it enters, before its trigger resolves.
+    hooks(d).entering = (g, s) => {
+      const host = g.perm(s.attached);
+      if (!host) return;
+      host.blank = true;
+      (s.onLeave ??= []).push(() => delete host.blank);
+    };
+  });
+  card('Gardenize', d =>
+    trig(
+      d,
+      'main1',
+      M(
+        T(d, 'first main phase'),
+        [],
+        fn((g, ctx) => {
+          const n = g.perm(ctx.source)?.counters.charge ?? 0;
+          g.players[ctx.ctrl].pool.push(...Array.from({ length: n }, () => ['G']));
+          if (n) g.event(`${g.pname(ctx.ctrl)} adds ${n} G mana.`);
+        }),
+      ),
+    ),
+  );
+  card('Heartwood Crafter // Soul Tether', d => d.mana.push({ colors: ['C'], only: 'notHand' }));
+  card('Hexhaven Invigorator', d =>
+    trig(
+      d,
+      'damaged',
+      M(
+        T(d, 'dealt damage'),
+        [],
+        fn((g, ctx) =>
+          search(g, ctx.ctrl, 'land cards', isLand, c => g.enter(c, ctx.ctrl, { tapped: true }), ctx.ev.n),
+        ),
+      ),
+      { when: (_g, s, ev) => ev.perm === s },
+    ),
+  );
+  card('Hungering Puppetbeast', d =>
+    ability(
+      d,
+      T(d, 'Sacrifice another'),
+      { mana: '{1}', extra: sacOne('another artifact', (g, x, p) => x !== p && g.hasType(x, 'artifact')) },
+      M(
+        T(d, 'Sacrifice another').split(': ')[1],
+        [],
+        fn((g, ctx) => {
+          const s = g.perm(ctx.source);
+          if (!s) return;
+          g.putCounters(s, '+1/+1', 1);
+          chooseKw(g, ctx.ctrl, s, ['trample', 'hexproof', 'haste']);
+        }),
+      ),
+    ),
+  );
+  card("Hunter's Axe", d => {
+    d.attach = { p: 2, t: 0, kws: [] };
+    trig(
+      d,
+      'equippedAttacks',
+      M(
+        T(d, 'Equipped creature').split('"')[1],
+        [],
+        fn((g, ctx) => g.bf.includes(ctx.ev.perm) && chooseKw(g, ctx.ctrl, ctx.ev.perm, ['trample', 'deathtouch'])),
+      ),
+    );
+  });
+  card('Omnipresence', d => {
+    hooks(d).permit = (g, _s, pi) => {
+      const n = creatures(g, pi).length,
+        hand = g.players[pi].hand;
+      return hand
+        .filter((c: any) => !isLand(def(c.name)) && def(c.name).mv <= n)
+        .map((c: any) => ({ c, zone: hand, free: true, spellOnly: true }));
+    };
+  });
+  card('Puppet Crafting', d => {
+    // ponytail: "non-Aura enchantment" is read as any enchantment.
+    d.enchant = F('artifact or enchantment');
+    boost(
+      d,
+      (_g, s, p) =>
+        s.attached === p.id && { p: 0, t: 0, kws: [], add: ['creature'], subs: ['Construct'], base: [5, 5] },
+    );
+  });
+  card('Something Worth Saving', d =>
+    spell(
+      d,
+      M(
+        d.text.split(' (')[0],
+        [],
+        fn((g, ctx) => {
+          millAndTake(g, ctx.ctrl, 4);
+          g.life(ctx.ctrl, 1);
+        }),
+      ),
+    ),
+  );
+  card('Tarmogoyf', d => {
+    hooks(d).base = g => {
+      const n = new Set(g.players.flatMap((x: any) => x.graveyard.flatMap((c: any) => def(c.name).types))).size;
+      return [n, n + 1];
+    };
+  });
+  const TENTACLE = namedToken('Forest Tentacle', {
+    types: ['land', 'creature'],
+    subtypes: ['Forest', 'Tentacle'],
+    colors: ['G'],
+    power: 3,
+    toughness: 3,
+    mana: [{ colors: ['G'] }],
+  });
+  card('Verdant Kraken', d =>
+    trig(
+      d,
+      'eachUpkeep',
+      M(
+        T(d, 'upkeep').split(' (')[0],
+        [],
+        fn((g, ctx) => createNamed(g, ctx.ctrl, TENTACLE)),
+      ),
+      {
+        when: () => true,
+      },
+    ),
+  );
+
+  // ------------------------------------------------------------------ two colours
+
+  card('Avatar of Burgeoning Echoes', d => {
+    const text = T(d, 'Planeswalkers you control').split('"')[1];
+    (d.pwGrant ??= []).push({
+      cost: { loyalty: -10 },
+      text,
+      modes: [
+        M(
+          text.split(': ')[1],
+          [bf('creature')],
+          fn((g, ctx) => {
+            const p = g.perm(ctx.targets[0]);
+            if (p) g.putCounters(p, '+1/+1', g.lands(ctx.ctrl).length);
+          }),
+        ),
+      ],
+    });
+  });
+  card('Clash of Elements', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [bf('nonland permanent')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          const o = p.card.owner;
+          g.may(
+            o,
+            `Put ${g.label(p)} on top of your library and take 2 damage? Otherwise it goes on the bottom.`,
+            () => {
+              g.leave(p, 'top');
+              burn(g, ctx, o, 2);
+            },
+            () => g.leave(p, 'bottom'),
+          );
+        }),
+      ),
+    ),
+  );
+  card('Craftwork Crusher', d =>
+    trig(
+      d,
+      'etb',
+      pairs([
+        S('~ deals 4 damage to target creature or planeswalker.'),
+        M(CADET.text ?? 'Create a Cadet token.', [], CADET),
+        S('Draw a card.'),
+      ]),
+    ),
+  );
+  card('Desperate Futurescribe', d =>
+    trig(
+      d,
+      'combat',
+      M(
+        T(d, 'beginning of combat'),
+        [bf('another creature you control')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          if (g.players[ctx.ctrl].stats.scried) g.putCounters(p, '+1/+1', 1);
+          else eot(p, { p: 1, t: 1 });
+        }),
+      ),
+    ),
+  );
+  const isWalker = (x: CardDef) => x.types.includes('planeswalker');
+  card('Entrust the Spark', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [],
+        fn((g, ctx) =>
+          g.pickPerms(ctx.ctrl, 'You may sacrifice a planeswalker.', walkers(g, ctx.ctrl), 0, 1, ([p]: any[]) => {
+            if (!p) return;
+            g.leave(p, 'graveyard');
+            search(g, ctx.ctrl, 'a planeswalker card', isWalker, c => g.enter(c, ctx.ctrl));
+          }),
+        ),
+      ),
+    ),
+  );
+  card('Fatehold Charm', d =>
+    spell(
+      d,
+      S('Draw a card. Empower Jace 2.'),
+      M(
+        T(d, 'Return target').replace('• ', ''),
+        [
+          {
+            zone: 'any',
+            desc: 'spell or creature',
+            pick: (g, ctrl, src) => [
+              ...g.stack.filter((x: any) => x.kind === 'spell').map((x: any) => x.id),
+              ...g.candidates(bf('creature'), ctrl, src),
+            ],
+          },
+        ],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]),
+            i = g.stack.findIndex((x: any) => x.id === ctx.targets[0]);
+          if (p) return g.leave(p, 'hand');
+          if (i < 0) return;
+          const [it] = g.stack.splice(i, 1);
+          g.event(`${it.name} returns to its owner's hand.`);
+          if (it.card && !it.copy) g.players[it.card.owner].hand.push(it.card);
+        }),
+      ),
+      S('Creatures you control get +1/+2 until end of turn.'),
+    ),
+  );
+  card('Ferocity of the Hunt', d =>
+    trig(
+      d,
+      'creatureDies',
+      M(
+        T(d, 'dies'),
+        [],
+        fn((g, ctx) => {
+          const p = ctx.ev.perm,
+            c = p.card;
+          if (!p.token && g.players[c.owner].graveyard.includes(c) && g.take(c)) g.enter(c, c.owner, { tapped: true });
+        }),
+      ),
+      { when: (_g, s, ev) => s.attached === ev.perm.id },
+    ),
+  );
+  card('Grim Repriser', d =>
+    rise(d, '{B}{R}', { counters: { finality: 1 } }, (g, _p, pi) =>
+      g.players[1 - pi].stats.noncombat ? null : 'No opponent has been dealt noncombat damage this turn.',
+    ),
+  );
+  card('Ingris Stingerquill', d =>
+    trig(
+      d,
+      'attacks',
+      M(
+        T(d, 'attacks'),
+        [],
+        fn((g, ctx) => g.damagePlayer(1 - ctx.ctrl, 1, g.kws(ctx.ev.perm), ctx.ctrl)),
+      ),
+      { when: (_g, s, ev) => ev.perm.ctrl === s.ctrl },
+    ),
+  );
+  // ------------------------------------------------------------------ shared pieces for the rest of the set
+
+  const WUBRG = ['W', 'U', 'B', 'R', 'G'];
+  const line = (d: CardDef, start: string) => d.text.split('\n').find(l => l.startsWith(start)) ?? start;
+  const after = (l: string) => l.slice(l.indexOf(': ') + 2);
+  // A loyalty ability, found by how its line starts ("+1:", "−3:", "0:").
+  const loyal = (d: CardDef, start: string, n: number | 'X', targets: TargetSpec[], ...effects: Effect[]) =>
+    ability(d, line(d, start), { loyalty: n }, M(after(line(d, start)), targets, ...effects));
+  const grant = (d: CardDef, n: number, targets: TargetSpec[], ...effects: Effect[]) => {
+    const text = T(d, 'Planeswalkers you control have').split('"')[1];
+    (d.pwGrant ??= []).push({ cost: { loyalty: n }, text, modes: [M(after(text), targets, ...effects)] });
+  };
+  // ponytail: an emblem is a token of type "emblem" that nothing can target, destroy or move.
+  const emblem = (d: CardDef, o: Partial<CardDef>) => {
+    const name = namedToken(`${d.name} emblem`, { types: ['emblem'], text: T(d, 'emblem').split('"')[1], ...o });
+    return fn((g, ctx) => createNamed(g, ctx.ctrl, name));
+  };
+  const alone = (g: G, s: any, ev: any) =>
+    ev.perm.ctrl === s.ctrl && g.combat?.attackers.length === 1 && !g.combat.attackers[0].target;
+  const chooseColor = (g: G, pi: number, then: (c: string) => void) =>
+    g.choose(
+      pi,
+      'Choose a color.',
+      WUBRG.map(c => ({ id: c, label: c })),
+      1,
+      1,
+      ([c]: string[]) => then(c),
+    );
+  const addMana = (g: G, pi: number, c: string, n: number) => {
+    g.players[pi].pool.push(...Array.from({ length: n }, () => [c]));
+    if (n) g.event(`${g.pname(pi)} adds ${n} ${c} mana.`);
+  };
+  const untilMyNextTurn = (g: G, me: number, f: (p: any) => any) => {
+    const from = g.turn;
+    g.lasting.push({ until: (x: G) => x.active === me && x.turn > from, boost: f });
+  };
+  const copySpell = (g: G, pi: number, item: any) => item.card && g.castFree(pi, item.card, { copy: true });
+  const targetsOf = (item: any) => (item.targets ?? []).filter(Boolean) as string[];
+  const teyo = (d: CardDef, kw: string) =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters').split(' (')[0],
+        [bf('permanent you control')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          eot(p, { kws: [kw] });
+          if (g.isCreature(p)) g.putCounters(p, '+1/+1', 1);
+          if (g.hasType(p, 'planeswalker')) g.putCounters(p, 'loyalty', 1);
+        }),
+      ),
+    );
+  const THEIR_CREATURE = bf('creature an opponent controls', { optional: true });
+
+  // ------------------------------------------------------------------ more two-colour cards
+
+  const LOTUS = namedToken('Lotus', { types: ['artifact'] });
+  ability(
+    TOKENS[LOTUS],
+    '{T}, Sacrifice this token: Add three mana of any one color.',
+    { tap: true, sac: true },
+    M(
+      'Add three mana of any one color.',
+      [],
+      fn((g, ctx) => chooseColor(g, ctx.ctrl, c => addMana(g, ctx.ctrl, c, 3))),
+    ),
+  );
+  card('Kwia Vigorbloom', d =>
+    trig(
+      d,
+      'gainLife',
+      M(
+        T(d, 'gain life'),
+        [],
+        fn((g, ctx) => createNamed(g, ctx.ctrl, LOTUS)),
+      ),
+      { once: true },
+    ),
+  );
+  card('Mind Meanderer', d =>
+    trig(d, 'etb', M(T(d, 'enters').split(' (')[0], [THEIR_CREATURE], { op: 'fight', t: 'self', t2: 0 })),
+  );
+  card('Null Summoner', d => {
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [OPP],
+        fn((g, ctx) => {
+          const s = g.perm(ctx.source);
+          lookAtHand(g, ctx.ctrl, hand =>
+            g.pickCards(
+              ctx.ctrl,
+              'Choose a nonland card to exile.',
+              hand.filter((c: any) => !isLand(def(c.name))),
+              1,
+              1,
+              ([c]: any[]) => {
+                if (!c) return;
+                g.move(c, 'exile');
+                g.event(`${g.pname(ctx.ctrl)} exiles ${c.name}.`);
+                if (s) s.note = c;
+              },
+            ),
+          );
+        }),
+      ),
+      { when: (_g, s, ev) => ev.perm === s && !!s.cast },
+    );
+    hooks(d).permit = (g, s, pi) => {
+      const c = s.note,
+        zone = c && g.players[c.owner].exile;
+      return c && zone.includes(c) && g.players[pi].graveyard.length >= 7
+        ? [{ c, zone, any: true, spellOnly: true }]
+        : [];
+    };
+  });
+  card('Paradox Shaper // Omit Variables', d =>
+    ability(
+      d,
+      line(d, '{2}:'),
+      { mana: '{2}' },
+      M(
+        after(line(d, '{2}:')),
+        [gy('card in your graveyard', () => true)],
+        fn((g, ctx) => {
+          const c = g.gyCard(ctx.targets[0]);
+          if (c) g.move(c, 'bottom');
+        }),
+      ),
+    ),
+  );
+  card('Primal Witchstalker', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters').split(' (')[0],
+        [],
+        fn((g, ctx) => {
+          const me = g.players[ctx.ctrl],
+            milled = me.library.splice(0, 4);
+          me.graveyard.push(...milled);
+          g.bump(ctx.ctrl, 'milled', milled.length);
+          g.event(`${me.name} mills ${names(milled)}.`);
+          // ponytail: the land is chosen as this resolves; the printed card targets it with a second trigger.
+          g.pickCards(
+            ctx.ctrl,
+            'Return a land card from your graveyard to the battlefield tapped.',
+            me.graveyard.filter((c: any) => isLand(def(c.name))),
+            0,
+            1,
+            ([c]: any[]) => c && g.take(c) && g.enter(c, ctx.ctrl, { tapped: true }),
+          );
+        }),
+      ),
+    ),
+  );
+  card('Proctor of Potential', d =>
+    rise(d, '{W}{U}', { counters: { finality: 1 } }, (g, _p, pi) =>
+      g.players[pi].stats.scried ? null : 'You have not scried or surveilled this turn.',
+    ),
+  );
+  card('Recursive Recruitment', d =>
+    spell(
+      d,
+      M(
+        d.text.split('\n')[0],
+        [],
+        fn((g, ctx) => {
+          const before = new Set(g.bf);
+          make(g, ctx, CADET, 2);
+          const n = ctx.item.flashback ? Math.floor(g.players[ctx.ctrl].graveyard.length / 3) : 0;
+          for (const p of g.bf) if (!before.has(p) && n) g.putCounters(p, '+1/+1', n);
+        }),
+      ),
+    ),
+  );
+  card('Solarium Sentry', d =>
+    trig(d, 'cast', S('You gain 2 life.'), { when: (_g, s, ev) => ev.player !== s.ctrl && ev.d.mv <= 2 }),
+  );
+  card('Stinging Vitriol', d => {
+    const m = S('~ deals 2 damage to target opponent.');
+    m.text = d.text;
+    m.effects.push({ op: 'handPick', t: 0, permanent: false, exile: false });
+    spell(d, m);
+  });
+  card('Tenured Tethermage', d =>
+    ability(
+      d,
+      line(d, 'Tap two'),
+      { extra: tapN(2, 'artifacts', (g, x) => g.hasType(x, 'artifact')) },
+      S('Put two +1/+1 counters on ~.'),
+    ),
+  );
+  card('Twinned Vision', d => {
+    // ponytail: the discard in the flashback cost happens as the spell resolves, so it can be cast with an empty hand.
+    d.flashback = parseCost('{1}{U/R}{U/R}');
+    spell(
+      d,
+      M(
+        d.text.split('\n')[0],
+        [],
+        fn((g, ctx) => {
+          const me = ctx.ctrl,
+            hand = g.players[me].hand;
+          if (!ctx.item.flashback) return g.draw(me, 1);
+          g.pickCards(me, 'Discard a card for the flashback cost.', hand, Math.min(1, hand.length), 1, (cs: any[]) => {
+            g.discardCards(me, cs);
+            g.draw(me, 2);
+          });
+        }),
+      ),
+    );
+  });
+  card('Twisted Fates', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [bf('nonland permanent'), { zone: 'player' }],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]),
+            t = pl(ctx.targets[1]);
+          if (p) g.destroy(p);
+          if (t !== undefined) for (const c of creatures(g, t)) g.putCounters(c, '+1/+1', 1);
+        }),
+      ),
+    ),
+  );
+  card('Vigorbloom Charm', d => {
+    const [a, b, c] = d.text
+      .split('\n')
+      .slice(1)
+      .map(l => l.replace('• ', '').split(' (')[0]);
+    spell(
+      d,
+      M(
+        a,
+        [bf('permanent you control')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (p) eot(p, { kws: ['hexproof', 'indestructible'] });
+        }),
+      ),
+      M(
+        b,
+        [],
+        fn((g, ctx) => {
+          g.draw(ctx.ctrl, 1);
+          g.life(ctx.ctrl, 3);
+        }),
+      ),
+      M(
+        c,
+        [bf('creature you control'), bf('creature an opponent controls')],
+        { op: 'counters', kind: '+1/+1', n: 1, t: 0 },
+        { op: 'fight', t: 0, t2: 1 },
+      ),
+    );
+  });
+  card('Vindictive Triumph', d =>
+    spell(
+      d,
+      M(
+        d.text,
+        [bf('creature or planeswalker')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          const c = p.card,
+            back = !p.token && g.d(p).mv <= 3;
+          g.leave(p, 'exile');
+          if (!back || !g.take(c)) return;
+          const q = g.enter(c, ctx.ctrl, { tapped: true });
+          g.later(ctx.ctrl, d.name, `Exile ${c.name}.`, () => g.bf.includes(q) && g.leave(q, 'exile'));
+        }),
+      ),
+    ),
+  );
+  // ponytail: the equip cost is always {3}; the discount for +1/+1 counters on the creature is not applied.
+  card("Warrior's Blades", d => (d.equip = parseCost('{3}')));
+
+  // ------------------------------------------------------------------ artifacts and lands
+
+  card('Codie, Ravenous Codex', d => {
+    trig(
+      d,
+      'cast',
+      M(
+        T(d, 'prepared spell'),
+        [],
+        fn((g, ctx) => copySpell(g, ctx.ctrl, ctx.ev.item)),
+      ),
+      {
+        when: (_g, s, ev) => ev.player === s.ctrl && !!ev.item.prepared,
+      },
+    );
+    ability(
+      d,
+      line(d, '{W}'),
+      { mana: '{W}{U}{B}{R}{G}', tap: true },
+      M(
+        after(line(d, '{W}')).split(' (')[0],
+        [],
+        fn((g, ctx) => {
+          for (const p of creatures(g, ctx.ctrl)) if (g.d(p).prep) p.prepared = true;
+        }),
+      ),
+    );
+  });
+  card('The Echoverse Fulcrum', d =>
+    ability(
+      d,
+      line(d, '{5}'),
+      {
+        mana: '{5}',
+        tap: true,
+        extra: {
+          can: () => true,
+          pay: (g: G, p: any, _pi: number, _paid: any, next: () => void) => {
+            g.leave(p, 'exile');
+            next();
+          },
+        },
+      },
+      M(
+        'Destroy all creatures.',
+        [],
+        fn(g => {
+          for (const p of g.bf.filter((x: any) => g.isCreature(x))) g.destroy(p);
+        }),
+      ),
+      { sorcery: true },
+    ),
+  );
+  card('Eye of Jace', d =>
+    trig(
+      d,
+      'upkeep',
+      M(
+        T(d, 'upkeep').split(' (')[0],
+        [],
+        { op: 'surveil', n: 1 },
+        fn((g, ctx) => {
+          const s = g.perm(ctx.source);
+          if (!s || g.players[ctx.ctrl].graveyard.length < 7) return;
+          g.leave(s, 'graveyard');
+          burn(g, ctx, 1 - ctx.ctrl, 2);
+          g.life(ctx.ctrl, 2);
+        }),
+      ),
+    ),
+  );
+  card('Living Library', d =>
+    ability(
+      d,
+      d.text,
+      { mana: '{6}', sac: true },
+      M(
+        after(d.text),
+        [bf(THEIRS)],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          g.leave(p, 'top');
+          g.shuffle(g.players[p.card.owner].library);
+        }),
+      ),
+    ),
+  );
+  card('Hall of Echoes', d =>
+    ability(
+      d,
+      line(d, '{5}'),
+      { mana: '{5}' },
+      M(
+        after(line(d, '{5}')),
+        [bf('creature you control')],
+        fn((g, ctx) => {
+          const s = g.perm(ctx.source),
+            p = g.perm(ctx.targets[0]);
+          g.players[ctx.ctrl].stats.noLegendRule = 1;
+          if (!s || !p) return;
+          const was = s.as;
+          s.as = g.d(p).name;
+          g.atCleanup.push(() => (s.as = was));
+        }),
+      ),
+    ),
+  );
+  card('Hexhaven Dueling Arena', d =>
+    ability(
+      d,
+      line(d, '{2}'),
+      { mana: '{2}', tap: true },
+      M(
+        after(line(d, '{2}')).split(' (')[0],
+        [
+          {
+            ...bf('creature'),
+            desc: 'creature that attacked this turn',
+            pick: (g, ctrl, src) =>
+              g.candidates(bf('creature'), ctrl, src).filter((id: string) => g.perm(id).used.attacked === g.turn),
+          },
+        ],
+        { op: 'prepare', t: 0 },
+      ),
+      { sorcery: true },
+    ),
+  );
+  card('Roiling Canopy', d =>
+    trig(d, 'landfall', S('Target creature you control gets +3/+3 until end of turn.'), {
+      when: (g, s, ev) =>
+        ev.perm.ctrl === s.ctrl &&
+        sub(g, ev.perm, 'Forest') &&
+        mine(g, s.ctrl, p => p !== ev.perm && sub(g, p, 'Forest')).length >= 5,
+    }),
+  );
+  card('Room of Refuge', d => {
+    hooks(d).asEnters = (g, ctrl, enter) =>
+      chooseColor(g, ctrl, c => {
+        enter({ tapped: true }).note = c;
+        g.event(`${g.pname(ctrl)} chooses ${c}.`);
+      });
+    d.mana.push({ colors: ['chosen'] });
+  });
+  // ponytail: a Jace you control or hold is beheld without a prompt.
+  card("Theorist's Sanctum", d => {
+    hooks(d).asEnters = (g, ctrl, enter) => enter({ tapped: !jaceSeen(g, ctrl) });
+  });
+  card('Karn, Argent Defender', d => flag(d, 'noEtbTriggers'));
+  card('Traxos, Scourge Eternal', d => flag(d, 'noUntap'));
+
+  // ------------------------------------------------------------------ legends: white
+
+  const PRIDEMATE = namedToken("Ajani's Pridemate", {
+    types: ['creature'],
+    subtypes: ['Cat', 'Soldier'],
+    colors: ['W'],
+    power: 2,
+    toughness: 2,
+    triggers: [{ on: 'gainLife', modes: [S('Put a +1/+1 counter on ~.')] }],
+  });
+  card('Ajani Resolute', d => {
+    loyal(
+      d,
+      '−4',
+      -4,
+      [],
+      fn((g, ctx) => createNamed(g, ctx.ctrl, PRIDEMATE)),
+    );
+    loyal(d, '−10', -10, [], emblem(d, { anthems: [{ p: 2, t: 2, kws: [] }] }));
+  });
+  card('Danitha, Sword of Hope', d =>
+    trig(d, 'cast', S('Draw a card.'), {
+      once: true,
+      when: (g, s, ev) =>
+        ev.player === s.ctrl &&
+        (!!ev.d.subtypes?.includes('Equipment') ||
+          targetsOf(ev.item).some(t => g.perm(t)?.ctrl === s.ctrl && g.isCreature(g.perm(t)))),
+    }),
+  );
+  card('Ghalta the Immovable', d => {
+    flag(d, 'noDefender');
+    flag(d, 'toughnessDamage');
+  });
+  card("Gideon's Memorial", d => {
+    boost(d, (g, s, p) => p.token && p.ctrl === s.ctrl && g.isCreature(p) && { p: 1, t: 0, kws: ['vigilance'] });
+    d.mana.push({ colors: WUBRG, only: 'planeswalker' });
+  });
+  card('Rescue Girl, First Responder', d =>
+    ability(
+      d,
+      line(d, '{T}'),
+      { tap: true },
+      M(after(line(d, '{T}')), [bf('another permanent you control')], { op: 'bounce', t: 0 }),
+      { only: (g, _p, pi) => (g.active === pi ? null : 'That ability can be activated only during your turn.') },
+    ),
+  );
+  card('Teyo, Lightshield Expert', d => teyo(d, 'hexproof'));
+  card('Tomik, Orzhov Lawmage', d => flag(d, 'oneAttackerPerWalker'));
+  card('Yoshimaru, Beloved Companion', d => {
+    hooks(d).counters = (g, s, p, kind, n) => (kind === '+1/+1' && p.ctrl === s.ctrl && g.isCreature(p) ? n + 1 : n);
+  });
+  card('Yuriko, Blade of the Mighty', d => {
+    flag(d, 'noSpellsInCombat');
+    trig(
+      d,
+      'attacks',
+      M(
+        T(d, 'alone'),
+        [],
+        fn((g, ctx) => g.bf.includes(ctx.ev.perm) && eot(ctx.ev.perm, { kws: ['double strike'] })),
+      ),
+      { when: alone },
+    );
+  });
+
+  // ------------------------------------------------------------------ legends: blue
+
+  card('Chandra, Chill of Compliance', d => {
+    loyal(
+      d,
+      '+1: Surveil',
+      1,
+      [],
+      fn((g, ctx) => {
+        const me = g.players[ctx.ctrl],
+          c = me.library[0];
+        scried(g, ctx.ctrl);
+        if (!c) return;
+        g.may(ctx.ctrl, `Surveil 1: you see ${c.name}. Put it into your graveyard?`, () => {
+          if (me.library[0] !== c) return;
+          me.graveyard.push(me.library.shift());
+          g.bump(ctx.ctrl, 'milled');
+          const x = def(c.name);
+          if (!isLand(x) && !x.types.includes('creature')) g.move(c, 'hand');
+        });
+      }),
+    );
+    // ponytail: this blue mana can be spent on anything; the "noncreature spell only" limit is not tracked in the pool.
+    loyal(
+      d,
+      '+1: Add',
+      1,
+      [],
+      fn((g, ctx) => addMana(g, ctx.ctrl, 'U', 1)),
+    );
+    loyal(
+      d,
+      '−X',
+      'X',
+      [bf('artifact or creature')],
+      fn((g, ctx) => {
+        const p = g.perm(ctx.targets[0]);
+        if (!p) return;
+        g.tap(p);
+        g.putCounters(p, 'stun', ctx.x ?? 0);
+      }),
+    );
+    loyal(d, '−6', -6, [], emblem(d, { triggers: [{ on: 'cast', modes: [S('Draw a card.')] }] }));
+  });
+  card('Fblthp, Impossibly Lost', d =>
+    trig(
+      d,
+      'combatDamage',
+      M(
+        d.text.split(' (')[0],
+        [],
+        fn((g, ctx) => {
+          const me = g.players[ctx.ctrl],
+            s = g.perm(ctx.source);
+          const empty = me.library.length <= 2;
+          g.draw(ctx.ctrl, Math.min(2, me.library.length));
+          if (empty) return g.win(ctx.ctrl, `${d.name}: ${me.name}'s library has no cards in it.`);
+          if (!s) return;
+          g.leave(s, 'top');
+          g.shuffle(g.players[s.card.owner].library);
+        }),
+      ),
+      {
+        when: (g, s, ev) => {
+          // "One or more": once for each combat damage step.
+          const key = `${g.turn}:${g.fsStage}`;
+          if (ev.player === s.ctrl || g.active !== s.ctrl || s.used.fblthp === key) return false;
+          s.used.fblthp = key;
+          return true;
+        },
+      },
+    ),
+  );
+  card('Hapatra, the Desert Frost', d =>
+    trig(d, 'etb', M(T(d, 'enters').split(' (')[0], [THEIR_CREATURE], { op: 'tap', t: 0 }, { op: 'stun', n: 1, t: 0 })),
+  );
+  card('Jace, Reality Sculptor', d => {
+    // ponytail: the -5/-0 lasts while the creature is attacking rather than until the end of that turn.
+    loyal(
+      d,
+      '−3',
+      -3,
+      [],
+      fn((g, ctx) =>
+        untilMyNextTurn(g, ctx.ctrl, p =>
+          p.ctrl !== ctx.ctrl && g.combat?.attackers.some((a: any) => a.id === p.id)
+            ? { p: -5, t: 0, kws: [] }
+            : undefined,
+        ),
+      ),
+    );
+    const l = line(d, '0:');
+    ability(
+      d,
+      l,
+      { loyalty: 0 },
+      M(
+        after(l),
+        [],
+        fn((g, ctx) => {
+          const opp = g.players[1 - ctx.ctrl];
+          opp.exile.push(...opp.library.splice(0, Math.max(0, opp.library.length - 1)));
+          g.event(`${opp.name}'s library is exiled except for its bottom card.`);
+        }),
+      ),
+      {
+        only: (g, _p, pi) =>
+          mine(g, pi, p => sub(g, p, 'Jace')).reduce((n: number, p: any) => n + (p.counters.loyalty ?? 0), 0) >= 25
+            ? null
+            : 'That ability needs twenty-five or more loyalty counters among Jaces you control.',
+      },
+    );
+  });
+  card('Lyra, Tolarian Archangel', d => {
+    trig(d, 'eachEnd', S('Create a 3/3 blue Angel creature token with flying.'), {
+      when: (g, s) => g.players[s.ctrl].stats.drawn >= 3,
+    });
+    ability(
+      d,
+      line(d, '{3}'),
+      { mana: '{3}{U}{U}' },
+      M(
+        after(line(d, '{3}')),
+        [],
+        fn((g, ctx) =>
+          g.turnTrigs.push({
+            on: 'combatDamage',
+            test: (c: any) => !!c.perm && c.perm.id === ctx.source,
+            ctrl: ctx.ctrl,
+            name: d.name,
+            text: 'Draw two cards.',
+            fn: () => g.draw(ctx.ctrl, 2),
+          }),
+        ),
+      ),
+    );
+  });
+  card('Ruric Thar, Biomagus', d =>
+    trig(d, 'targeted', S('Draw a card.'), { when: (_g, s, ev) => ev.perm === s && ev.by !== s.ctrl }),
+  );
+  card('Samut, Tyrant of Naktamun', d => flag(d, 'splitSecond'));
+  card('Tetsuko Umezawa, Fugitive', d => {
+    let busy = false; // power and toughness are read through the same static effects this one is part of
+    boost(d, (g, s, p) => {
+      if (busy || p.ctrl !== s.ctrl || !g.isCreature(p)) return;
+      busy = true;
+      const small = g.power(p) <= 1 || g.toughness(p) <= 1;
+      busy = false;
+      return small && { p: 0, t: 0, kws: ["can't be blocked"] };
+    });
+  });
+  card('Way of the Cryomancer', d =>
+    grant(
+      d,
+      -3,
+      [],
+      fn((g, ctx) => {
+        let done = false;
+        g.turnTrigs.push({
+          on: 'cast',
+          test: (c: any) => !done && c.player === ctx.ctrl && /instant|sorcery/.test(c.d.types.join()) && (done = true),
+          ctrl: ctx.ctrl,
+          name: d.name,
+          text: 'Copy that spell. You may choose new targets for the copy.',
+          fn: (c: any) => copySpell(g, ctx.ctrl, c.item),
+        });
+      }),
+    ),
+  );
+  card('Way of the Mind Sculptor', d =>
+    trig(d, 'loyalty', S('Draw a card.'), { when: (_g, s, ev) => ev.player === s.ctrl && ev.removed >= 2 }),
+  );
+
+  // ------------------------------------------------------------------ legends: black
+
+  card('Danitha, Spear of Agony', d =>
+    trig(d, 'cast', S('Put a +1/+1 counter on ~.'), {
+      when: (g, s, ev) =>
+        ev.player === s.ctrl &&
+        targetsOf(ev.item).some(
+          t => t === `P${1 - s.ctrl}` || (g.perm(t)?.ctrl === 1 - s.ctrl && g.isCreature(g.perm(t))),
+        ),
+    }),
+  );
+  card('Gallia, Tragic Host', d => {
+    const others = (g: G, pi: number, c: any) =>
+      g.players[pi].graveyard.filter((x: any) => x !== c && def(x.name).types.includes('creature'));
+    rise(d, '{4}{B}', { tapped: true, counters: { '+1/+1': 1 } }, undefined, {
+      can: (g, p, pi) => others(g, pi, p.card).length > 0,
+      pay: (g, p, pi, _paid, next) =>
+        g.pickCards(
+          pi,
+          'Exile another creature card from your graveyard.',
+          others(g, pi, p.card),
+          1,
+          1,
+          ([c]: any[]) => {
+            g.move(c, 'exile');
+            next();
+          },
+        ),
+    });
+  });
+  const BEAST = tokenFx('Create a 4/4 green Beast creature token with trample.');
+  card('Garruk, Veiled Butcher', d => {
+    boost(d, (g, s, p) => p.ctrl !== s.ctrl && g.isCreature(p) && { p: 0, t: 0, kws: ['exile instead'] });
+    loyal(
+      d,
+      '+2',
+      2,
+      [bf('creature', { optional: true })],
+      fn((g, ctx) => {
+        const id = ctx.targets[0];
+        if (id) untilMyNextTurn(g, ctx.ctrl, p => (p.id === id ? { p: -4, t: -1, kws: [] } : undefined));
+      }),
+    );
+    loyal(
+      d,
+      '−2',
+      -2,
+      [],
+      fn((g, ctx) => {
+        let did = false;
+        eachPlayer(
+          ctx.ctrl,
+          (pi, next) => {
+            const cs = creatures(g, pi);
+            if (!cs.length) return next();
+            g.pickPerms(pi, 'Sacrifice a creature.', cs, 1, 1, ([p]: any[]) => {
+              g.leave(p, 'graveyard');
+              did ||= pi === ctx.ctrl;
+              next();
+            });
+          },
+          () => did && make(g, ctx, BEAST),
+        );
+      }),
+    );
+    loyal(
+      d,
+      '−3',
+      -3,
+      [],
+      fn((g, ctx) => {
+        const opp = 1 - ctx.ctrl,
+          hand = g.players[opp].hand,
+          n = Math.min(2, hand.length);
+        g.pickCards(opp, `Discard ${n} card(s).`, hand, n, n, (cs: any[]) => {
+          g.discardCards(opp, cs);
+          if (cs.filter(c => !isLand(def(c.name))).length < 2) g.draw(ctx.ctrl, 1);
+        });
+      }),
+    );
+  });
+  card('Gideon the Oathless', d => {
+    d.wardAlt = {
+      text: 'discard a card',
+      pay: (g, pi, counter) => {
+        const hand = g.players[pi].hand;
+        if (!hand.length) return counter();
+        g.pickCards(
+          pi,
+          `Discard a card for ${d.name}'s ward, or choose nothing and have your spell or ability countered.`,
+          hand,
+          0,
+          1,
+          (cs: any[]) => (cs.length ? g.discardCards(pi, cs) : counter()),
+        );
+      },
+    };
+    const ping = (text: string) =>
+      M(
+        text,
+        [],
+        fn((g, ctx) => burn(g, ctx, 1 - ctx.ctrl, 1)),
+      );
+    trig(d, 'creatureEnters', ping(T(d, 'creature an opponent controls enters')), {
+      when: (_g, s, ev) => ev.perm.ctrl !== s.ctrl,
+    });
+    trig(d, 'loyalty', ping(T(d, 'activates a loyalty ability')), { when: (_g, s, ev) => ev.player !== s.ctrl });
+  });
+  card('Liliana the Repentant', d => {
+    const l = line(d, 'Exhaust');
+    ability(
+      d,
+      l,
+      {
+        mana: '{5}{B}',
+        extra: {
+          can: (_g: G, p: any) => !p.used.exhausted,
+          pay: (_g: G, p: any, _pi: number, _paid: any, next: () => void) => {
+            p.used.exhausted = true;
+            next();
+          },
+        },
+      },
+      M(
+        after(l).split(' (')[0],
+        [
+          gy('creature or planeswalker card in your graveyard', x =>
+            x.types.some(t => t === 'creature' || t === 'planeswalker'),
+          ),
+        ],
+        { op: 'reanimate', t: 0 },
+        ...fx('Put a +1/+1 counter on ~.'),
+      ),
+      { sorcery: true },
+    );
+  });
+  card('Loot, the Anomaly', d => {
+    flag(d, 'absPower');
+    ability(
+      d,
+      line(d, 'Threshold'),
+      {
+        extra: sacOne(
+          'another creature or planeswalker',
+          (g, x, p) => x !== p && (g.isCreature(x) || g.hasType(x, 'planeswalker')),
+        ),
+      },
+      S('~ gets -2/-0 until end of turn.'),
+      {
+        only: (g, _p, pi) =>
+          g.players[pi].graveyard.length >= 7 ? null : 'That ability needs seven or more cards in your graveyard.',
+      },
+    );
+  });
+  card('Mabel, Bitter Recluse', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [bf('another creature or planeswalker')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          const opts = Object.entries(p.counters).flatMap(([k, n]) =>
+            Array.from({ length: Math.min(3, n as number) }, (_, i) => ({ id: `${k}#${i}`, label: `a ${k} counter` })),
+          );
+          if (opts.length)
+            g.choose(ctx.ctrl, `Remove up to three counters from ${g.label(p)}.`, opts, 0, 3, (ids: string[]) => {
+              for (const id of ids) p.counters[id.split('#')[0]]--;
+            });
+        }),
+      ),
+    ),
+  );
+  card('Proft, Sinister Mastermind', d => {
+    hooks(d).castable = (g, pi) =>
+      g.players[pi].graveyard.length >= 7
+        ? null
+        : `${d.name} can be cast only with seven or more cards in your graveyard.`;
+  });
+  card('Teyo, Diamondblade Mage', d => teyo(d, 'deathtouch'));
+  card('Winter, Tormented Loner', d =>
+    self(d, (g, s) => ({
+      p: g.players[s.ctrl].graveyard.filter((c: any) =>
+        def(c.name).types.some(t => t === 'creature' || t === 'planeswalker'),
+      ).length,
+      t: 0,
+      kws: [],
+    })),
+  );
+
+  // ------------------------------------------------------------------ legends: red
+
+  card('Ajani Unrelenting', d => {
+    loyal(
+      d,
+      '+1',
+      1,
+      [],
+      fn((g, ctx) => {
+        for (const p of creatures(g, ctx.ctrl)) eot(p, { p: 1, kws: ['haste'] });
+      }),
+    );
+    loyal(
+      d,
+      '−2',
+      -2,
+      [],
+      fn((g, ctx) => {
+        g.discardCards(ctx.ctrl, [...g.players[ctx.ctrl].hand]);
+        g.draw(ctx.ctrl, creatures(g, ctx.ctrl).length);
+      }),
+    );
+    loyal(
+      d,
+      '−3',
+      -3,
+      [],
+      fn((g, ctx) => {
+        for (const p of g.bf.filter((x: any) => g.isCreature(x) && !(x.token && x.ctrl === ctx.ctrl)))
+          g.damagePerm(p, 4, ctx.kws, ctx.ctrl);
+      }),
+    );
+  });
+  card('Arni, Renowned Champion', d =>
+    trig(
+      d,
+      'creatureEnters',
+      M(
+        T(d, 'enters'),
+        [],
+        fn((g, ctx) => {
+          const s = g.perm(ctx.source);
+          if (s) eot(s, { p: g.bf.includes(ctx.ev.perm) ? g.power(ctx.ev.perm) : 0 });
+        }),
+      ),
+      { when: (_g, s, ev) => ev.perm !== s && ev.perm.ctrl === s.ctrl },
+    ),
+  );
+  card('Chandra, Torch of Defiance', d => {
+    loyal(
+      d,
+      '+1: Exile',
+      1,
+      [],
+      fn((g, ctx) => {
+        const me = g.players[ctx.ctrl],
+          c = me.library.shift();
+        const miss = () => burn(g, ctx, 1 - ctx.ctrl, 2);
+        if (!c) return miss();
+        me.exile.push(c);
+        g.event(`${me.name} exiles ${c.name}.`);
+        g.may(
+          ctx.ctrl,
+          `Cast ${c.name}? If you don't, ${d.name} deals 2 damage to each opponent.`,
+          () => g.castFree(ctx.ctrl, c, { pay: true }) || miss(),
+          miss,
+        );
+      }),
+    );
+    loyal(d, '−7', -7, [], emblem(d, { triggers: [{ on: 'cast', modes: [S('~ deals 5 damage to any target.')] }] }));
+  });
+  card('Jiang Yanggu, Alone', d =>
+    trig(
+      d,
+      'attacks',
+      M(
+        T(d, 'alone'),
+        [],
+        fn((g, ctx) => {
+          const me = ctx.ctrl,
+            hand = g.players[me].hand;
+          g.pickCards(me, 'Discard a card.', hand, Math.min(1, hand.length), 1, (cs: any[]) => {
+            g.discardCards(me, cs);
+            g.draw(me, 1);
+            const n = g.players[me].stats.discarded ?? 0;
+            if (n && g.bf.includes(ctx.ev.perm)) g.putCounters(ctx.ev.perm, '+1/+1', n);
+          });
+        }),
+      ),
+      { when: alone },
+    ),
+  );
+  card('Koth, the Geomancer', d =>
+    trig(
+      d,
+      'landfall',
+      M(
+        T(d, 'Landfall'),
+        [],
+        fn((g, ctx) => {
+          burn(g, ctx, 1 - ctx.ctrl, 1);
+          if (sub(g, ctx.ev.perm, 'Mountain')) addMana(g, ctx.ctrl, 'R', 1);
+        }),
+      ),
+    ),
+  );
+  card('Tetsuko Umezawa, Pursuer', d =>
+    trig(
+      d,
+      'blocks',
+      M(
+        T(d, 'blocks'),
+        [],
+        fn((g, ctx) => burn(g, ctx, 1 - ctx.ctrl, 1)),
+      ),
+      {
+        when: (g, s, ev) => ev.perm.ctrl !== s.ctrl && (g.power(ev.perm) <= 1 || g.toughness(ev.perm) <= 1),
+      },
+    ),
+  );
+  card('Tomik, Izzet Sparkmage', d => flag(d, 'noncombatPlus1'));
+  card('Way of the Warlord', d =>
+    grant(
+      d,
+      -4,
+      [bf('creature or planeswalker', { optional: true }), { zone: 'player' }],
+      fn((g, ctx) => {
+        const p = g.perm(ctx.targets[0]),
+          t = pl(ctx.targets[1]);
+        if (p) g.damagePerm(p, 2, ctx.kws, ctx.ctrl);
+        if (t !== undefined) burn(g, ctx, t, 2);
+      }),
+    ),
+  );
+  card('Winter, Team Player', d => flag(d, 'convoke'));
+
+  // ------------------------------------------------------------------ legends: green
+
+  const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+  card('Edgar, Moonlit Sovereign', d =>
+    trig(d, 'endStep', S('Put two +1/+1 counters on ~.'), {
+      when: (g, s, ev) => ev.player === s.ctrl && !g.players[s.ctrl].stats.spells,
+    }),
+  );
+  card('Fblthp, Knows the Way', d => {
+    // ponytail: only his power is set by domain; his toughness stays the printed 2.
+    self(d, (g, s) => ({
+      p: BASICS.filter(t => g.lands(s.ctrl).some((l: any) => sub(g, l, t))).length,
+      t: 0,
+      kws: [],
+    }));
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [],
+        fn((g, ctx) => {
+          const me = g.players[ctx.ctrl],
+            x = g.perm(ctx.source)?.cast?.x ?? 0;
+          const found = me.library.filter((c: any) => def(c.name).types.includes('land') && def(c.name).basic);
+          const byName = [...new Map(found.map((c: any) => [c.name, c])).values()];
+          g.pickCards(
+            ctx.ctrl,
+            `Search your library for up to ${x} basic land cards with different names.`,
+            byName,
+            0,
+            x,
+            (cs: any[]) => {
+              for (const c of cs) if (g.take(c)) me.hand.push(c);
+              g.event(`${me.name} searches their library and takes ${names(cs)}.`);
+              g.shuffle(me.library);
+            },
+          );
+        }),
+      ),
+    );
+  });
+  card('Garruk, Curse Breaker', d => {
+    trig(d, 'creatureEnters', S('Draw a card.'), {
+      when: (g, s, ev) => ev.perm.ctrl === s.ctrl && g.power(ev.perm) >= 4,
+    });
+    loyal(
+      d,
+      '+2',
+      2,
+      [bf('land', { optional: true }), bf('land', { optional: true })],
+      { op: 'untap', t: 0 },
+      { op: 'untap', t: 1 },
+    );
+    // With two players, your creatures attack an opponent only on your own turn, so this lasts for the rest of this turn.
+    loyal(
+      d,
+      '−4',
+      -4,
+      [],
+      fn((g, ctx) =>
+        g.turnTrigs.push({
+          on: 'attackAny',
+          test: (c: any) => c.player === ctx.ctrl,
+          ctrl: ctx.ctrl,
+          name: d.name,
+          text: 'Those creatures get +2/+2 and gain trample until end of turn.',
+          fn: () => {
+            for (const a of g.combat?.attackers ?? [])
+              if (!a.target && g.perm(a.id)) eot(g.perm(a.id), { p: 2, t: 2, kws: ['trample'] });
+          },
+        }),
+      ),
+    );
+  });
+  const MOWU = namedToken('Mowu', {
+    types: ['creature'],
+    subtypes: ['Dog'],
+    colors: ['G'],
+    legendary: true,
+    power: 3,
+    toughness: 3,
+  });
+  card('Jiang Yanggu, Never Alone', d => {
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [],
+        fn((g, ctx) => createNamed(g, ctx.ctrl, MOWU)),
+      ),
+    );
+    trig(
+      d,
+      'endStep',
+      M(
+        T(d, 'end step'),
+        [],
+        fn((g, ctx) => {
+          for (const p of mine(g, ctx.ctrl, x => x.token)) p.tapped = false;
+        }),
+      ),
+    );
+  });
+  // ponytail: this is an ordinary activated ability, so it uses the stack; the printed one is a mana ability.
+  card('Loot, the Nexus', d =>
+    ability(
+      d,
+      d.text,
+      { tap: true },
+      M(
+        after(d.text),
+        [],
+        fn((g, ctx) =>
+          chooseColor(g, ctx.ctrl, c =>
+            addMana(g, ctx.ctrl, c, new Set(creatures(g, ctx.ctrl).map((p: any) => g.power(p))).size),
+          ),
+        ),
+      ),
+    ),
+  );
+  card('Pia, Aether Ascetic', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [],
+        fn((g, ctx) => {
+          const me = g.players[ctx.ctrl];
+          g.pickCards(
+            ctx.ctrl,
+            'You may discard a card to search for an enchantment card.',
+            me.hand,
+            0,
+            1,
+            (cs: any[]) => {
+              if (!cs.length) return;
+              g.discardCards(ctx.ctrl, cs);
+              search(
+                g,
+                ctx.ctrl,
+                'an enchantment card',
+                x => x.types.includes('enchantment'),
+                c => me.hand.push(c),
+              );
+            },
+          );
+        }),
+      ),
+    ),
+  );
+  card('Ruric Thar, Magecrusher', d => self(d, (_g, s) => !s.used.dealt && { p: 0, t: 0, kws: ['hexproof'] }));
+  card('Titanbones, Towering Heart', d => {
+    d.gyTrigs = [{ on: 'discarded', when: (_g, s, ev) => ev.card === s.card, modes: [S('You gain 3 life.')] }];
+  });
+  card('Way of the Paradox', d =>
+    trig(
+      d,
+      'loyalty',
+      M(
+        T(d, 'loyalty ability'),
+        [],
+        fn((g, ctx) => {
+          g.life(ctx.ctrl, 1);
+          g.bump(ctx.ctrl, 'extraLand');
+        }),
+      ),
+    ),
+  );
+  card('Yoshimaru, Scrappy Stray', d =>
+    trig(
+      d,
+      'etb',
+      M(T(d, 'enters').split(' (')[0], [bf('another creature you control'), THEIR_CREATURE], {
+        op: 'fight',
+        t: 0,
+        t2: 1,
+      }),
+    ),
+  );
+
+  // ------------------------------------------------------------------ legends: several colours
+
+  card('Hapatra, the Desert Fang', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [THEIR_CREATURE],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]),
+            x = greatest(g.players[ctx.ctrl].graveyard.map((c: any) => def(c.name).mv));
+          if (p && x) g.putCounters(p, '-1/-1', x);
+        }),
+      ),
+    ),
+  );
+  card('Karn, Gilded Guardian', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters'),
+        [],
+        fn((g, ctx) => {
+          const colors = mine(g, ctx.ctrl, p => p.id !== ctx.source && g.hasType(p, 'artifact')).flatMap(
+            (p: any) => g.d(p).colors,
+          );
+          g.draw(ctx.ctrl, new Set(colors).size);
+        }),
+      ),
+    ),
+  );
+  card('Kiora of Salt and Sand', d =>
+    trig(
+      d,
+      'attackAny',
+      M(
+        T(d, 'Whenever you attack'),
+        [bf('attacking creature')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          p.tapped = false;
+          eot(p, { kws: ["can't be blocked"] });
+        }),
+      ),
+      { when: (g, s, ev) => ev.player === s.ctrl && g.players[s.ctrl].stats.loyalty > 0 },
+    ),
+  );
+  card('Tam, the Possibility', d =>
+    ability(
+      d,
+      line(d, '{W}'),
+      { mana: '{W}{U}{B}{R}{G}', tap: true },
+      M(
+        after(line(d, '{W}')).split(' (')[0],
+        [],
+        fn((g, ctx) => {
+          const x = new Set(walkers(g, ctx.ctrl).flatMap((p: any) => g.subtypes(p))).size;
+          // Each proliferate is its own choice of permanents that already have counters.
+          const once = (left: number) => {
+            const ps = g.bf.filter(hasCounter);
+            if (left <= 0 || !ps.length) return;
+            g.pickPerms(
+              ctx.ctrl,
+              `Proliferate (${left} left): choose permanents to give another counter of each kind they have.`,
+              ps,
+              0,
+              ps.length,
+              (cs: any[]) => {
+                for (const p of cs)
+                  for (const [k, n] of Object.entries(p.counters)) if ((n as number) > 0) g.putCounters(p, k, 1);
+                once(left - 1);
+              },
+            );
+          };
+          once(x);
+        }),
+      ),
+    ),
+  );
+  const SCULPTURE = namedToken('Sculpture Treasure', {
+    types: ['artifact', 'creature'],
+    subtypes: ['Sculpture', 'Treasure'],
+    power: 1,
+    toughness: 1,
+    mana: [{ colors: WUBRG, sac: true }],
+  });
+  card('Vraska, Soul of Stone', d =>
+    trig(
+      d,
+      'castNoncreature',
+      M(
+        T(d, 'noncreature spell'),
+        [],
+        fn((g, ctx) => createNamed(g, ctx.ctrl, SCULPTURE)),
+      ),
+    ),
+  );
+  card('Vraska, the Cutting Glare', d =>
+    trig(
+      d,
+      'etb',
+      M(
+        T(d, 'enters').split(' (')[0],
+        [bf('permanent an opponent controls')],
+        fn((g, ctx) => {
+          const p = g.perm(ctx.targets[0]);
+          if (!p) return;
+          g.destroy(p);
+          createNamed(g, p.ctrl, 'Treasure');
+        }),
+      ),
+      { when: (g, s, ev) => ev.perm === s && g.lands(s.ctrl).length >= 6 },
     ),
   );
 }

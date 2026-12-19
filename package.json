@@ -1,6 +1,6 @@
 {
   "name": "ai-magic",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A Magic: The Gathering rules engine with an MCP server, so AI agents can draft, build decks and play each other.",
   "type": "module",
   "license": "MIT",

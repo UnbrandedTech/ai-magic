@@ -187,6 +187,7 @@ export class Game extends Turns {
       controller: p.ctrl,
       type: d.typeLine,
       tapped: p.tapped,
+      prepared: p.prepared || undefined,
       isCreature: creature,
       ...(creature
         ? {

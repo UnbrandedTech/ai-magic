@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { BASIC_LANDS, CARDS, type CardDef, SET_CODE, tally } from './cards.ts';
+import { BASIC_LANDS, CARDS, type CardDef, SET_CODE, SETS, tally } from './cards.ts';
 import { Game, PROTOCOL_CODES, RuleError } from './engine.ts';
 
 export const VERSION: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -110,7 +110,7 @@ export function checkDeck(list: DeckList, format: string, pool?: string[]): stri
       throw err('unsupported_card', `"${name}" is a real card, but this engine does not implement it yet.`);
     if (rules.legal && d.legal?.[rules.legal] !== 'legal')
       throw err('not_legal_in_format', `"${name}" is not legal in ${format}.`);
-    if (count > rules.copies)
+    if (count > rules.copies && !d.flags?.includes('anyNumber'))
       throw err(
         'too_many_copies',
         `${format} allows at most ${rules.copies} copies of "${name}"; this list has ${count}.`,
@@ -142,6 +142,7 @@ export class Match {
   id = randomBytes(3).toString('hex');
   mode: 'sealed' | 'draft' | 'constructed';
   format: string; // deck rules: "limited" for sealed and draft, otherwise the constructed format
+  set: string; // the set whose boosters a limited pod opens
   size: number;
   packsEach: number;
   bestOf: number;
@@ -172,6 +173,7 @@ export class Match {
     o: {
       mode?: 'sealed' | 'draft' | 'constructed';
       format?: string;
+      set?: string;
       players?: number;
       packsEach?: number;
       bestOf?: number;
@@ -186,6 +188,9 @@ export class Match {
         'unknown_format',
         `"${this.format}" is not a supported format. Supported: ${Object.keys(FORMATS).join(', ')}.`,
       );
+    this.set = (o.set ?? SET_CODE).toLowerCase();
+    if (!SETS[this.set])
+      throw err('unknown_set', `"${o.set}" is not a set this engine has. Sets: ${Object.keys(SETS).join(', ')}.`);
     this.size = this.mode === 'constructed' ? 2 : (o.players ?? 2);
     this.packsEach = o.packsEach ?? (this.mode === 'sealed' ? 6 : 3);
     this.bestOf = o.bestOf ?? 3;
@@ -199,7 +204,7 @@ export class Match {
         text:
           this.mode === 'constructed'
             ? `Match ${this.id} created: ${this.format} constructed, best of ${this.bestOf}, seed ${this.seed}.`
-            : `Match ${this.id} created: ${this.mode} for ${this.size} players, ${this.packsEach} ${SET_CODE.toUpperCase()} play boosters each, ${this.rounds} round(s) of best of ${this.bestOf}, seed ${this.seed}.`,
+            : `Match ${this.id} created: ${this.mode} for ${this.size} players, ${this.packsEach} ${SETS[this.set]} (${this.set.toUpperCase()}) play boosters each, ${this.rounds} round(s) of best of ${this.bestOf}, seed ${this.seed}.`,
       });
   }
 
@@ -275,7 +280,7 @@ export class Match {
     for (const f of readdirSync(LOG_DIR).filter(f => f.endsWith('.state.json'))) {
       try {
         const j = JSON.parse(readFileSync(new URL(f, LOG_DIR), 'utf8')),
-          m = new Match({ mode: j.mode, format: j.format }, true);
+          m = new Match({ mode: j.mode, format: j.format, set: j.set }, true);
         Object.assign(m, j, { waiters: [], next: null, rematchVotes: new Set(j.rematchVotes), tables: [] });
         for (const t of j.tables) {
           const table: Table = { ...t, game: null };
@@ -312,7 +317,7 @@ export class Match {
   // ponytail: every slot draws only from cards the engine implements, so the slot odds are real but the cards
   // behind them are a subset (very few rares yet). Widen the pool in cards.ts and this follows automatically.
   pack(): string[] {
-    const all = Object.values(CARDS).filter(c => c.supported && !c.basic);
+    const all = Object.values(CARDS).filter(c => c.supported && !c.basic && c.set === this.set);
     const of = (r: string) => all.filter(c => c.rarity === r && !c.types.includes('land')).map(c => c.name);
     const pools: Record<string, string[]> = {
       common: of('common'),
@@ -320,7 +325,12 @@ export class Match {
       rare: of('rare'),
       mythic: of('mythic'),
     };
-    const duals = all.filter(c => c.rarity === 'common' && c.subtypes.includes('Planet')).map(c => c.name);
+    // The land slot's nonbasic half: Star Trek's common Planets, and in other sets the common two-colour lands.
+    const duals = all
+      .filter(
+        c => c.rarity === 'common' && (this.set === 'trk' ? c.subtypes.includes('Planet') : c.types.includes('land')),
+      )
+      .map(c => c.name);
     const out: string[] = [];
     const draw = (from: string[], unique = true) => {
       const fresh = unique ? from.filter(n => !out.includes(n)) : from,
@@ -647,6 +657,7 @@ export class Match {
         format: this.format,
         players: this.size,
         packsEach: this.packsEach,
+        set: this.mode === 'constructed' ? undefined : this.set,
         bestOf: this.bestOf,
         rounds: this.rounds,
       });
@@ -856,6 +867,7 @@ export class Match {
       phase: this.phase,
       mode: this.mode,
       format: this.format,
+      set: this.mode === 'constructed' ? undefined : this.set,
       deckRules: `at least ${rules.min} cards${Number.isFinite(rules.copies) ? `, at most ${rules.copies} copies of any card except basic lands` : ''}`,
       bestOf: this.bestOf,
       round: this.round,
@@ -934,6 +946,7 @@ export class Match {
       phase: this.phase,
       mode: this.mode,
       format: this.format,
+      set: this.mode === 'constructed' ? undefined : this.set,
       bestOf: this.bestOf,
       size: this.size,
       round: this.round,

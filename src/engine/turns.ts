@@ -93,7 +93,10 @@ export class Turns extends Combat {
   protected startTurn(pi: number) {
     this.turn++;
     this.active = pi;
-    for (const pl of this.players) pl.stats = {};
+    for (const pl of this.players) {
+      pl.last = pl.stats;
+      pl.stats = {};
+    }
     for (const [id, x] of this.playable) if (x.until < this.turn) this.playable.delete(id);
     this.lasting = this.lasting.filter(l => !l.until(this));
     this.step = 'untap';
@@ -135,7 +138,8 @@ export class Turns extends Combat {
         for (const p of this.bf)
           if (p.ctrl === pi) {
             p.sick = false;
-            if (!p.tapped || this.bf.some(s => s.attached === p.id && this.d(s).flags?.includes('freeze'))) continue;
+            if (!p.tapped || this.d(p).flags?.includes('noUntap')) continue;
+            if (this.bf.some(s => s.attached === p.id && this.d(s).flags?.includes('freeze'))) continue;
             if (p.counters.stun) p.counters.stun--;
             else if (this.d(p).flags?.includes('mayStayTapped'))
               this.queue.push(() => this.may(pi, `Untap ${this.label(p)}?`, () => (p.tapped = false)));
@@ -147,6 +151,7 @@ export class Turns extends Combat {
         this.emit('eachUpkeep', { player: pi });
         break;
       case 'draw':
+        this.emit('drawStep', { player: pi });
         if (this.turn > 1) this.draw(pi, 1);
         break;
       case 'main1':
@@ -166,8 +171,12 @@ export class Turns extends Combat {
         this.pending = {
           player: pi,
           kind: 'attackers',
-          prompt: 'Declare attackers. Send an empty list to skip combat.',
-          data: { canAttack: this.bf.filter(p => p.ctrl === pi && this.canAttack(p)).map(p => p.id) },
+          prompt:
+            'Declare attackers. Send an empty list to skip combat. Each attacker attacks the defending player unless attackTargets maps its id to one of the planeswalkers listed.',
+          data: {
+            canAttack: this.bf.filter(p => p.ctrl === pi && this.canAttack(p)).map(p => p.id),
+            planeswalkers: this.bf.filter(p => p.ctrl !== pi && this.hasType(p, 'planeswalker')).map(p => p.id),
+          },
           answer: a => this.declareAttackers(pi, a),
         };
         break;
@@ -270,6 +279,12 @@ export class Turns extends Combat {
           continue;
         }
       }
+      // CR 704.5i: a planeswalker with no loyalty is put into its owner's graveyard.
+      if (d.types.includes('planeswalker') && !(p.counters.loyalty > 0) && !this.has(p.ctrl, 'pwStay')) {
+        this.leave(p, 'graveyard');
+        changed = true;
+        continue;
+      }
       // CR 714.4: a Saga whose final chapter has resolved is sacrificed.
       if (
         d.saga &&
@@ -299,9 +314,10 @@ export class Turns extends Combat {
     }
     if (changed) return true;
     for (const p of this.bf) {
-      const same = this.d(p).legendary
-        ? this.bf.filter(o => o.ctrl === p.ctrl && !o.nonLegend && !p.nonLegend && this.d(o).name === this.d(p).name)
-        : [];
+      const same =
+        this.d(p).legendary && !this.players[p.ctrl].stats.noLegendRule
+          ? this.bf.filter(o => o.ctrl === p.ctrl && !o.nonLegend && !p.nonLegend && this.d(o).name === this.d(p).name)
+          : [];
       if (same.length < 2) continue;
       this.choose(
         p.ctrl,
