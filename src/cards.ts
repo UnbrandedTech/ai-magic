@@ -523,9 +523,8 @@ export function script(text: string, name?: string): Mode | null {
   const cleaned = text
     .replace(
       /Exile the top (card|two cards) of your library\. (?:Until the end of your next turn, you may play (?:that card|those cards)|You may play that card this turn)/gi,
-      (_, n) => `impulse ${n === 'card' ? 1 : 2} next`,
+      (all, n) => `impulse ${n === 'card' ? 1 : 2} ${/this turn$/i.test(all) ? 'turn' : 'next'}`,
     )
-    .replace(/impulse (\d) next(?=[^.]*$)/, (all, n) => (/this turn/i.test(text) ? `impulse ${n} turn` : all))
     .replace(/\b(?:you )?gain life equal to (the [^.]+)/gi, 'you gain X life, where X is $1')
     .replace(/\bdraw cards equal to (the [^.]+)/gi, 'draw X cards, where X is $1')
     .replace(/(Choose up to two target cards in graveyards)\. (The owners)/i, '$1; $2')

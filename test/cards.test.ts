@@ -320,3 +320,12 @@ test('a mandatory trigger with one legal target is aimed for you, and a real cho
   g.advance();
   assert.equal(g.pending?.kind, 'targets', 'two candidates are a decision for the player');
 });
+
+test('Kirk lets you play the exiled card this turn only, and the tree translator agrees with the regex compiler', async () => {
+  assert.equal(CARDS['Kirk, Commanding Officer'].triggers[0].modes[0].effects[0].until, 'turn');
+  const { translate } = await import('../src/pie.ts');
+  const t = translate(CARDS['Tea, Earl Grey, Hot']);
+  assert.deepEqual(t.unknown, []);
+  assert.equal(t.activated[0].cost.sac, true);
+  assert.equal(t.activated[0].modes.length, 2);
+});
