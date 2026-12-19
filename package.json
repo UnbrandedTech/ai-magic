@@ -18,13 +18,13 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
+    "mana-scribe": "^6.0.0",
+    "oracle-of-pie": "^0.4.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@types/node": "26.6.12",
-    "mana-scribe": "^6.0.0",
-    "oracle-of-pie": "^0.4.1",
     "typescript": "7.1.2"
   }
 }

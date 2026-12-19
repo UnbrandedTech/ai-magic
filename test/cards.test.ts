@@ -1,7 +1,7 @@
 // One check per card mechanic the compiler has learned, driven through the engine the way a player would.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CARDS } from '../src/cards.ts';
+import { CARDS, REGEX_FORM, TREE_FORM } from '../src/cards.ts';
 import { game, hand, lands, ok, put, step, until } from './rules/harness.ts';
 
 const answer = (g: any, ...ids: string[]) => ok(g, g.pending.player, { type: 'choose', ids });
@@ -321,11 +321,14 @@ test('a mandatory trigger with one legal target is aimed for you, and a real cho
   assert.equal(g.pending?.kind, 'targets', 'two candidates are a decision for the player');
 });
 
-test('Kirk lets you play the exiled card this turn only, and the tree translator agrees with the regex compiler', async () => {
+test('abilities built from the parse tree match the regex compiler, apart from the Kirk bug it found', () => {
   assert.equal(CARDS['Kirk, Commanding Officer'].triggers[0].modes[0].effects[0].until, 'turn');
-  const { translate } = await import('../src/pie.ts');
-  const t = translate(CARDS['Tea, Earl Grey, Hot']);
-  assert.deepEqual(t.unknown, []);
-  assert.equal(t.activated[0].cost.sac, true);
-  assert.equal(t.activated[0].modes.length, 2);
+  const tea = CARDS['Tea, Earl Grey, Hot'].activated[0];
+  assert.equal(tea.cost.sac, true);
+  assert.equal(tea.modes.length, 2);
+  assert.ok(Object.keys(TREE_FORM).length >= 135);
+  assert.deepEqual(
+    Object.keys(TREE_FORM).filter(n => TREE_FORM[n] !== REGEX_FORM[n]),
+    [],
+  );
 });

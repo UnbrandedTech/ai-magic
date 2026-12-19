@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { customize } from './custom.ts';
 import { loadData } from './data.ts';
+import { form, translate } from './pie.ts';
 
 export type Cost = { generic: number; pips: string[][]; x?: boolean };
 export type Filter = {
@@ -912,7 +913,28 @@ function compile(raw: any): CardDef {
 
 builtinTokens();
 export const CARDS: Record<string, CardDef> = {};
-for (const raw of DATA.cards) CARDS[raw.name] = compile(raw);
+// A card's triggered and activated abilities and its spell modes come from oracle-of-pie's parse tree (pie.ts)
+// when the translator understands every ability on the card. The regex compiler still decides whether the card is
+// supported and supplies everything else, and its version of the abilities is kept in REGEX_FORM as a cross-check.
+export const REGEX_FORM: Record<string, string> = {};
+export const TREE_FORM: Record<string, string> = {};
+export const TREE_GAPS: Record<string, string[]> = {};
+for (const raw of DATA.cards) {
+  const d = compile(raw);
+  CARDS[d.name] = d;
+  if (d.basic) continue;
+  const t = translate(d, { script, parseCost });
+  if (t.unknown.length || !d.supported) {
+    TREE_GAPS[d.name] = t.unknown;
+    continue;
+  }
+  const station = d.station && { at: d.station.at, kws: d.station.kws };
+  REGEX_FORM[d.name] = form({ triggers: d.triggers, activated: d.activated, spell: d.modes ?? [], station });
+  TREE_FORM[d.name] = form(t);
+  d.triggers = t.triggers;
+  d.activated = t.activated;
+  if (d.modes) d.modes = t.spell;
+}
 // custom.ts refers to card wording by position in the downloaded text, so a reworded card would shift it.
 // ponytail: one hash for the whole set; if this warning ever fires, re-check the slices in custom.ts and update it.
 const WORDING = '6644478dfee4e05c';
@@ -937,6 +959,20 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   }
   if (process.argv.includes('-v'))
     for (const c of all.filter(c => !c.supported)) console.log(`  ${c.rarity[0]} ${c.name}: ${c.unsupported}`);
+  // How many cards take their abilities from the parse tree, and whether the regex compiler agrees with it.
+  const tree = Object.keys(TREE_FORM);
+  const differ = tree.filter(n => TREE_FORM[n] !== REGEX_FORM[n]);
+  console.log(
+    `abilities from the parse tree: ${tree.length} cards, ${differ.length} where the regex compiler disagrees`,
+  );
+  if (process.argv.includes('-v')) {
+    for (const n of differ) console.log(`  DIFFERENT ${n}\n    regex ${REGEX_FORM[n]}\n    tree  ${TREE_FORM[n]}`);
+    const lacks = tally(Object.values(TREE_GAPS).flatMap(g => g.map(u => u.replace(/ ".*/, ''))));
+    const top = Object.entries(lacks).sort((a, b) => b[1] - a[1]);
+    console.log(
+      `  ${Object.keys(TREE_GAPS).length} cards stay on regex or hand-written code; the translator lacks: ${top.map(([k, n]) => `${k} ${n}`).join(', ')}`,
+    );
+  }
 }
 
 // Counts how many times each string appears.

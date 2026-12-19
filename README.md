@@ -126,7 +126,10 @@ the server, the tests or the coverage script run, `src/data.ts` downloads the St
 Scryfall API into `data/trk.json` and `data/tokens.json`, which git ignores; `npm run fetch-data` does the same
 on demand, and a machine without network access needs those two files copied in. `src/cards.ts` compiles each
 card's oracle text into a small effect language by pattern matching, and a card only counts as supported when
-every line of its text was understood. You can see the current numbers with:
+every line of its text was understood. Where [oracle-of-pie](https://github.com/matortheeternal/oracle-of-pie)'s
+parse tree covers every ability on a card, `src/pie.ts` builds the card's abilities from that tree, and the
+pattern matcher's version is kept only as a cross-check. You can see the current numbers, and any card where the
+two disagree, with:
 
 ```bash
 npm run coverage -- -v

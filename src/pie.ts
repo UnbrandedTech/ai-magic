@@ -1,20 +1,14 @@
-// PROTOTYPE, not used by the engine. Translates oracle-of-pie's parse tree into the same effect format that
-// cards.ts compiles by regex, so the two can be compared card by card (run: node src/pie.ts, -v for detail).
-// The tree's node classes are internal to oracle-of-pie and matched here by class name, so this file is
-// pinned to the version in package.json.
-// ponytail: covers the wording of the cards the regex compiler handles alone; anything else is reported, never guessed.
+// Translates oracle-of-pie's parse tree into the engine's effect format. cards.ts uses the result for every card
+// whose abilities it understands in full, and keeps the regex compiler's result beside it so the two can be
+// compared (run: node src/cards.ts, -v for detail). The tree's node classes are internal to oracle-of-pie and
+// matched here by class name, so this file is pinned to the version in package.json.
+// ponytail: covers the wording of the cards in this set; anything else is reported, never guessed.
 import { Oracle } from 'oracle-of-pie';
-import {
-  type Activated,
-  CARDS,
-  type CardDef,
-  type Effect,
-  type Filter,
-  type Mode,
-  parseCost,
-  script,
-  type TargetSpec,
-} from './cards.ts';
+import type { Activated, CardDef, Cost, Effect, Filter, Mode, TargetSpec } from './cards.ts';
+
+// The two pieces of the regex compiler the translator still leans on, handed in by cards.ts.
+type Helpers = { script: (text: string) => Mode | null; parseCost: (s: string) => Cost };
+let H: Helpers;
 
 class Unknown extends Error {}
 const no = (what: string): never => {
@@ -238,7 +232,7 @@ const EFFECTS: Record<string, (e: any, b: Build) => Effect> = {
     e.mana === 'two mana of any one color' ? { op: 'mana', out: [WUBRG, WUBRG] } : no(`mana "${e.mana}"`),
   // The tree keeps a token's description as words, so the leaf goes through the sentence compiler in cards.ts.
   CreateTokenEffect: e => {
-    const made = script(`Create ${e.description}.`)?.effects[0] ?? no(`token "${e.description}"`);
+    const made = H.script(`Create ${e.description}.`)?.effects[0] ?? no(`token "${e.description}"`);
     if (e.subject?.player === 'its controller') return { ...made, theirs: true };
     return isYou(e.subject) ? made : no(`token for ${e.subject.player}`);
   },
@@ -276,13 +270,14 @@ function run(es: any[], b: Build) {
 }
 
 // "You may sacrifice a creature. If you do, draw a card.": the first sentence is the price of the second.
-function ifDo(es: any[], next: any): Effect {
+function ifDo(s: any, next: any): Effect {
+  const es: any[] = s.clauseEffects;
   const cost: any = {};
   for (const e of es) {
     const p = e.objects?.phrases?.[0];
     if (kind(e) === 'SacrificeEffect' && isYou(e.subject) && kind(p) === 'NounPhrase') cost.sac = filterOf(p);
     else if (kind(e) === 'DiscardEffect' && isYou(e.subject) && e.amount?.value === 1) cost.discard = true;
-    else if (kind(e) === 'PayManaEffect') cost.mana = parseCost(e.raw.replace(/^pay /, ''));
+    else if (kind(e) === 'PayManaEffect') cost.mana = H.parseCost(e.raw.replace(/^pay /, ''));
     else if (kind(e) === 'ExileEffect' && e.objects?.raw === 'a card from your graveyard') cost.exileGy = true;
     else no(`price ${kind(e)} "${e.raw}"`);
   }
@@ -292,8 +287,9 @@ function ifDo(es: any[], next: any): Effect {
     op: 'ifDo',
     may: es.some(e => e.isOptional),
     cost,
-    after: { text: next.raw, targets: after.targets, effects: after.effects },
+    after: { text: next.raw.replace(/^(If|When) you do, /, ''), targets: after.targets, effects: after.effects },
     reflex: kind(next) === 'ReflexiveTriggerSentence',
+    text: `${s.raw} ${next.raw}`,
   };
 }
 
@@ -324,7 +320,7 @@ function modeOf(body: any, text: string): Mode & { sorcery?: boolean; once?: boo
     const es: any[] = s.clauseEffects;
     const then: any = next?.clauseEffects?.[0];
     if (/^(If|When) you do$/.test(next?.condition ?? '')) {
-      b.effects.push(ifDo(es, next));
+      b.effects.push(ifDo(s, next));
       i++;
     } else if (
       es.length === 1 &&
@@ -357,7 +353,12 @@ function modeOf(body: any, text: string): Mode & { sorcery?: boolean; once?: boo
 }
 // An ability's modes, plus the restrictions its text put on the whole ability.
 function modesOf(a: any) {
-  const all = a.modes?.length ? a.modes.map((m: any) => modeOf(m.body, m.raw)) : [modeOf(a.body, a.raw)];
+  // A mode line reads "• Stun — Tap target creature."; the part before the dash is the mode's name.
+  const named = (m: any) => {
+    const name = m.raw.slice(0, m.raw.length - m.body.raw.length).replace(/^[•\s]+|[\s—]+$/g, '');
+    return { ...(name && { name }), ...modeOf(m.body, m.body.raw) };
+  };
+  const all = a.modes?.length ? a.modes.map(named) : [modeOf(a.body, a.body.raw)];
   const flag = (k: 'sorcery' | 'once') => all.some((m: any) => m[k]) && { [k]: true };
   return { modes: all.map(({ sorcery, once, ...m }: any) => m), ...flag('sorcery'), ...flag('once') };
 }
@@ -408,7 +409,7 @@ function costOf(c: any): Activated['cost'] {
     else {
       const mana = String(item.symbols).replace(/\{T\}/g, '');
       if (/\{T\}/.test(item.symbols)) out.tap = true;
-      if (mana) out.mana = parseCost(mana);
+      if (mana) out.mana = H.parseCost(mana);
     }
   }
   return out;
@@ -422,7 +423,8 @@ export type Translated = {
   unknown: string[];
 };
 const oracle = new Oracle();
-export function translate(d: Pick<CardDef, 'name' | 'typeLine' | 'text'>): Translated {
+export function translate(d: Pick<CardDef, 'name' | 'typeLine' | 'text'>, h: Helpers): Translated {
+  H = h;
   const out: Translated = { triggers: [], activated: [], spell: [], unknown: [] };
   const tree: any = (oracle.parseFace({ name: d.name, typeLine: d.typeLine, text: d.text }) as any).text;
   const isSpell = /Instant|Sorcery/.test(d.typeLine);
@@ -443,7 +445,7 @@ export function translate(d: Pick<CardDef, 'name' | 'typeLine' | 'text'>): Trans
       out.station = { at: a.threshold, kws: names(a.inner) };
     } else if (k === 'ActivatedAbility') {
       if (sentencesOf(a.body)[0]?.clauseEffects?.some((e: any) => kind(e) === 'AddManaEffect')) return; // mana abilities live in d.mana
-      out.activated.push({ cost: costOf(a.cost), ...modesOf(a) });
+      out.activated.push({ cost: costOf(a.cost), ...modesOf(a), text: a.raw });
     } else if (k === 'SpellAbility' && isSpell) out.spell.push(...modesOf(a).modes);
     else if (k !== 'SpellAbility') no(k); // static lines on permanents are outside this slice
   };
@@ -459,58 +461,19 @@ export function translate(d: Pick<CardDef, 'name' | 'typeLine' | 'text'>): Trans
 }
 
 // ---------------------------------------------------------------- comparison with the regex compiler
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('./custom.ts', import.meta.url), 'utf8');
-  const custom = new Set(
-    [...src.matchAll(/card\(\s*(['"])((?:\\.|(?!\1).)*)\1/g)].map(m => m[2].replace(/\\(.)/g, '$1')),
-  );
-  // Same data, keys sorted, without the fields that are prose or functions.
-  const canon = (v: any): any =>
-    Array.isArray(v)
-      ? v.map(canon)
-      : v && typeof v === 'object'
-        ? Object.fromEntries(
-            Object.keys(v)
-              .filter(
-                k =>
-                  !['text', 'name'].includes(k) && typeof v[k] !== 'function' && v[k] !== undefined && v[k] !== false,
-              )
-              .sort()
-              .map(k => [k, canon(v[k])]),
-          )
-        : v;
-  const same = (a: any, b: any) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
-  const verbose = process.argv.includes('-v');
-  const cards = Object.values(CARDS).filter(c => !c.basic && !custom.has(c.name));
-  const tally = { cards: cards.length, translatedInFull: 0, identical: 0, different: 0 };
-  const gaps: Record<string, number> = {};
-  for (const c of cards) {
-    const t = translate(c);
-    for (const u of t.unknown) {
-      const key = u.replace(/ ".*/, '');
-      gaps[key] = (gaps[key] ?? 0) + 1;
-    }
-    if (t.unknown.length) continue;
-    tally.translatedInFull++;
-    const station = c.station && { at: c.station.at, kws: c.station.kws };
-    const ours = { triggers: c.triggers, activated: c.activated, spell: c.modes ?? [], station };
-    const mine = { triggers: t.triggers, activated: t.activated, spell: t.spell, station: t.station };
-    if (same(ours, mine)) tally.identical++;
-    else {
-      tally.different++;
-      if (verbose)
-        console.log(
-          `DIFFERENT ${c.name}\n  regex ${JSON.stringify(canon(ours))}\n  tree  ${JSON.stringify(canon(mine))}`,
-        );
-    }
-  }
-  console.log(tally);
-  console.log(
-    'not yet handled, by count of abilities:',
-    Object.entries(gaps)
-      .sort((a, b) => b[1] - a[1])
-      .map(([k, n]) => `${k} ${n}`)
-      .join(', '),
-  );
-}
+// Same data, keys sorted, without the fields that are prose or functions.
+const canon = (v: any): any =>
+  Array.isArray(v)
+    ? v.map(canon)
+    : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.keys(v)
+            .filter(
+              k => !['text', 'name'].includes(k) && typeof v[k] !== 'function' && v[k] !== undefined && v[k] !== false,
+            )
+            .sort()
+            .map(k => [k, canon(v[k])]),
+        )
+      : v;
+export const form = (v: { triggers: any; activated: any; spell: any; station?: any }) =>
+  JSON.stringify(canon({ triggers: v.triggers, activated: v.activated, spell: v.spell, station: v.station }));
