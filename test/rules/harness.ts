@@ -1,6 +1,7 @@
 // Helpers for the rules tests. Each test builds a small board by hand, then drives the engine through its public
 // act() entry point, so what is being tested is the engine's ruling and not a particular card's script.
 
+import '../allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Game } from '../../src/engine.ts';
@@ -23,11 +24,7 @@ export function newGame(land0 = 'Forest', land1 = 'Forest') {
   assert.equal(game.step, 'main1');
   return game;
 }
-export const makeCard = (game: any, playerIndex: number, name: string) => ({
-  id: game.newId('c'),
-  name,
-  owner: playerIndex,
-});
+export const makeCard = (game: any, playerIndex: number, name: string) => game.newCard(name, playerIndex);
 // Gives a permanent keywords for the whole game, by wrapping the engine's keyword lookup for this one game.
 export function grant(game: any, permanent: any, ...kws: string[]) {
   (permanent.testKws ??= []).push(...kws);
@@ -47,11 +44,14 @@ export function put(
   name: string,
   options: { sick?: boolean; tapped?: boolean; token?: boolean; kws?: string[]; attachTo?: string } = {},
 ) {
+  // A test puts the permanent there as it is, and sets any choice it makes as it enters itself.
   const permanent = game.enter(makeCard(game, playerIndex, name), playerIndex, {
     token: options.token,
     attachTo: options.attachTo,
+    asked: true,
   });
   game.trigQ.length = 0;
+  game.enteredNow.length = 0; // nor the batch it entered in (see Zones.flushBatches)
   permanent.sick = !!options.sick;
   permanent.tapped = !!options.tapped;
   if (options.kws) grant(game, permanent, ...options.kws);
@@ -67,6 +67,15 @@ export const hand = (game: any, playerIndex: number, name: string) => {
 export const ok = (game: any, playerIndex: number, action: any) => {
   const result = game.act(playerIndex, action);
   assert.ok(result.ok, `${JSON.stringify(action)} was rejected: ${result.code} ${result.error}`);
+};
+// Casts a card from hand, paid for automatically, and checks that the spell is all that went on the stack: the mana
+// abilities that paid for it resolved as they were activated (CR 605.3b).
+export const castPaid = (game: any, playerIndex: number, name: string) => {
+  ok(game, playerIndex, { type: 'cast', card: hand(game, playerIndex, name).id });
+  assert.deepEqual(
+    game.stack.map((item: any) => item.kind),
+    ['spell'],
+  );
 };
 export const rejected = (game: any, playerIndex: number, action: any, code?: string, ruleId?: string) => {
   const result = game.act(playerIndex, action);
@@ -85,6 +94,15 @@ export function step(game: any) {
     return ok(game, pending.player, {
       type: 'assign_damage',
       assignments: [{ to: pending.data.blockers[0].id, amount: pending.data.damage }],
+    });
+  }
+  // A trigger that wants targets gets its first mode and the first candidate for each target.
+  if (pending.kind === 'targets') {
+    const [mode] = pending.data.modes;
+    return ok(game, pending.player, {
+      type: 'choose_targets',
+      mode: mode.mode,
+      targets: mode.targets.map((spec: any) => spec.candidates[0] ?? null),
     });
   }
   return ok(game, pending.player, {
@@ -116,3 +134,16 @@ export function combat(game: any, attackers: any[], blocks: [any, any][] = []) {
 export const onBf = (game: any, permanent: any) => game.battlefield.includes(permanent);
 export const inZone = (game: any, playerIndex: number, zone: string, name: string) =>
   game.players[playerIndex][zone].some((card: any) => card.name === name);
+// Lets every player pass, and answers every question with the least, until nothing is left to resolve.
+export const resolveAll = (game: any) =>
+  until(game, x => !x.stack.length && !x.trigQ.length && !x.pending, 'the stack to empty');
+// Waits for the next targets question and answers it.
+export function chooseTargets(game: any, targets: (string | null)[], mode = 0) {
+  until(game, x => x.pending?.kind === 'targets', 'a targets question');
+  ok(game, game.pending.player, { type: 'choose_targets', mode, targets });
+}
+// Waits for the next question of this kind (a choice by default) and answers it with these ids.
+export function chooseIds(game: any, ids: string[], kind = 'choose') {
+  until(game, x => x.pending?.kind === kind, `a ${kind} question`);
+  ok(game, game.pending.player, { type: 'choose', ids });
+}

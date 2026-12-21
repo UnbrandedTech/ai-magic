@@ -1,7 +1,9 @@
+import './allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CARDS } from '../src/cards.ts';
 import type { RuleError } from '../src/engine.ts';
+import { gauntlet } from '../src/gauntlet.ts';
 import { checkDeck, Match, VERSION } from '../src/match.ts';
 import { botAction, buildDeck, fallbackAction } from './bot.ts';
 
@@ -77,7 +79,7 @@ test('a four-player draft passes left, right, left and then plays paired matches
   );
 });
 
-test('constructed checks the deck for the format and starts on a coin flip when the second player joins', () => {
+test('constructed checks the deck for the format and starts on a coin flip when the second player joins', async () => {
   const sixty = [
     { name: 'Moopsy', count: 4 },
     { name: 'Mugato', count: 4 },
@@ -179,7 +181,7 @@ test('constructed checks the deck for the format and starts on a coin flip when 
   assert.equal(match.view(0).serverVersion, VERSION);
   assert.equal(match.deckStats(0).cards, 60);
   match.act(1 - match.tables[0].first, { type: 'play_land', card: 'Forest' }); // out of turn or not, it is recorded either way
-  const back = Match.loadAll().find(x => x.id === match.id)!;
+  const back = (await Match.loadAll()).find(x => x.id === match.id)!;
   assert.deepEqual(JSON.parse(JSON.stringify(back.spectate())), JSON.parse(JSON.stringify(match.spectate())));
   assert.equal(back.seats[1].token, match.seats[1].token);
 
@@ -235,4 +237,25 @@ test('players register by model family and version, and a shared family is told 
     ],
   );
   assert.equal(match.spectate().players[1].version, 'Opus 5.5');
+});
+
+test('two gauntlet decks play a match and the report summarises it from public events', () => {
+  const decks = Object.fromEntries(gauntlet().map(entry => [entry.id, entry.deck]));
+  const match = new Match({ mode: 'constructed', format: 'standard', bestOf: 1 } as any);
+  match.join('Red', decks['mono-red-aggro']);
+  match.join('Green', decks['mono-green-landfall']);
+  for (let steps = 0; match.phase === 'playing' && steps < 20000; steps += 1) {
+    const { game } = match.tables[0];
+    const seat = (game!.pending ? game!.pending.player : game!.prio) as number;
+    const action = botAction(game!.view(seat), rng);
+    if (!match.act(seat, action).ok) match.act(seat, fallbackAction(action));
+  }
+  assert.equal(match.phase, 'finished');
+  const [played] = match.report().games;
+  assert.deepEqual(played.players, ['Red', 'Green']);
+  assert.ok(played.winner === 'Red' || played.winner === 'Green');
+  assert.ok(played.turns > 0 && ['Red', 'Green'].includes(played.first!));
+  assert.ok(
+    Object.keys(played.cast[0]).every(name => decks['mono-red-aggro'].some(card => name.startsWith(card.name))),
+  );
 });

@@ -9,8 +9,9 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { BASIC_LANDS, CARDS, type CardDef, SET_CODE, SETS, tally } from './cards.ts';
+import { BASIC_LANDS, CARDS, type CardDef, tally } from './cards.ts';
 import { Game, PROTOCOL_CODES, RuleError } from './engine.ts';
+import { SET_CODE, SETS, setsFor, useSets } from './sets.ts';
 
 export const VERSION: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -88,6 +89,12 @@ export const FORMATS: Record<string, { min: number; copies: number; legal?: stri
 
 // Returns the deck as a flat list of card names, or throws a RuleError naming the first problem.
 // `pool` is the player's sealed or draft pool; leave it out for constructed.
+// Decklists usually name a card with two faces by its front face alone; the engine knows it by both names.
+// ponytail: a linear scan of the card names, once per deck entry that is not a full name.
+export function fullName(name: string) {
+  if (CARDS[name]) return name;
+  return Object.keys(CARDS).find(key => key.startsWith(`${name} // `)) ?? name;
+}
 export function checkDeck(list: DeckList, format: string, pool?: string[]): string[] {
   const rules = FORMATS[format];
   if (!rules) {
@@ -98,7 +105,9 @@ export function checkDeck(list: DeckList, format: string, pool?: string[]): stri
   }
   if (!Array.isArray(list) || !list.length) throw err('no_deck', 'A deck list is required: a list of {name, count}.');
   const total: Record<string, number> = {};
-  for (const { name, count } of list) {
+  for (const entry of list) {
+    const name = fullName(entry.name);
+    const { count } = entry;
     const cardDef = CARDS[name];
     if (!cardDef) throw err('unknown_card', `"${name}" is not a card this engine knows.`);
     if (!Number.isInteger(count) || count < 1) throw err('bad_count', `"${name}" has an invalid count.`);
@@ -284,12 +293,14 @@ export class Match {
     };
     writeFileSync(new URL(`${this.id}.state.json`, LOG_DIR), JSON.stringify(state));
   }
-  static loadAll(): Match[] {
+  // Restores the matches saved on disk, loading the sets each one plays with first.
+  static async loadAll(): Promise<Match[]> {
     mkdirSync(LOG_DIR, { recursive: true });
     const out: Match[] = [];
     for (const file of readdirSync(LOG_DIR).filter(name => name.endsWith('.state.json'))) {
       try {
         const j = JSON.parse(readFileSync(new URL(file, LOG_DIR), 'utf8'));
+        await useSets(setsFor(j.mode, j.set));
         const match = new Match({ mode: j.mode, format: j.format, set: j.set }, true);
         Object.assign(match, j, { waiters: [], next: null, rematchVotes: new Set(j.rematchVotes), tables: [] });
         for (const saved of j.tables) {
@@ -762,6 +773,46 @@ export class Match {
         ),
       chat: this.chatFor(seat),
     };
+  }
+  // A summary of every finished game, from public events only, so any player or organiser may read it: who played
+  // first, who won, how many turns it took, the mulligans and the cards each player cast.
+  report() {
+    // ponytail: card names are matched longest first against the cast events, a scan of every name per cast.
+    const cardNames = Object.keys(CARDS).sort((first, second) => second.length - first.length);
+    const games = this.tables.flatMap(table =>
+      table.results.map((winner, index) => {
+        const gameNumber = index + 1;
+        const scope =
+          this.size === 2 && this.rounds === 1
+            ? `game ${gameNumber}`
+            : `round ${table.round} table ${table.n} game ${gameNumber}`;
+        const names = table.seats.map(seatIndex => this.seats[seatIndex].name);
+        const events = this.log.filter(entry => entry.scope === scope && entry.kind === 'event' && entry.text);
+        const turns = events.map(entry => /^Turn (\d+): (.+)\.$/.exec(entry.text!)).filter(Boolean);
+        const cast = names.map(name => {
+          const times: Record<string, number> = {};
+          for (const entry of events) {
+            if (!entry.text!.startsWith(`${name} casts `)) continue;
+            const rest = entry.text!.slice(name.length + 7);
+            const card = cardNames.find(text => rest.startsWith(text));
+            if (card) times[card] = (times[card] ?? 0) + 1;
+          }
+          return times;
+        });
+        return {
+          game: scope,
+          players: names,
+          first: turns[0]?.[2] ?? null,
+          winner: winner === null ? null : names[winner],
+          turns: Math.max(0, ...turns.map(match => Number(match![1]))),
+          mulligans: names.map(
+            name => events.filter(entry => entry.text!.startsWith(`${name} takes a mulligan`)).length,
+          ),
+          cast,
+        };
+      }),
+    );
+    return { matchId: this.id, phase: this.phase, bestOf: this.bestOf, standings: this.standings(), games };
   }
   draftHistory(seat: number) {
     return {

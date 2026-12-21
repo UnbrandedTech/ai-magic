@@ -1,29 +1,71 @@
 // Everything the game knows, plus read-only questions about it: characteristics, targets and mana.
 import {
+  type Activated,
+  BASICS,
   type Boost,
+  blank as blankDef,
   type CardDef,
   type Cost,
   def,
   type Filter,
+  type ManaUnit,
   type Mode,
   type TargetSpec,
+  TOKENS,
   type Trigger,
 } from '../cards.ts';
+import { MECHANICS, type Mechanic, mechanicsOf } from './mechanics.ts';
 import {
+  type Aim,
   type Card,
+  type CardRef,
   describeTarget,
   err,
   type Grant,
   type LogEntry,
+  type ManaSource,
   mulberry32,
+  newTurnLog,
   type Pending,
   type Perm,
   type Player,
+  type Restriction,
   type StackItem,
+  type TurnLog,
   type Zone,
 } from './types.ts';
+import { keepZones } from './zoneList.ts';
 
 const NONE: ReadonlySet<Perm> = new Set();
+
+// One mana ability with more to it than {T}, as sources() offers it: the units one activation adds, what activating
+// it costs, and whether all its mana is of one colour.
+interface ManaGroup {
+  units: ManaPlan;
+  cost?: Cost;
+  life?: number;
+  oneColor?: boolean;
+}
+// Units of mana a player may pay with (see sources()), or those a plan spends (see plan()). `nested` marks a unit
+// that pays for a mana ability's own cost rather than for what the plan is paying.
+export type ManaPlan = {
+  perm?: Perm;
+  poolIdx?: number;
+  colors: string[];
+  sac?: boolean;
+  alt?: number | string;
+  as?: string;
+  rider?: ManaUnit['rider'];
+  real?: string[];
+  convoke?: boolean; // a creature tapped for convoke, which is not tapped for mana
+  improvise?: boolean; // an artifact tapped for improvise (CR 702.126), which pays for {1} and is not mana
+  delve?: Card; // a card exiled from the graveyard for delve (CR 702.66), which pays for {1} and is not mana
+  group?: ManaGroup;
+  src?: ManaUnit;
+  from?: ManaSource;
+  nested?: boolean;
+}[];
+const COLOR_WORDS: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 // What a card is registered under on the battlefield; worked out once per card definition.
 const KEYS = new WeakMap<CardDef, string[]>();
 function keysOf(cardDef: CardDef) {
@@ -39,6 +81,18 @@ function keysOf(cardDef: CardDef) {
     KEYS.set(cardDef, (k = [...new Set(k)]));
   }
   return k;
+}
+
+// Definitions made while games are played (a copy with exceptions, a rule an effect sets up), each under a key of
+// its own in TOKENS so that def() finds it. The key is never shown: what players see is the definition's name.
+// ponytail: they are kept for the life of the process, which is a few objects per copy effect; key them by game and
+// drop them with it if a long-running server ever notices.
+let derived = 0;
+export function derive(cardDef: CardDef): string {
+  derived += 1;
+  const key = `${cardDef.name}#${derived}`;
+  TOKENS[key] = cardDef;
+  return key;
 }
 
 export class GameState {
@@ -72,9 +126,23 @@ export class GameState {
     this.field = value;
     this.stale = true;
   }
+  // The mechanics switched on in this game, in the order they were registered. See mechanics.ts.
+  mechanics: Mechanic[] = [];
+
+  // Switches on whatever mechanics this card needs. The decks and sideboards do it as the game is set up, and
+  // every permanent does it as it enters, which covers tokens and cards that come from outside the game.
+  enable(cardDef?: CardDef) {
+    if (!cardDef) return;
+    const missing = mechanicsOf(cardDef).filter(mechanic => !this.mechanics.includes(mechanic));
+    if (!missing.length) return;
+    this.mechanics = MECHANICS.filter(mechanic => this.mechanics.includes(mechanic) || missing.includes(mechanic));
+  }
+
   protected index(permanent: Perm) {
     this.ids.set(permanent.id, permanent);
-    for (const k of keysOf(def(permanent.as ?? permanent.card.name))) {
+    const printed = def(permanent.face ?? permanent.as ?? permanent.card.name);
+    this.enable(printed);
+    for (const k of keysOf(printed)) {
       let holders = this.reg.get(k);
       if (!holders) this.reg.set(k, (holders = new Set()));
       holders.add(permanent);
@@ -106,6 +174,13 @@ export class GameState {
   // The permanent becomes a copy of another card (or stops being one), which changes what it is registered under.
   become(permanent: Perm, copyOf: string | undefined) {
     permanent.as = copyOf;
+    if (permanent.face) permanent.face = undefined;
+    this.stale = true;
+  }
+  // The permanent shows another face of its card (or of the card it is a copy of), or with no face that card
+  // itself again, which changes what it is registered under.
+  turnFace(permanent: Perm, face: string | undefined) {
+    permanent.face = face;
     this.stale = true;
   }
   here(permanent: Perm) {
@@ -116,8 +191,40 @@ export class GameState {
   // copy it first ([...this.holders(k)]) where a hook might.
   holders(key: string): ReadonlySet<Perm> {
     this.fresh();
-    return this.reg.get(key) ?? NONE;
+    const found = this.reg.get(key) ?? NONE;
+    if (!this.rules.length) return found;
+    const more = this.rules.filter(rule => rule.keys.includes(key) && !rule.until(this)).map(rule => rule.source);
+    return more.length ? new Set([...found, ...more]) : found;
   }
+
+  // Rules a resolving spell or ability sets up for a while that no permanent carries, such as "prevent all damage
+  // that would be dealt to you until your next turn" or "spells you cast this turn cost {1} less". Each is a source
+  // with the hooks and flags of a card, which the engine asks alongside the permanents' own until `until` is true,
+  // and whose `ctrl` is the player who set it up. It is never on the battlefield and its triggers are not heard.
+  rules: { source: Perm; until: (game: any) => boolean; keys: string[] }[] = [];
+  addRule(ctrl: number, name: string, parts: Pick<Partial<CardDef>, 'h' | 'flags'>, until: (game: any) => boolean) {
+    const id = this.newId('r');
+    const cardDef = { ...blankDef(name), ...parts };
+    const source: Perm = {
+      id,
+      card: { id, name: derive(cardDef), owner: ctrl },
+      ctrl,
+      tapped: false,
+      sick: false,
+      damage: 0,
+      dt: false,
+      counters: {},
+      mods: [],
+      token: true,
+      used: {},
+    };
+    this.rules.push({ source, until, keys: keysOf(cardDef).filter(k => !k.startsWith('on:')) });
+    return source;
+  }
+
+  // How many times each step has begun, for each player whose turn it was and for anyone ("any:end"), which is how
+  // an effect that lasts "until your next end step" knows that it is over.
+  begun: Record<string, number> = {};
 
   stack: StackItem[] = [];
 
@@ -156,13 +263,17 @@ export class GameState {
   // Things set to happen later: at the beginning of an end step, or when something happens during this turn.
   delayed: { at: 'end'; yours?: number; ctrl: number; name: string; text: string; fn: () => void }[] = [];
 
+  // `until` is the last turn it lasts through; without one it ends with this turn. One with `modes` is put on the
+  // stack as a triggered ability with those modes and targets; otherwise `fn` is what it does.
   turnTrigs: {
     on: string;
     test: (event: any) => boolean;
     ctrl: number;
     name: string;
     text: string;
-    fn: (event: any) => void;
+    fn?: (event: any) => void;
+    modes?: Mode[];
+    until?: number;
   }[] = [];
 
   protected assigned: Record<string, Record<string, number>> = {}; // combat damage divisions chosen for this damage step, by attacker id
@@ -191,23 +302,32 @@ export class GameState {
     this.seed = seed;
     this.rng = mulberry32(seed);
     this.active = first;
-    this.players = names.map((name, i) => ({
-      name,
-      life: 20,
-      hand: [],
-      graveyard: [],
-      exile: [],
-      pool: [],
-      landPlayed: 0,
-      yieldTurn: -1,
-      mulligans: 0,
-      drewEmpty: false,
-      violations: 0,
-      stops: [],
-      stats: {},
-      side: [...(sides[i] ?? [])],
-      library: this.shuffle(decks[i].map(n => ({ id: this.newId('c'), name: n, owner: i }))),
-    }));
+    this.players = names
+      .map((name, i) => ({
+        name,
+        life: 20,
+        hand: [],
+        graveyard: [],
+        exile: [],
+        pool: [],
+        landPlayed: 0,
+        yieldTurn: -1,
+        mulligans: 0,
+        drewEmpty: false,
+        violations: 0,
+        stops: [],
+        stats: {},
+        side: [...(sides[i] ?? [])],
+        library: this.shuffle(decks[i].map(n => this.newCard(n, i))),
+      }))
+      .map(keepZones);
+    for (const name of sides.flat()) this.enable(def(name));
+  }
+
+  // Every card object the game makes comes from here, so the mechanics its card needs are switched on with it.
+  newCard(name: string, owner: number): Card {
+    this.enable(def(name));
+    return { id: this.newId('c'), name, owner };
   }
 
   newId(prefix: string) {
@@ -236,17 +356,32 @@ export class GameState {
     return this.ids.get(id ?? '');
   }
 
+  // What a spell is: the face it was cast as, or its card.
+  spellDef(item: StackItem): CardDef {
+    return def(item.face ?? item.card!.name);
+  }
+
   defOf(permanent: Perm): CardDef {
-    const cardDef = def(permanent.as ?? permanent.card.name);
-    if (permanent.blank !== true && permanent.blank !== this.turn) return cardDef;
-    // CR 113.10-style "loses all abilities": the same card with nothing printed in its text box.
-    let blank = this.blanks.get(cardDef.name);
+    const cardDef = def(permanent.face ?? permanent.as ?? permanent.card.name);
+    let subs: string[] | undefined;
+    if (permanent.blank !== true && permanent.blank !== this.turn) {
+      // The quick answer first: this is asked more than anything else.
+      if (!permanent.mods?.length && !permanent.perma?.length && !this.holders('h:types').size) return cardDef;
+      const mods = this.typeMods(permanent);
+      if (!mods.some(boost => boost.blank)) return cardDef;
+      subs = mods.findLast(boost => boost.subs)?.subs;
+    }
+    // CR 113.10-style "loses all abilities": the same card with nothing printed in its text box. With its subtypes
+    // set by an effect, a land keeps the mana abilities of the basic land types it has now (CR 305.7).
+    const key = subs ? `${cardDef.name}|${subs.join(' ')}` : cardDef.name;
+    let blank = this.blanks.get(key);
     if (!blank) {
-      blank = { ...cardDef, keywords: [], triggers: [], activated: [], mana: [], anthems: [], flags: [] };
+      const mana = (subs ?? []).filter(sub => BASICS[sub]).map(sub => ({ colors: [BASICS[sub]] }));
+      blank = { ...cardDef, keywords: [], triggers: [], activated: [], mana, anthems: [], flags: [] };
       for (const k of ['h', 'ward', 'pwGrant', 'prep', 'zoneAbs', 'cda', 'yourTurnKws', 'station'] as const) {
         delete blank[k];
       }
-      this.blanks.set(cardDef.name, blank);
+      this.blanks.set(key, blank);
     }
     return blank;
   }
@@ -254,7 +389,12 @@ export class GameState {
   protected blanks = new Map<string, CardDef>();
 
   own(permanent: Perm) {
-    return permanent.perma ? [...permanent.perma, ...permanent.mods] : permanent.mods;
+    // A stand-in for a card that is not on the battlefield, which some questions are asked about, has no effects.
+    const mods = permanent.mods ?? [];
+    const all = permanent.perma?.length ? [...permanent.perma, ...mods] : mods;
+    return all.some(boost => boost.whileCounter)
+      ? all.filter(boost => !boost.whileCounter || (permanent.counters[boost.whileCounter] ?? 0) > 0)
+      : all;
   }
 
   // How many permanents this player controls whose card carries the flag.
@@ -270,8 +410,82 @@ export class GameState {
     return [...this.holders(`flag:${flag}`)].filter(permanent => this.defOf(permanent).flags?.includes(flag));
   }
 
-  subtypes(permanent: Perm): string[] {
+  protected typing = false;
+  // The effects that change what a permanent is: its own, then what static abilities of other permanents say.
+  protected typeMods(permanent: Perm): Partial<Boost>[] {
     const own = this.own(permanent);
+    const givers = this.holders('h:types');
+    if (!givers.size || this.typing) return own;
+    // ponytail: a hook that asks what the permanent is gets the answer without these hooks, which stands in for
+    // the dependency rules of the layer system (CR 613.8).
+    this.typing = true;
+    const out: Partial<Boost>[] = [...own];
+    try {
+      for (const source of givers) {
+        const change = this.defOf(source).h?.types?.(this, source, permanent);
+        if (change) out.push(change);
+      }
+    } finally {
+      this.typing = false;
+    }
+    return out;
+  }
+
+  // ponytail: an effect that changes colours or the name is read here and nowhere else, so the few places that
+  // still read the printed card (a spell's cost reductions, the Federation count) do not see it.
+  colorsOf(permanent: Perm): string[] {
+    return this.boosts(permanent).findLast(boost => boost.colors)?.colors ?? this.defOf(permanent).colors;
+  }
+
+  nameOf(permanent: Perm): string {
+    return this.boosts(permanent).findLast(boost => boost.name)?.name ?? this.defOf(permanent).name;
+  }
+
+  // Every instance of ward a permanent has, printed or given to it, each of which triggers on its own (CR 702.21b):
+  // `n` for a mana cost, `alt` for a cost that is not mana. Those with a cost that is not mana come first.
+  ward(permanent: Perm): { n?: number; alt?: CardDef['wardAlt'] }[] {
+    const cardDef = this.defOf(permanent);
+    const boosts = this.boosts(permanent);
+    return [
+      ...[cardDef.wardAlt, ...boosts.map(boost => boost.wardAlt)].flatMap(alt => (alt ? [{ alt }] : [])),
+      ...[cardDef.ward, ...boosts.map(boost => boost.ward)].flatMap(n => (n ? [{ n }] : [])),
+    ];
+  }
+
+  // Whether the quality named after "hexproof from" or "protection from" describes a permanent or a card. `ctrl` is
+  // who controls it, which a permanent says itself; "player:P<n>" is a quality of everything that player controls,
+  // as "protection from each of your opponents" is written.
+  describes(quality: string, what?: Perm | CardDef, ctrl?: number): boolean {
+    if (quality === 'everything') return true;
+    if (quality.startsWith('player:')) {
+      const owner = ctrl ?? (what && 'ctrl' in what ? what.ctrl : undefined);
+      return owner !== undefined && quality === `player:P${owner}`;
+    }
+    if (!what) return false;
+    const permanent = 'ctrl' in what ? what : undefined;
+    const cardDef = permanent ? this.defOf(permanent) : (what as CardDef);
+    const colors = permanent ? this.colorsOf(permanent) : cardDef.colors;
+    if (COLOR_WORDS[quality]) return colors.includes(COLOR_WORDS[quality]);
+    if (quality === 'multicolored') return colors.length > 1;
+    if (quality === 'monocolored') return colors.length === 1;
+    const one = quality.replace(/ies$/, 'y').replace(/s$/, '');
+    // A card type is written in lower case and a subtype with a capital, whichever way the keyword was spelled.
+    const names = [one, one[0].toUpperCase() + one.slice(1)];
+    if (permanent) return names.some(name => this.hasType(permanent, name));
+    return names.some(name => cardDef.types.includes(name) || cardDef.subtypes.includes(name));
+  }
+
+  // Whether one of these keywords ("hexproof from red", "protection from creatures") covers the source, which `ctrl`
+  // controls when it is a card and not a permanent.
+  guards(kws: Set<string>, prefix: string, what?: Perm | CardDef, ctrl?: number) {
+    for (const keyword of kws) {
+      if (keyword.startsWith(prefix) && this.describes(keyword.slice(prefix.length), what, ctrl)) return true;
+    }
+    return false;
+  }
+
+  subtypes(permanent: Perm): string[] {
+    const own = this.typeMods(permanent);
     return [
       ...(own.findLast(boost => boost.subs)?.subs ?? this.defOf(permanent).subtypes),
       ...own.flatMap(boost => boost.add ?? []),
@@ -304,6 +518,28 @@ export class GameState {
   // ends on an event stops at that moment, and the list is swept at the start of each turn.
   lasting: { until: (game: any) => boolean; boost: (permanent: Perm) => Boost | undefined }[] = [];
 
+  // What happened this turn (see TurnLog), and the rules effects have set up for a while (see Restriction).
+  turnLog: TurnLog = newTurnLog();
+
+  restrictions: Restriction[] = [];
+  restrict(rule: Restriction) {
+    this.restrictions.push(rule);
+  }
+
+  // Why something is not allowed: the first answer of the hook `hook` of a permanent, or of a restriction's `kind`.
+  // The hook is called as (game, source, ...args) and a restriction's test as (game, ...args).
+  protected barred(hook: string, kind: keyof Restriction, ...args: any[]): string | null {
+    for (const source of this.holders(`h:${hook}`)) {
+      const why = (this.defOf(source).h as any)?.[hook]?.(this, source, ...args);
+      if (why) return why;
+    }
+    for (const rule of this.restrictions) {
+      const why = !rule.until(this) && (rule[kind] as any)?.(this, ...args);
+      if (why) return why;
+    }
+    return null;
+  }
+
   phased: Perm[] = [];
   // Tests set this to stop the engine passing or choosing on a player's behalf.
   fullControl = false;
@@ -316,25 +552,32 @@ export class GameState {
 
   // Abilities that cards in exile have been given, by card id.
   exileAbs = new Map<string, { by: number; ab: any }>();
+  // Abilities that cards in graveyards have been given (see giveCardAbility), by card id.
+  gyAbs = new Map<string, { by: number; ab: any; until?: (game: any) => boolean }[]>();
+
+  // The player an Aura with "enchant player" is attached to.
+  enchantedPlayer(permanent: Perm): number | undefined {
+    const found = permanent.attached?.match(/^P([01])$/);
+    return found ? +found[1] : undefined;
+  }
 
   label(permanent: Perm) {
-    return `${this.defOf(permanent).name} (${permanent.id})`;
+    return `${this.nameOf(permanent)} (${permanent.id})`;
   }
 
   pname(i: number) {
     return this.players[i].name;
   }
 
-  charged(permanent: Perm) {
-    const { station } = this.defOf(permanent);
-    return !!station && station.at > 0 && (permanent.counters.charge ?? 0) >= station.at;
-  }
-
   isCreature(permanent: Perm) {
+    const mods = this.typeMods(permanent);
+    const set = mods.findLast(boost => boost.types)?.types;
     return (
-      this.defOf(permanent).types.includes('creature') ||
-      (this.charged(permanent) && !this.defOf(permanent).station!.never) ||
-      this.own(permanent).some(boost => boost.add?.includes('creature'))
+      (set
+        ? set.includes('creature')
+        : this.defOf(permanent).types.includes('creature') ||
+          this.mechanics.some(mechanic => mechanic.isCreature?.(this, permanent, this.defOf(permanent)))) ||
+      mods.some(boost => boost.add?.includes('creature'))
     );
   }
 
@@ -344,9 +587,25 @@ export class GameState {
     if (cardDef.types.includes('emblem')) return type === 'emblem';
     return (
       type === 'permanent' ||
-      (type === 'creature' ? this.isCreature(permanent) : cardDef.types.includes(type)) ||
+      (type === 'creature'
+        ? this.isCreature(permanent)
+        : (this.typeMods(permanent).findLast(boost => boost.types)?.types ?? cardDef.types).includes(type)) ||
       this.subtypes(permanent).includes(type)
     );
+  }
+
+  // Whether a permanent is legendary right now: an effect may make it so or not, and otherwise its card says.
+  isLegendary(permanent: Perm): boolean {
+    const set = [...this.typeMods(permanent), ...this.boosts(permanent)].findLast(
+      boost => boost.legendary !== undefined,
+    )?.legendary;
+    return set ?? (!permanent.nonLegend && this.defOf(permanent).legendary);
+  }
+
+  // A permanent's card types and subtypes as they are right now, effects that change them included.
+  kindsOf(permanent: Perm): string[] {
+    const types = this.typeMods(permanent).findLast(boost => boost.types)?.types ?? this.defOf(permanent).types;
+    return [...new Set([...types, ...(this.isCreature(permanent) ? ['creature'] : []), ...this.subtypes(permanent)])];
   }
 
   bump(playerIndex: number, key: string, n = 1) {
@@ -357,8 +616,26 @@ export class GameState {
   inCombatDamage = false;
   // Permissions effects have handed out to play a card from exile or a graveyard, by card id.
   grants = new Map<string, Grant>();
+  // CR 406.3: cards in exile face down, each with the seats that may look at it. Nobody else is shown what it is,
+  // in game.view or in the log. Push a seat onto a card's list for "you may look at that card".
+  hidden = new Map<Card, number[]>();
+  // Whether the seat may see what the card is (null is the spectator, who sees everything).
+  sees(seat: number | null, card: Card) {
+    const lookers = this.hidden.get(card);
+    return seat === null || !lookers || lookers.includes(seat);
+  }
   grant(card: Card, terms: Grant) {
     this.grants.set(card.id, terms);
+  }
+  // The object a card is now, in the zone it is in (see CardRef), or undefined when it is in none of them.
+  ref(card: Card): CardRef | undefined {
+    const zone = this.whereIs(card)?.name;
+    return zone && { card, zc: card.zc ?? 0, zone };
+  }
+  // Whether the card is still the object `ref` describes: it has not been put into any zone since, and is still in
+  // that zone.
+  same(ref?: CardRef) {
+    return !!ref && (ref.card.zc ?? 0) === ref.zc && this.whereIs(ref.card)?.name === ref.zone;
   }
   // The zone a card is in, by name and as the list itself.
   whereIs(card: Card): { name: Zone; cards: Card[] } | undefined {
@@ -413,6 +690,8 @@ export class GameState {
         ).length;
       case 'graveyard':
         return this.players[me].graveyard.length;
+      case 'lands':
+        return this.battlefield.filter(permanent => permanent.ctrl === me && this.hasType(permanent, 'land')).length;
       default:
         return 0;
     }
@@ -447,16 +726,20 @@ export class GameState {
   kws(permanent: Perm): Set<string> {
     const cardDef = this.defOf(permanent);
     const k = new Set(cardDef.keywords);
-    if (this.charged(permanent)) for (const x of cardDef.station!.kws) k.add(x);
+    for (const mechanic of this.mechanics) mechanic.keywords?.(this, permanent, cardDef, k);
     if (cardDef.yourTurnKws && this.active === permanent.ctrl) for (const x of cardDef.yourTurnKws) k.add(x);
-    for (const boost of this.boosts(permanent)) for (const x of boost.kws) k.add(x);
+    const boosts = this.boosts(permanent);
+    for (const boost of boosts) for (const x of boost.kws) k.add(x);
+    for (const boost of boosts) for (const name of boost.gains ?? []) for (const x of def(name).keywords) k.add(x);
+    for (const boost of boosts) for (const x of boost.lose ?? []) k.delete(x);
     return k;
   }
 
+  // Base power and toughness: set by an effect on the permanent or by another permanent's `types` hook, else printed.
   protected basePT(permanent: Perm): [number, number] {
     const cardDef = this.defOf(permanent);
     return (
-      this.own(permanent).findLast(boost => boost.base)?.base ??
+      this.typeMods(permanent).findLast(boost => boost.base)?.base ??
       cardDef.h?.base?.(this, permanent) ?? [
         cardDef.cda === 'artifactCreatures'
           ? this.battlefield.filter(x => x.ctrl === permanent.ctrl && this.isCreature(x) && this.hasType(x, 'artifact'))
@@ -468,28 +751,32 @@ export class GameState {
   }
 
   power(permanent: Perm) {
+    const boosts = this.boosts(permanent);
     return (
       this.basePT(permanent)[0] +
-      (permanent.counters['+1/+1'] ?? 0) +
-      this.boosts(permanent).reduce((total, boost) => total + boost.p, 0)
+      (permanent.counters['+1/+1'] ?? 0) -
+      (permanent.counters['-1/-1'] ?? 0) +
+      boosts.reduce((total, boost) => total + boost.p, 0)
     );
   }
 
   toughness(permanent: Perm) {
+    const boosts = this.boosts(permanent);
     return (
       this.basePT(permanent)[1] +
-      (permanent.counters['+1/+1'] ?? 0) +
-      this.boosts(permanent).reduce((total, boost) => total + boost.t, 0)
+      (permanent.counters['+1/+1'] ?? 0) -
+      (permanent.counters['-1/-1'] ?? 0) +
+      boosts.reduce((total, boost) => total + boost.t, 0)
     );
   }
 
-  matches(filter: Filter | undefined, permanent: Perm, ctrl: number, source?: string) {
+  matches(filter: Filter | undefined, permanent: Perm, ctrl: number, source?: string): boolean {
     if (!filter) return true;
     if (filter.types && !filter.types.some(type => this.hasType(permanent, type))) return false;
     if (filter.not?.some(type => this.hasType(permanent, type))) return false;
     if (filter.nontoken && permanent.token) return false;
     if (filter.token && !permanent.token) return false;
-    if (filter.colors && !filter.colors.some(color => this.defOf(permanent).colors.includes(color))) return false;
+    if (filter.colors && !filter.colors.some(color => this.colorsOf(permanent).includes(color))) return false;
     if (filter.ctrl === 'you' && permanent.ctrl !== ctrl) return false;
     if (filter.ctrl === 'opp' && permanent.ctrl === ctrl) return false;
     if (filter.other && permanent.id === source) return false;
@@ -504,19 +791,22 @@ export class GameState {
     if (filter.mvGE !== undefined && this.defOf(permanent).mv < filter.mvGE) return false;
     if (filter.toughnessGE !== undefined && this.toughness(permanent) < filter.toughnessGE) return false;
     if (filter.kw && !this.kws(permanent).has(filter.kw)) return false;
-    if (filter.legendary !== undefined && this.defOf(permanent).legendary !== filter.legendary) return false;
+    if (filter.legendary !== undefined && this.isLegendary(permanent) !== filter.legendary) return false;
+    if (filter.basic !== undefined && !!this.defOf(permanent).basic !== filter.basic) return false;
     if (filter.counter && !permanent.counters[filter.counter]) return false;
     if (filter.entered && permanent.used.entered !== this.turn) return false;
-    return true;
+    return !filter.or || filter.or.some(branch => this.matches(branch, permanent, ctrl, source));
   }
 
-  protected cardMatches(filter: Filter | undefined, card: Card) {
-    const cardDef = def(card.name);
+  protected cardMatches(filter: Filter | undefined, card: Card, face?: string): boolean {
+    const cardDef = def(face ?? card.name);
     if (filter?.colors && !filter.colors.some(x => cardDef.colors.includes(x))) return false;
     if (filter?.mvLE !== undefined && cardDef.mv > filter.mvLE) return false;
     if (filter?.mvGE !== undefined && cardDef.mv < filter.mvGE) return false;
     if (filter?.legendary !== undefined && cardDef.legendary !== filter.legendary) return false;
+    if (filter?.basic !== undefined && !!cardDef.basic !== filter.basic) return false;
     if (filter?.not?.some(type => cardDef.types.includes(type) || cardDef.subtypes.includes(type))) return false;
+    if (filter?.or && !filter.or.some(branch => this.cardMatches(branch, card, face))) return false;
     return (
       !filter?.types ||
       filter.types.some(type =>
@@ -527,14 +817,33 @@ export class GameState {
     );
   }
 
-  candidates(spec: TargetSpec, ctrl: number, source?: string): string[] {
-    if (spec.pick) return spec.pick(this, ctrl, source);
+  // `aim` says what the targets are for: the event behind a triggered ability, and the spell that is choosing.
+  candidates(spec: TargetSpec, ctrl: number, source?: string, aim: Aim = {}): string[] {
+    if (spec.pick) return spec.pick(this, ctrl, source, aim.ev, aim);
     const src = this.perm(source);
-    const canTarget = (permanent: Perm) =>
-      permanent.ctrl === ctrl ||
-      (!this.kws(permanent).has('hexproof') &&
-        !(src && this.hasType(src, 'artifact') && this.defOf(permanent).flags?.includes('noArtifactAbilities')));
-    const pls = ['P0', 'P1'].filter((_, i) => i === ctrl || !this.players[i].stats.hexproof);
+    const chooser = src ?? aim.by;
+    // CR 702.11d and 702.16b: hexproof from a quality stops opponents, protection from one stops everybody.
+    // An `ignoreHexproof` hook lets the chooser target the permanent as though it had no hexproof.
+    const ignores = (permanent: Perm) =>
+      [...this.holders('h:ignoreHexproof')].some(holder =>
+        this.defOf(holder).h?.ignoreHexproof?.(this, holder, ctrl, permanent),
+      );
+    const canTarget = (permanent: Perm) => {
+      const kws = this.kws(permanent);
+      if (this.guards(kws, 'protection from ', chooser, ctrl)) return false;
+      return (
+        permanent.ctrl === ctrl ||
+        (!(src && this.hasType(src, 'artifact') && this.defOf(permanent).flags?.includes('noArtifactAbilities')) &&
+          ((!kws.has('hexproof') && !this.guards(kws, 'hexproof from ', chooser, ctrl)) || ignores(permanent)))
+      );
+    };
+    const pls = ['P0', 'P1'].filter(
+      (_, i) =>
+        i === ctrl ||
+        (!this.players[i].stats.hexproof &&
+          !this.has(i, 'playerHexproof') &&
+          ![...this.holders('h:playerHexproof')].some(giver => this.defOf(giver).h?.playerHexproof?.(this, giver, i))),
+    );
     switch (spec.zone) {
       case 'bf':
         return this.battlefield
@@ -559,7 +868,7 @@ export class GameState {
           .filter(
             item =>
               item.kind === 'spell' &&
-              this.cardMatches(spec.filter, item.card!) &&
+              this.cardMatches(spec.filter, item.card!, item.face) &&
               (!spec.filter?.ctrl || (spec.filter.ctrl === 'you') === (item.ctrl === ctrl)),
           )
           .map(item => item.id);
@@ -574,22 +883,55 @@ export class GameState {
     }
   }
 
-  protected checkTargets(mode: Mode, given: any, ctrl: number, source?: string): (string | null)[] {
+  protected checkTargets(mode: Mode, given: any, ctrl: number, source?: string, aim?: Aim): (string | null)[] {
     const targets: (string | null)[] = Array.isArray(given) ? given : [];
     if (targets.length > mode.targets.length) {
       throw err('illegal_target', `This takes ${mode.targets.length} target(s), but ${targets.length} were given.`);
     }
-    return mode.targets.map((spec, i) => {
+    const chosen = mode.targets.map((spec, i) => {
       const targetId = targets[i] ?? null;
       if (targetId === null) {
         if (spec.optional) return null;
         throw err('missing_target', `Target ${i + 1} is required: ${describeTarget(spec)}.`);
       }
-      if (!this.candidates(spec, ctrl, source).includes(targetId)) {
+      if (!this.candidates(spec, ctrl, source, aim).includes(targetId)) {
         throw err('illegal_target', `${targetId} is not a legal choice for target ${i + 1} (${describeTarget(spec)}).`);
+      }
+      // CR 115.3: the same thing cannot be chosen twice for one instance of the word "target".
+      const { group } = spec;
+      if (group && targets.some((other, k) => k < i && other === targetId && mode.targets[k].group === group)) {
+        throw err('illegal_target', `${targetId} was chosen twice; each of those targets must be different.`);
       }
       return targetId;
     });
+    const bad = mode.check?.(this, ctrl, chosen, aim?.ev, aim?.x);
+    if (bad) throw err('illegal_target', bad);
+    return chosen;
+  }
+
+  // CR 601.2d: how a divided effect is shared out, announced with the targets. One target takes all of it.
+  protected shares(
+    mode: Mode,
+    targets: (string | null)[],
+    given: any,
+    ctx: { ctrl: number; source?: string; x?: number },
+  ): number[] | undefined {
+    if (mode.divide === undefined) return undefined;
+    const total = this.amt(mode.divide, ctx);
+    const parts: number[] = Array.isArray(given) ? given : [];
+    if (!targets.some(Boolean)) return targets.map(() => 0);
+    if (!parts.length && targets.filter(Boolean).length === 1) return targets.map(id => (id ? total : 0));
+    if (
+      parts.length !== targets.length ||
+      parts.some((part, i) => !Number.isInteger(part) || (targets[i] ? part < 1 : part !== 0)) ||
+      parts.reduce((sum, part) => sum + part, 0) !== total
+    ) {
+      throw err(
+        'bad_action',
+        `Send "divide" with one whole number for each target slot: at least 1 for a target you chose, 0 for a slot you left empty, adding up to ${total}.`,
+      );
+    }
+    return parts;
   }
 
   protected modeOf(modes: Mode[], idx: any): Mode {
@@ -600,72 +942,322 @@ export class GameState {
     return modes[idx];
   }
 
-  protected targetable(modes: Mode[], ctrl: number, source?: string) {
-    return modes.some(mode => mode.targets.every(spec => spec.optional || this.candidates(spec, ctrl, source).length));
+  // CR 601.2c and 603.3d: every target that must be chosen has a candidate, and required slots that may not share
+  // a target have as many different candidates as there are slots.
+  protected targetable(modes: Mode[], ctrl: number, source?: string, aim?: Aim) {
+    return modes.some(mode => {
+      const needed = mode.targets.filter(spec => !spec.optional);
+      if (!needed.every(spec => this.candidates(spec, ctrl, source, aim).length)) return false;
+      const groups = new Set(needed.flatMap(spec => (spec.group ? [spec.group] : [])));
+      return [...groups].every(group => {
+        const slots = needed.filter(spec => spec.group === group);
+        return new Set(slots.flatMap(spec => this.candidates(spec, ctrl, source, aim))).size >= slots.length;
+      });
+    });
   }
 
-  protected modeViews(modes: Mode[], ctrl: number, source?: string) {
-    return modes.map((mode, index) => ({
-      mode: index,
-      name: mode.name,
-      text: mode.text,
-      targets: mode.targets.map(spec => ({
-        needs: describeTarget(spec),
-        optional: !!spec.optional,
-        candidates: this.candidates(spec, ctrl, source),
-      })),
-    }));
+  protected modeViews(modes: Mode[], ctrl: number, source?: string, aim?: Aim) {
+    return modes.map((mode, index) => {
+      // CR 115.3: slots of one instance of "target" share a group and take different objects. A mode may have more
+      // than one such group (Shifting Grift's "two target creatures" and "two target artifacts"), and an object may
+      // fill a slot in each, so the view numbers the groups from 1.
+      const groups = [...new Set(mode.targets.flatMap(spec => (spec.group ? [spec.group] : [])))];
+      return {
+        mode: index,
+        name: mode.name,
+        text: mode.text,
+        targets: mode.targets.map(spec => ({
+          needs: describeTarget(spec),
+          optional: !!spec.optional,
+          candidates: this.candidates(spec, ctrl, source, aim),
+          ...(spec.group && { distinct: groups.indexOf(spec.group) + 1 }),
+        })),
+        ...(mode.checkText && { check: mode.checkText }),
+        ...(mode.slotsFromX && { slotsFromX: true }),
+        ...(mode.divide !== undefined && this.divideView(mode.divide, ctrl, source)),
+      };
+    });
   }
 
-  protected sources(playerIndex: number, exclude: string[], tag?: string) {
-    // `alt` marks a second mana ability of the same permanent: tapping it for one rules out the other.
-    const out: { perm?: Perm; poolIdx?: number; colors: string[]; sac?: boolean; alt?: number }[] = this.players[
-      playerIndex
-    ].pool.map((colors, poolIdx) => ({ poolIdx, colors }));
+  // How a mode that divides an amount says so: the total when it is known now, a printed number or a count of the
+  // game such as the lands its controller has, and `divideX` when the total is the X still to be chosen.
+  protected divideView(divide: number | string, ctrl: number, source?: string) {
+    let total: number | undefined;
+    if (typeof divide === 'number') total = divide;
+    else if (divide !== 'X') total = this.amt(divide, { ctrl, source });
+    return {
+      divide: `send "divide" with one whole number per target slot (at least 1 for each target you choose, 0 for an empty slot), adding up to ${total ?? (divide === 'X' ? 'the X you choose' : 'the amount')}`,
+      total,
+      ...(divide === 'X' && { divideX: true }),
+    };
+  }
+
+  // What a unit of mana in a pool may be spent on and what spending it does, for mana an effect added with a
+  // restriction or a rider (see the `mana` op). Unrestricted mana has no entry.
+  poolRules = new WeakMap<string[], ManaUnit>();
+
+  // The cards whose abilities a permanent's own effects, and the Auras and Equipment attached to it, have given it
+  // (see Boost.gains).
+  gained(permanent: Perm): CardDef[] {
+    const names: string[] = [];
+    for (const source of this.holders('boost')) {
+      if (source.attached === permanent.id) names.push(...(this.defOf(source).attach?.gains ?? []));
+    }
+    if (permanent.mods?.length || permanent.perma?.length) {
+      for (const boost of this.own(permanent)) names.push(...(boost.gains ?? []));
+    }
+    return names.map(name => def(name));
+  }
+
+  // The cards whose abilities a permanent has from `abilitiesOf` hooks (see Hooks), with or without the triggered ones.
+  borrowed(permanent: Perm, triggered = false): CardDef[] {
+    const out: CardDef[] = [];
+    for (const source of this.holders('h:abilitiesOf')) {
+      const got = this.defOf(source).h?.abilitiesOf?.(this, source, permanent);
+      if (got && (!triggered || got.triggered)) out.push(...got.names.map(name => def(name)));
+    }
+    return out;
+  }
+
+  // Why a permanent's `cantActivate` hook or a restriction stops this player activating the ability.
+  protected activateBan(playerIndex: number, holder: any, ability: Activated) {
+    if (!this.holders('h:cantActivate').size && !this.restrictions.some(rule => rule.activate)) return null;
+    return this.barred('cantActivate', 'activate', playerIndex, holder, ability);
+  }
+
+  // Whether a creature may use its {T} abilities although it has not been under its controller's control since
+  // their most recent turn began: haste, or a `tapAsHaste` hook.
+  ignoresSickness(permanent: Perm) {
+    return (
+      this.kws(permanent).has('haste') ||
+      [...this.holders('h:tapAsHaste')].some(source => this.defOf(source).h?.tapAsHaste?.(this, source, permanent))
+    );
+  }
+
+  // An ability's mana cost as it is activated, in the order of CR 601.2f: the X chosen (each {X} adds that much
+  // generic mana), then every increase, then every reduction (its own `less`, then the `abilityTax` hooks that take
+  // mana off), generic mana never below zero. `holder` is the permanent whose ability it is, or { card } for a card
+  // in a hand, graveyard or exile, and `targets` are those chosen; each hook is told the X, the targets and the cost
+  // so far (see Hooks.abilityTax).
+  abilityCost(
+    playerIndex: number,
+    ability: Activated,
+    holder?: Perm | { card: Card },
+    x = 0,
+    targets: (string | null)[] = [],
+  ): Cost {
+    const printed = ability.cost.mana ?? { generic: 0, pips: [] };
+    const cost = x && printed.x ? { ...printed, generic: printed.generic + x * (printed.xn ?? 1) } : printed;
+    const source = holder && 'id' in holder ? holder.id : undefined;
+    const taxers = holder ? [...this.holders('h:abilityTax')] : [];
+    const ask = (taxer: Perm, soFar: Cost) =>
+      this.defOf(taxer).h?.abilityTax?.(this, taxer, playerIndex, holder, ability, { x, targets, soFar }) ?? 0;
+    const first = taxers.map(taxer => ask(taxer, cost));
+    let generic = cost.generic + first.reduce((n, more) => n + Math.max(0, more), 0);
+    generic -= ability.cost.less ? this.amt(ability.cost.less, { ctrl: playerIndex, source }) : 0;
+    taxers.forEach((taxer, i) => {
+      if (first[i] < 0) generic += Math.min(0, ask(taxer, { ...cost, generic: Math.max(0, generic) }));
+    });
+    return generic === cost.generic ? cost : { ...cost, generic: Math.max(0, generic) };
+  }
+
+  // A permanent as a record of what made some mana (see ManaSource).
+  manaSource(permanent: Perm): ManaSource {
+    return { id: permanent.id, name: this.nameOf(permanent), types: this.kindsOf(permanent), token: permanent.token };
+  }
+
+  // The units of mana a player could pay with, each one mana: what is in their pool, then what their untapped
+  // permanents' mana abilities add. `prefer` is the player's own choice of sources, permanent ids and "pool:<index>"
+  // entries, and only those are offered when it is given.
+  protected sources(playerIndex: number, exclude: string[], tag?: string, prefer?: string[]) {
     const tags = (tag ?? '').split(' ');
+    const spendable = (unit: ManaUnit) => {
+      if (!unit.only) return true;
+      if (typeof unit.only !== 'string') return unit.only(tags);
+      return unit.only === 'notHand' ? !tags.includes('hand') : tags.includes(unit.only);
+    };
+    // `alt` marks a second mana ability of the same permanent: tapping it for one rules out the other. `as` is the
+    // colour the unit is spent as, which plan() fills in, and `rider` what spending it on a spell does.
+    const out: ManaPlan = [];
+    this.players[playerIndex].pool.forEach((colors, poolIdx) => {
+      const rule = this.poolRules.get(colors);
+      if (rule && !spendable(rule)) return;
+      out.push({
+        poolIdx,
+        colors: colors.filter(color => color !== 'keep'),
+        ...(rule?.rider && { rider: rule.rider }),
+        ...(rule?.from && { from: rule.from }),
+      });
+    });
+    // A mana ability with more to it than {T} (see ManaUnit) is a group of its own: one activation adds all of its
+    // units, and plan() pays its cost once for the group.
+    const group = (permanent: Perm, units: ManaUnit[], alt: number | string, all = units) => {
+      const head = all.find(unit => unit.cost || unit.life);
+      const kin: ManaGroup = {
+        units: [],
+        ...(head?.cost && { cost: head.cost }),
+        ...(head?.life && { life: head.life }),
+        ...(all.some(unit => unit.oneColor) && { oneColor: true }),
+      };
+      for (const unit of units) {
+        const n = unit.amount ? unit.amount(this, permanent) : 1;
+        for (let k = 0; k < n; k += 1) {
+          kin.units.push({
+            perm: permanent,
+            colors: unit.colors,
+            alt,
+            group: kin,
+            src: unit,
+            ...(unit.sac && { sac: true }),
+          });
+        }
+      }
+      out.push(...kin.units);
+    };
+    const special = (unit: ManaUnit) => !!(unit.cost || unit.life || unit.amount || unit.oneColor);
+    // A mana ability costs more or less as any activated ability does (see abilityCost), which gives a plain one a
+    // cost of its own.
+    const taxed = !!this.holders('h:abilityTax').size;
+    const priced = (permanent: Perm, unit: ManaUnit): ManaUnit => {
+      if (!taxed) return unit;
+      const ability: Activated = {
+        cost: { mana: unit.cost, ...(unit.sac ? { sac: true } : { tap: true }) },
+        mana: true,
+        modes: [],
+        text: 'mana ability',
+      };
+      const cost = this.abilityCost(playerIndex, ability, permanent);
+      if (!unit.cost && !cost.generic && !cost.pips.length) return unit;
+      return { ...unit, cost };
+    };
+    // CR 605.3: a mana ability is an activated ability, so whatever stops a permanent's activated abilities stops these.
+    // ponytail: every mana ability of a permanent is asked about as one ability with {T} in its cost (or a sacrifice,
+    // for a Treasure); a rule that told its mana abilities apart by cost would need each asked about on its own.
+    const banning = !!this.holders('h:cantActivate').size || this.restrictions.some(rule => rule.activate);
+    const barredMana = (permanent: Perm, sac?: boolean) =>
+      banning &&
+      !!this.activateBan(playerIndex, permanent, {
+        mana: true,
+        cost: sac ? { sac } : { tap: true },
+        text: 'mana ability',
+        modes: [],
+      });
+    const givers = this.holders('h:mana');
+    // CR 702.66: delve. Each card exiled from the graveyard pays for {1}; it is offered after every other unit.
+    if (tags.includes('delve')) {
+      for (const card of this.players[playerIndex].graveyard) {
+        if (!exclude.includes(card.id)) out.push({ colors: [], delve: card });
+      }
+    }
     for (const permanent of this.battlefield) {
       if (permanent.ctrl !== playerIndex || permanent.tapped || exclude.includes(permanent.id)) continue;
+      // CR 702.126: improvise. An untapped artifact pays for {1}, as a second way to tap it beside its mana abilities.
+      if (tags.includes('improvise') && this.kindsOf(permanent).includes('artifact')) {
+        out.push({ perm: permanent, colors: [], improvise: true, alt: 'improvise' });
+      }
       // CR 702.51: convoke. An untapped creature pays for {1} or for one mana of a colour it has.
       if (tags.includes('convoke') && this.isCreature(permanent)) {
-        out.push({ perm: permanent, colors: this.defOf(permanent).colors });
+        out.push({ perm: permanent, colors: this.colorsOf(permanent), convoke: true });
         continue;
       }
-      if (this.isCreature(permanent) && permanent.sick && !this.kws(permanent).has('haste')) continue;
+      if (this.isCreature(permanent) && permanent.sick && !this.ignoresSickness(permanent)) continue;
       // The tag lists what the mana is for: "hand" for a spell cast from hand, "convoke", and the spell's card types.
-      const abilities = this.defOf(permanent)
-        .mana.filter(x => {
-          if (!x.only) return true;
-          return x.only === 'notHand' ? !tags.includes('hand') : tags.includes(x.only);
-        })
-        .map(x => ({ ...x, colors: x.colors.map(color => (color === 'chosen' ? (permanent.note ?? 'C') : color)) }));
+      const printed = this.defOf(permanent)
+        .mana.filter(x => spendable(x))
+        .map(x =>
+          priced(permanent, {
+            ...x,
+            colors: x.colors.map(color => (color === 'chosen' ? (permanent.note ?? 'C') : color)),
+          }),
+        );
+      const abilities = printed.filter(x => !special(x));
       if (abilities[0]?.sac && this.defOf(permanent).name === 'Treasure' && this.has(playerIndex, 'noSacTreasure')) {
         continue;
       }
+      if (barredMana(permanent, abilities[0]?.sac)) continue;
       // ponytail: a creature given "{T}: Add {G}{G}" is offered as two green units; mixing that with its own mana ability is not modelled.
       if (this.isCreature(permanent) && this.has(playerIndex, 'creaturesTapGG')) {
         out.push({ perm: permanent, colors: ['G'] }, { perm: permanent, colors: ['G'] });
       } else if (abilities.length) {
         out.push({ perm: permanent, colors: [...new Set(abilities.flatMap(x => x.colors))], sac: abilities[0].sac });
       }
+      printed.filter(special).forEach((unit, k) => {
+        group(permanent, [unit], `m${k}`);
+      });
       // Mana abilities a lasting effect has given this permanent, such as "{T}: Add {C}{C}".
       this.lasting.forEach((lasting, i) => {
         for (const colors of (!lasting.until(this) && lasting.boost(permanent)?.mana) || []) {
           out.push({ perm: permanent, colors, alt: i + 1 });
         }
       });
+      // A mana ability a static ability gives it: one tap adds every unit, in place of its other mana abilities.
+      let given = 0;
+      for (const source of givers) {
+        const all = (this.defOf(source).h?.mana?.(this, source, permanent) || []).map(unit => priced(permanent, unit));
+        given -= 1;
+        const units = all.filter(unit => spendable(unit));
+        if (all.some(special)) {
+          group(permanent, units, given, all);
+          continue;
+        }
+        for (const unit of units) {
+          out.push({
+            perm: permanent,
+            colors: unit.colors,
+            alt: given,
+            ...(unit.sac && { sac: true }),
+            ...(unit.rider && { rider: unit.rider }),
+          });
+        }
+      }
+      // The mana abilities of cards whose abilities it has, each one ability of its own.
+      if (this.holders('h:abilitiesOf').size) {
+        for (const other of this.borrowed(permanent)) {
+          const units = other.mana.filter(x => spendable(x));
+          given -= 1;
+          if (units.length) {
+            out.push({
+              perm: permanent,
+              colors: [...new Set(units.flatMap(x => x.colors))],
+              sac: units[0].sac,
+              alt: given,
+            });
+          }
+        }
+      }
       if (this.players[playerIndex].stats.mountainsAddR && this.subtypes(permanent).includes('Mountain')) {
         out.push({ perm: permanent, colors: ['R'] });
       }
     }
+    // "You may spend mana as though it were mana of any colour" to pay for what the tags describe. `real` keeps the
+    // colours the unit really is, which is what a spell records as spent.
+    for (const source of this.holders('h:anyColor')) {
+      if (!this.defOf(source).h?.anyColor?.(this, source, playerIndex, tags)) continue;
+      for (const unit of out) {
+        unit.real ??= unit.colors;
+        unit.colors = [...new Set([...unit.colors, 'W', 'U', 'B', 'R', 'G'])];
+      }
+      break;
+    }
     // ponytail: a permanent with a second, larger mana ability is tried for that ability first and for its own
     // last, so coloured costs fall on plain lands. That is a good order and not a search over every combination.
+    // A mana ability with more to it than {T} comes after every plain one, and a Treasure after that.
     const two = new Set(out.filter(unit => unit.alt).map(unit => unit.perm));
     const rank = (unit: (typeof out)[0]) => {
+      if (unit.group) return 3;
       if (unit.alt) return 0;
       return two.has(unit.perm) ? 2 : 1;
     };
-    return out.sort(
+    const key = (unit: (typeof out)[0]) => {
+      if (unit.delve) return `graveyard:${unit.delve.id}`;
+      return unit.perm ? unit.perm.id : `pool:${unit.poolIdx}`;
+    };
+    const named = prefer ? out.filter(unit => prefer.includes(key(unit))) : out;
+    // Improvise and delve come after every unit of mana, so a cost takes them only when the mana falls short.
+    const helper = (unit: (typeof out)[0]) => +!!(unit.improvise || unit.delve);
+    return named.sort(
       (left, right) =>
+        helper(left) - helper(right) ||
         +!!left.perm - +!!right.perm ||
         +!!left.sac - +!!right.sac ||
         rank(left) - rank(right) ||
@@ -673,26 +1265,80 @@ export class GameState {
     );
   }
 
-  protected plan(playerIndex: number, cost: Cost, extra = 0, exclude: string[] = [], tag?: string) {
-    const units = this.sources(playerIndex, exclude, tag);
+  // Chooses units to pay a cost, `extra` more generic mana and the cost of any mana ability it uses (see ManaUnit).
+  // Returns null when they cannot.
+  protected plan(
+    playerIndex: number,
+    cost: Cost,
+    extra = 0,
+    exclude: string[] = [],
+    tag?: string,
+    prefer?: string[],
+  ): ManaPlan | null {
+    const units = this.sources(playerIndex, exclude, tag, prefer);
+    let chosen = this.fit(units, cost, extra, []);
+    if (!chosen) return null;
+    // A mana ability that is used adds all of its units anyway, so they are spent first, which leaves the other
+    // sources free to pay for that ability.
+    const used = new Set(chosen.flatMap(unit => (unit.group ? [unit.group] : [])));
+    if (used.size) {
+      const first = units.filter(unit => unit.group && used.has(unit.group));
+      chosen = this.fit([...first, ...units.filter(unit => !first.includes(unit))], cost, extra, []) ?? chosen;
+    }
+    // A mana ability with a cost of its own is paid for from the units left, which may be mana another ability in
+    // the plan adds beyond what is needed. Only one level deep: such an ability is not paid for with another.
+    // ponytail: when that cost or the life cannot be paid, the plan is made again without that permanent rather
+    // than searched for a better one.
+    let life = 0;
+    for (const kin of new Set(chosen.flatMap(unit => (unit.group?.cost || unit.group?.life ? [unit.group] : [])))) {
+      const { perm } = kin.units[0];
+      life += kin.life ?? 0;
+      const left = units.filter(
+        unit => !chosen.includes(unit) && unit.perm !== perm && !unit.group?.cost && !unit.group?.life,
+      );
+      const nested = kin.cost ? this.fit(left, kin.cost, 0, chosen) : [];
+      if (!nested || life > this.players[playerIndex].life) {
+        return this.plan(playerIndex, cost, extra, [...exclude, perm!.id], tag, prefer);
+      }
+      for (const unit of nested) {
+        unit.nested = true;
+        chosen.push(unit);
+      }
+    }
+    return chosen;
+  }
+
+  // The units, from those given, that pay a cost and `extra` more generic mana, each with the colour it is spent
+  // as; null when they cannot. `taken` are units already spent on something else.
+  protected fit(units: ManaPlan, cost: Cost, extra: number, taken: ManaPlan): ManaPlan | null {
     const used = new Array(units.length).fill(false);
     // A permanent with two mana abilities is tapped for one of them, never both.
     const clash = (unitIndex: number) =>
       !!units[unitIndex].perm &&
-      units.some((value, k) => used[k] && value.perm === units[unitIndex].perm && value.alt !== units[unitIndex].alt);
+      (units.some(
+        (value, k) => used[k] && value.perm === units[unitIndex].perm && value.alt !== units[unitIndex].alt,
+      ) ||
+        (taken.length > 0 &&
+          taken.some(value => value.perm === units[unitIndex].perm && value.alt !== units[unitIndex].alt)));
+    // The colour a unit of a mana ability that adds mana of one colour must be spent as, once another of its units
+    // has a colour.
+    const shade = (unit: ManaPlan[0]) =>
+      units.find((value, k) => used[k] && value.group === unit.group && value.as)?.as ??
+      taken.find(value => value.group === unit.group && value.as)?.as;
     const solve = (i: number): boolean => {
       if (i === cost.pips.length) return true;
       for (let unitIndex = 0; unitIndex < units.length; unitIndex += 1) {
-        if (
-          used[unitIndex] ||
-          clash(unitIndex) ||
-          !units[unitIndex].colors.some(color => cost.pips[i].includes(color))
-        ) {
+        const unit = units[unitIndex];
+        const fixed = unit.group?.oneColor ? shade(unit) : undefined;
+        const colors = fixed ? [fixed] : unit.colors;
+        if (used[unitIndex] || clash(unitIndex) || !colors.some(color => cost.pips[i].includes(color))) {
           continue;
         }
         used[unitIndex] = true;
+        unit.as = colors.find(color => cost.pips[i].includes(color));
         if (solve(i + 1)) return true;
         used[unitIndex] = false;
+        unit.as = undefined;
       }
       return false;
     };
@@ -704,6 +1350,48 @@ export class GameState {
         need -= 1;
       }
     }
-    return need > 0 ? null : units.filter((_, unitIndex) => used[unitIndex]);
+    if (need > 0) return null;
+    const chosen = units.filter((_, unitIndex) => used[unitIndex]);
+    // The colour each unit is spent as. A unit paying generic mana that could make several colours is spent as one
+    // not spent yet where it can be, which is how a player paying for converge taps; "spend" asks for others.
+    const spent = new Set(chosen.map(unit => unit.as));
+    for (const unit of chosen) {
+      const kin = unit.group?.oneColor ? shade(unit) : undefined;
+      unit.as ??= kin ?? unit.colors.find(color => !spent.has(color)) ?? unit.colors[0] ?? 'C';
+      spent.add(unit.as);
+    }
+    return chosen;
+  }
+
+  // CR 601.2g-h: a player chooses how to pay. `colors` lists colours the mana spent must include (as converge and
+  // "if {U}{U} was spent" ask): each takes a hybrid symbol that allows it, or one generic mana, as a symbol of its
+  // own. Returns null when the cost cannot include them all.
+  protected spending(cost: Cost, colors: string[]): Cost | null {
+    const pips = cost.pips.map(pip => [...pip]);
+    const claimed = pips.map(() => false);
+    let { generic } = cost;
+    const fit = (i: number): boolean => {
+      if (i === colors.length) return true;
+      const color = colors[i];
+      for (let k = 0; k < pips.length; k += 1) {
+        if (claimed[k] || !pips[k].includes(color)) continue;
+        const was = pips[k];
+        pips[k] = [color];
+        claimed[k] = true;
+        if (fit(i + 1)) return true;
+        pips[k] = was;
+        claimed[k] = false;
+      }
+      if (generic < 1) return false;
+      generic -= 1;
+      pips.push([color]);
+      claimed.push(true);
+      if (fit(i + 1)) return true;
+      generic += 1;
+      pips.pop();
+      claimed.pop();
+      return false;
+    };
+    return fit(0) ? { ...cost, generic, pips } : null;
   }
 }

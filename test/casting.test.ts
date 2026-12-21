@@ -1,5 +1,6 @@
 // Checks for the three systems the last Reality Fracture cards sit on: permission to cast a card from somewhere
 // other than a hand, the record of how a spell was cast, and copies. Each is driven the way a player would.
+import './allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Game } from '../src/engine.ts';

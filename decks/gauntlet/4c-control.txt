@@ -1,0 +1,31 @@
+# 4c Control
+# The sample list for this Standard archetype on MTGGoldfish's metagame page, taken on 2026-12-20.
+# https://www.mtggoldfish.com/archetype/standard-4c-control-woe
+
+4 Stock Up
+2 Day of Judgment
+2 Together as One
+2 Fire Magic
+2 Flashback
+3 Spell Snare
+2 Consult the Star Charts
+3 No More Lies
+2 Sear
+4 Inevitable Defeat
+4 Jeskai Revelation
+4 Tablet of Discovery
+1 Cori Mountain Monastery
+2 Gloomlake Verge
+1 Godless Shrine
+4 Great Hall of the Biblioplex
+2 Hallowed Fountain
+1 Island
+1 Mistrise Village
+1 Multiversal Passage
+1 Plains
+3 Sacred Foundry
+2 Shattered Sanctum
+4 Steam Vents
+1 Stormcarved Coast
+1 Sunbillow Verge
+1 Sundown Pass

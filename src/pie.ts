@@ -28,7 +28,7 @@ const X_KEYS: [RegExp, string][] = [
   [/where X is ~'s power$/, 'selfPower'],
   [/one plus the amount of life you gained this turn$/, 'lifeGained+1'],
 ];
-type Ref = number | 'self' | 'attached';
+type Ref = number | 'self' | 'attached' | 'made';
 interface Build {
   targets: TargetSpec[];
   effects: Effect[];
@@ -90,6 +90,17 @@ function filterOf(phrase: any): Filter {
     } else if (k !== 'ZoneModifier' && !(k === 'StateModifier' && modifier.state === 'of their choice')) {
       decline(`modifier ${k} "${modifier.raw}"`);
     }
+  }
+  // "Artifact, enchantment, or creature with power 4 or greater": in a list of three, "with" is about the last.
+  const tail = {
+    ...(filter.powerGE !== undefined && { powerGE: filter.powerGE }),
+    ...(filter.mvLE !== undefined && { mvLE: filter.mvLE }),
+  };
+  const owned = (phrase.modifiers ?? []).some((modifier: any) => kind(modifier) === 'ControllerModifier');
+  if (groups.length > 2 && !owned && Object.keys(tail).length) {
+    delete filter.powerGE;
+    delete filter.mvLE;
+    filter.or = filter.types.map((type, i) => ({ types: [type], ...(i === filter.types!.length - 1 && tail) }));
   }
   for (const x of phrase.exclusions ?? []) {
     if (x.word === 'token') filter.nontoken = true;
@@ -273,9 +284,11 @@ const EFFECTS: Record<string, (effect: any, build: Build) => Effect> = {
     }
     const subtypes: string[] = phrase.subtypes ?? [];
     const to = searchDestination(effect.destination);
+    const what = subtypes.find(type => type !== 'Planet');
     return {
       op: 'search',
-      what: subtypes.find(type => type !== 'Planet') ?? 'basic',
+      what: what ?? 'basic',
+      ...(what && { basic: true }),
       planet: subtypes.includes('Planet'),
       to,
     };
@@ -325,7 +338,7 @@ const EFFECTS: Record<string, (effect: any, build: Build) => Effect> = {
   },
   AddManaEffect: effect =>
     effect.mana === 'two mana of any one color'
-      ? { op: 'mana', out: [WUBRG, WUBRG] }
+      ? { op: 'mana', out: [WUBRG, WUBRG], oneColor: true }
       : decline(`mana "${effect.mana}"`),
   // The tree keeps a token's description as words, so the leaf goes through the sentence compiler in cards.ts.
   CreateTokenEffect: effect => {
@@ -362,11 +375,12 @@ function run(effects: any[], build: Build) {
     // "tap it and put a stun counter on it" is the engine's stun; the tap is part of it.
     if (built.op === 'stun' && prev?.op === 'tap' && prev.t === built.t) build.effects.pop();
     build.effects.push(built);
+    if (built.op === 'token') build.last = 'made'; // "it" is now the token
   }
 }
 
 // "You may sacrifice a creature. If you do, draw a card.": the first sentence is the price of the second.
-function ifDo(sentence: any, next: any): Effect {
+function ifDo(sentence: any, next: any, build: Build): Effect {
   const effects: any[] = sentence.clauseEffects;
   const cost: any = {};
   for (const effect of effects) {
@@ -380,14 +394,21 @@ function ifDo(sentence: any, next: any): Effect {
       cost.exileGy = true;
     } else decline(`price ${kind(effect)} "${effect.raw}"`);
   }
-  const after: Build = { targets: [], effects: [] };
+  // CR 603.12: only "when you do" is a reflexive trigger. The targets of "if you do" are the ability's own, chosen
+  // as it is put on the stack (CR 603.3d), so they go in the mode's slots.
+  const reflex = kind(next) === 'ReflexiveTriggerSentence' || /^When/.test(next.condition ?? '');
+  const after: Build = { targets: reflex ? [] : build.targets, effects: [], last: reflex ? undefined : build.last };
   run(next.clauseEffects, after);
   return {
     op: 'ifDo',
     may: effects.some(effect => effect.isOptional),
     cost,
-    after: { text: next.raw.replace(/^(If|When) you do, /, ''), targets: after.targets, effects: after.effects },
-    reflex: kind(next) === 'ReflexiveTriggerSentence' || after.targets.length > 0,
+    after: {
+      text: next.raw.replace(/^(If|When) you do, /, ''),
+      targets: reflex ? after.targets : [],
+      effects: after.effects,
+    },
+    reflex,
     text: `${sentence.raw} ${next.raw}`,
   };
 }
@@ -421,7 +442,7 @@ function modeOf(body: any, text: string): Mode & { sorcery?: boolean; once?: boo
     const effects: any[] = sentence.clauseEffects;
     const then: any = next?.clauseEffects?.[0];
     if (/^(If|When) you do$/.test(next?.condition ?? '')) {
-      build.effects.push(ifDo(sentence, next));
+      build.effects.push(ifDo(sentence, next, build));
       i += 1;
     } else if (
       effects.length === 1 &&

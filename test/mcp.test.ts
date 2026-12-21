@@ -1,5 +1,6 @@
 // Plays a whole best-of-three sealed match with two separate MCP clients over HTTP, the way two LLMs would.
 
+import './allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';

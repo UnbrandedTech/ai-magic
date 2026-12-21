@@ -1,5 +1,6 @@
 // Tests keyed by Comprehensive Rules number (rules dated 2026-11-06). Each one builds a small position and
 // checks the engine's ruling. coverage.test.ts accounts for every rule in the book, tested or not.
+import '../allSets.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -1102,6 +1103,7 @@ rule(
     lands(game, 0, 'Island', 3);
     const permanent = put(game, 0, 'Moopsy');
     const card = { id: 'c996', name: 'Open Communications', owner: 0 };
+    game.enable(CARDS[card.name]); // the card was not in a deck, so nothing has switched beam me up on yet
     game.players[0].graveyard.push(card);
     rejected(game, 0, { type: 'cast', card: card.id, beam: 'nothing' }, 'beam_cost', '601.2h');
     const before = game.players[0].hand.length;

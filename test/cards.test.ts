@@ -1,4 +1,5 @@
 // One check per card mechanic the compiler has learned, driven through the engine the way a player would.
+import './allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CARDS, REGEX_FORM, TREE_FORM } from '../src/cards.ts';
@@ -90,7 +91,7 @@ test('"where X is the number of differently named lands you control" is counted 
   step(game);
 });
 
-// ---------------------------------------------------------------- hand-written cards (src/custom.ts)
+// ---------------------------------------------------------------- hand-written cards (src/sets/)
 
 const resolve = (game: any) => until(game, x => !x.stack.length && !x.trigQ.length && !x.pending, 'the stack to empty');
 const power = (game: any, permanent: any) => game.power(permanent);
@@ -133,10 +134,23 @@ test('Engineered Explosives counts colours spent and destroys permanents of that
   assert.equal(game.battlefield.includes(bomb), false);
 });
 
+test('Engineered Explosives destroys its permanents at once, so each Gowron sees the other die', () => {
+  const game = newGame();
+  const bomb = put(game, 0, 'Engineered Explosives');
+  bomb.counters.charge = 4;
+  lands(game, 0, 'Forest', 2);
+  put(game, 0, 'Gowron, Eager for Battle');
+  put(game, 1, 'Gowron, Eager for Battle');
+  ok(game, 0, { type: 'activate', permanent: bomb.id, ability: 0 });
+  ok(game, 0, { type: 'pass' });
+  ok(game, 1, { type: 'pass' });
+  assert.equal(game.stack.filter((item: any) => item.name.startsWith('Gowron')).length, 2);
+});
+
 test('Tasha Yar makes a token copy of herself from the graveyard, and it is sacrificed at end of turn', () => {
   const game = newGame('Mountain');
   lands(game, 0, 'Mountain', 3);
-  const card = { id: game.newId('c'), name: 'Tasha Yar, Out of Time', owner: 0 };
+  const card = game.newCard('Tasha Yar, Out of Time', 0);
   game.players[0].graveyard.push(card);
   ok(game, 0, { type: 'activate', permanent: card.id, ability: 0 });
   resolve(game);
@@ -159,7 +173,7 @@ test('Peace in Our Time wins at twelve peace counters', () => {
 test('Holo-Engineer turns every token you make into a 3/3 Illusion', () => {
   const game = newGame();
   put(game, 0, 'Holo-Engineer');
-  const permanent = game.enter({ id: game.newId('c'), name: 'Treasure', owner: 0 }, 0, { token: true });
+  const permanent = game.enter(game.newCard('Treasure', 0), 0, { token: true });
   assert.equal(game.defOf(permanent).name.startsWith('Illusion'), true);
   assert.equal(power(game, permanent), 3);
 });
@@ -182,7 +196,7 @@ test('Georgiou keeps you alive at 0 life and pays you in Officers', () => {
 test('Storied Veteran can be cast from the graveyard and comes back with a finality counter', () => {
   const game = newGame('Swamp');
   lands(game, 0, 'Swamp', 1);
-  const card = { id: game.newId('c'), name: 'Storied Veteran', owner: 0 };
+  const card = game.newCard('Storied Veteran', 0);
   game.players[0].graveyard.push(card);
   assert.equal(game.legal(0).cast.find((x: any) => x.card === card.id)?.from, 'graveyard');
   ok(game, 0, { type: 'cast', card: card.id });
@@ -208,7 +222,7 @@ test('Zefram Cochrane shows you your top card, lets you cast an artifact from it
   const game = newGame();
   put(game, 0, 'Zefram Cochrane, Warp Pioneer');
   lands(game, 0, 'Forest', 3);
-  const card = { id: game.newId('c'), name: 'Combadge', owner: 0 };
+  const card = game.newCard('Combadge', 0);
   game.players[0].library.unshift(card);
   assert.equal(game.view(0).players[0].libraryTop, 'Combadge');
   assert.equal(game.view(1).players[0].libraryTop, undefined);
@@ -220,14 +234,14 @@ test('Zefram Cochrane shows you your top card, lets you cast an artifact from it
     2,
     'Combadge copies itself when cast',
   );
-  const next = { id: game.newId('c'), name: 'Combadge', owner: 0 };
+  const next = game.newCard('Combadge', 0);
   game.players[0].library.unshift(next);
   assert.equal(
     game.legal(0).cast.some((x: any) => x.card === next.id),
     false,
     'only once each turn',
   );
-  const ship = game.enter({ id: game.newId('c'), name: 'Deep Space 9', owner: 0 }, 0);
+  const ship = game.enter(game.newCard('Deep Space 9', 0), 0);
   assert.equal(ship.counters.charge, 2);
 });
 
@@ -321,13 +335,13 @@ test('a mandatory trigger with one legal target is aimed for you, and a real cho
   const game = newGame();
   game.fullControl = false;
   const only = put(game, 1, 'Mugato');
-  const permanent = game.enter({ id: game.newId('c'), name: 'Malfunctioning Holodeck', owner: 0 }, 0);
+  const permanent = game.enter(game.newCard('Malfunctioning Holodeck', 0), 0);
   game.advance();
   until(game, x => !x.battlefield.includes(only), 'the only legal target to be exiled without a prompt');
   assert.ok(game.battlefield.includes(permanent));
   put(game, 1, 'Mugato');
   put(game, 1, 'Mugato');
-  game.enter({ id: game.newId('c'), name: 'Malfunctioning Holodeck', owner: 0 }, 0);
+  game.enter(game.newCard('Malfunctioning Holodeck', 0), 0);
   game.advance();
   assert.equal(game.pending?.kind, 'targets', 'two candidates are a decision for the player');
 });

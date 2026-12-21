@@ -1,5 +1,6 @@
 // Checks for the rules Reality Fracture added: planeswalkers, Empower Jace, prepared spells, flashback, emblems,
 // convoke and a few hand-written cards, each driven through the engine the way a player would.
+import './allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CARDS } from '../src/cards.ts';
@@ -89,7 +90,7 @@ test('flashback casts a card from the graveyard and exiles it afterwards', () =>
   const game = newGame('Plains');
   lands(game, 0, 'Plains', 4);
   const bear = put(game, 0, 'Sphinx of False Conclusions');
-  const card = { id: game.newId('c'), name: 'Predictive Preparations', owner: 0 };
+  const card = game.newCard('Predictive Preparations', 0);
   game.players[0].graveyard.push(card);
   ok(game, 0, { type: 'cast', card: card.id, targets: [bear.id, null] });
   settle(game);

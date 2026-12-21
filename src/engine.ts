@@ -48,6 +48,7 @@ export class Game extends Turns {
     this.event(`Game ${id} starts (seed ${seed}). ${names[first]} plays first.`);
     for (const i of [first, 1 - first]) this.draw(i, 7, true);
     this.queue.push(() => this.mulliganRound([first, 1 - first]));
+    this.queue.push(() => this.openingHands([first, 1 - first]));
     this.queue.push(() => this.startTurn(first));
     this.advance();
   }
@@ -154,20 +155,22 @@ export class Game extends Turns {
         if (action.holdPriority && this.stack.length > before) this.stack.at(-1)!.hold = true;
         return;
       }
-      case 'cycle':
-        this.cycle(playerIndex, action);
-        return;
       case 'declare_attackers':
       case 'declare_blockers':
       case 'choose':
       case 'choose_targets':
       case 'assign_damage':
+      case 'name_card':
         throw err(
           'wrong_time',
           `There is nothing to answer with "${action.type}" right now. It is the ${this.step} step and you have priority.`,
         );
-      default:
-        throw err('bad_action', `Unknown action type "${action.type}".`);
+      default: {
+        // An action that belongs to a mechanic, such as "cycle".
+        const handle = this.mechanics.map(mechanic => mechanic.actions?.[action.type]).find(Boolean);
+        if (!handle) throw err('bad_action', `Unknown action type "${action.type}".`);
+        handle(this, playerIndex, action);
+      }
     }
   }
 
@@ -203,17 +206,26 @@ export class Game extends Turns {
     return 'The stack is empty, so passing moves the game on to the next step.';
   }
 
-  protected permView(permanent: Perm, spectator = false) {
+  // Whether the seat may see the card a face-down permanent is: its controller may (CR 708.5), and so may a player
+  // who controls a permanent with the "seeFaceDown" flag, for a card that lets its controller look at them all.
+  protected seesFaceDown(seat: number | null, permanent: Perm) {
+    return seat === null || seat === permanent.ctrl || this.has(seat, 'seeFaceDown') > 0;
+  }
+
+  protected permView(permanent: Perm, spectator = false, seat: number | null = null) {
     const cardDef = this.defOf(permanent);
     const creature = this.isCreature(permanent);
+    const secret = cardDef.faceDown && this.seesFaceDown(seat, permanent);
     return {
       id: permanent.id,
+      faceDownCard: secret ? def(permanent.as ?? permanent.card.name).name : undefined,
       cardId: spectator ? permanent.card.id : undefined,
-      name: cardDef.name,
+      name: this.nameOf(permanent),
       controller: permanent.ctrl,
       type: cardDef.typeLine,
       tapped: permanent.tapped,
       prepared: permanent.prepared || undefined,
+      face: permanent.face,
       isCreature: creature,
       ...(creature
         ? {
@@ -236,15 +248,17 @@ export class Game extends Turns {
   // seat = null gives the spectator view with both hands visible.
   view(seat: number | null) {
     const names = new Set<string>();
-    const cards = (list: Card[]) =>
+    const cards = (list: Card[]): { id?: string; name: string; faceDown?: boolean }[] =>
       list.map(card => {
+        if (!this.sees(seat, card)) return { name: 'face-down card', faceDown: true };
         names.add(card.name);
-        return { id: card.id, name: def(card.name).name };
+        return { id: card.id, name: def(card.name).name, ...(this.hidden.has(card) && { faceDown: true }) };
       });
     const players = this.players.map((player, i) => ({
       seat: i,
       name: player.name,
       life: player.life,
+      poison: player.poison || undefined,
       handCount: player.hand.length,
       libraryCount: player.library.length,
       graveyard: cards(player.graveyard),
@@ -263,12 +277,32 @@ export class Game extends Turns {
       hand: seat === null || seat === i ? cards(player.hand) : undefined,
       // Your sideboard: the cards you own outside the game, which a few cards can fetch.
       sideboard: (seat === null || seat === i) && player.side.length ? [...player.side].sort() : undefined,
+      // CR 402.2: the most cards the player may keep at their cleanup step, or "none" with no maximum hand size.
+      maxHandSize: Number.isFinite(this.maxHand(i)) ? this.maxHand(i) : 'none',
       landDropsRemaining: i === this.active ? Math.max(0, this.landLimit(i) - player.landPlayed) : 0,
       // Shown only to a player whose own card lets them look at the top card of their library.
-      libraryTop: seat === i && this.has(i, 'lookTop') ? player.library[0]?.name : undefined,
+      // Or one of their permanents has that ability from another card (see the `abilitiesOf` hook).
+      libraryTop:
+        seat === i &&
+        (this.has(i, 'lookTop') ||
+          this.battlefield.some(
+            permanent =>
+              permanent.ctrl === i && this.borrowed(permanent).some(other => other.flags?.includes('lookTop')),
+          ))
+          ? player.library[0]?.name
+          : undefined,
     }));
-    for (const permanent of this.battlefield) names.add(permanent.card.name);
-    for (const item of this.stack) if (item.card) names.add(item.card.name);
+    for (const permanent of this.battlefield) {
+      if (!this.defOf(permanent).faceDown) names.add(permanent.card.name);
+      else if (this.seesFaceDown(seat, permanent)) names.add(permanent.as ?? permanent.card.name);
+      else names.add(this.nameOf(permanent));
+    }
+    for (const item of this.stack) {
+      if (!item.card) continue;
+      // A spell cast face down shows what it is to its controller only.
+      if (item.face && def(item.face).faceDown && seat !== null && seat !== item.ctrl) names.add(item.face);
+      else names.add(item.card.name);
+    }
     let decision: any = null;
     let waitingOn = this.pending ? this.pending.player : this.prio;
     if (this.winner !== null) waitingOn = null;
@@ -298,12 +332,14 @@ export class Game extends Turns {
       winner: this.winner,
       decision,
       players,
-      battlefield: this.battlefield.map(permanent => this.permView(permanent, seat === null)),
+      battlefield: this.battlefield.map(permanent => this.permView(permanent, seat === null, seat)),
       stack: this.stack.map(item => ({
         id: item.id,
         name: item.name,
         controller: item.ctrl,
         kind: item.kind,
+        ...(item.abilityKind && { abilityKind: item.abilityKind }),
+        ...(item.copy && { copy: true }),
         text: item.text,
         targets: item.targets,
         resolvesNext: item === this.stack.at(-1),

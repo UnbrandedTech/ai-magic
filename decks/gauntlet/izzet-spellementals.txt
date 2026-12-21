@@ -1,0 +1,22 @@
+# Izzet Spellementals
+# The sample list for this Standard archetype on MTGGoldfish's metagame page, taken on 2026-12-20.
+# https://www.mtggoldfish.com/archetype/standard-izzet-spellementals-woe
+
+4 Hearth Elemental
+4 Eddymurk Crab
+4 Sunderflock
+1 Impractical Joke
+4 Sleight of Hand
+2 Winternight Stories
+3 Burst Lightning
+4 Opt
+1 Spell Pierce
+3 Spell Snare
+2 Get Out
+4 Prismari Charm
+1 Sear
+3 Traumatic Critique
+8 Island
+4 Riverpyre Verge
+4 Spirebluff Canal
+4 Steam Vents

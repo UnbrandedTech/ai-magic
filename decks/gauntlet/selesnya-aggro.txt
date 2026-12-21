@@ -1,0 +1,21 @@
+# Selesnya Aggro
+# The sample list for this Standard archetype on MTGGoldfish's metagame page, taken on 2026-12-20.
+# https://www.mtggoldfish.com/archetype/standard-selesnya-aggro-woe
+
+4 Ambitious Augmenter
+4 Llanowar Elves
+4 Pawpatch Recruit
+4 Bejeweled Warg
+4 Frenzied Baloth
+4 Michelangelo, Weirdness to 11
+3 Surrak, Elusive Hunter
+3 Leatherhead, Swamp Stalker
+4 Practiced Offense
+3 Vigorbloom Charm
+2 Abandoned Air Temple
+1 Ba Sing Se
+8 Forest
+4 Hushwood Verge
+3 Multiversal Passage
+1 Plains
+4 Temple Garden

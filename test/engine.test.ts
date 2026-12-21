@@ -1,4 +1,6 @@
+import './allSets.ts';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { def } from '../src/cards.ts';
 import { Game } from '../src/engine.ts';
@@ -29,6 +31,24 @@ function checkIndex(game: any, where: string) {
   assert.equal(kept, indexOf(game), `${where}: the battlefield index drifted from the battlefield`);
 }
 
+// Zones.bury() is the one way into a graveyard but a permanent's leave(), so that graveyard replacements (Rest in
+// Peace, Dryad Militant) see every card on its way there. Pushing a card onto a graveyard list anywhere else skips them.
+test('no file but zones.ts puts cards onto a graveyard list itself', () => {
+  const root = new URL('../src/', import.meta.url);
+  const files = readdirSync(root, { recursive: true }).filter(name => String(name).endsWith('.ts'));
+  const pushes = files.flatMap(name => {
+    if (String(name) === 'engine/zones.ts') return [];
+    return readFileSync(new URL(String(name), root), 'utf8')
+      .split('\n')
+      .flatMap((line, i) =>
+        /(?<!turnLog)\.graveyard\.(push|unshift)\(|\.graveyard\.splice\([^,()]+,[^,()]+,/.test(line)
+          ? [`${name}:${i + 1}`]
+          : [],
+      );
+  });
+  assert.deepEqual(pushes, []);
+});
+
 test('random bots finish 200 games without the engine getting stuck', () => {
   const codes: Record<string, number> = {};
   let turns = 0;
@@ -38,22 +58,33 @@ test('random bots finish 200 games without the engine getting stuck', () => {
     for (let i = 0; game.winner === null; i += 1) {
       assert.ok(i < 20000, `game ${seed} did not finish`);
       const seat = game.pending ? game.pending.player : game.prio!;
-      const action = botAction(game.view(seat), rng);
+      const view = game.view(seat);
+      const action = botAction(view, rng);
       const result = game.act(seat, action);
       if (i % 25 === 0) checkIndex(game, `seed ${seed}, action ${i}`);
       if (!result.ok) {
         codes[result.code!] = (codes[result.code!] ?? 0) + 1;
         // Random blocks and ward costs can be illegal; anything else means legal() and act() disagree.
         // A few spells are only legal with the right mix of X, kicker and targets, which the bot picks blindly.
-        const player = (game as any).players[seat];
+        // The card may be another player's, such as one cast from an opponent's exile.
         const cast: any =
           action.type === 'cast' &&
-          [...player.hand, ...player.graveyard, ...player.exile, ...player.library].find(
-            (card: any) => card.id === action.card,
+          (game as any).players
+            .flatMap((player: any) => [...player.hand, ...player.graveyard, ...player.exile, ...player.library])
+            .find((card: any) => card.id === action.card);
+        // The check may belong to the face that was cast, such as the Adventure half of a card.
+        const fussy = !!cast && !!(def(cast.name).h?.check || (action.face && def(action.face).h?.check));
+        // So are abilities whose mode checks the targets against each other or against X, as the view says.
+        const ability =
+          action.type === 'activate' &&
+          (view as any).decision.activate?.find(
+            (option: any) => option.permanent === action.permanent && option.ability === action.ability,
           );
-        const fussy = !!cast && !!def(cast.name).h?.check;
+        // A triggered ability's targets are chosen from the decision, whose modes say the same.
+        const modes = action.type === 'choose_targets' ? (view as any).decision.modes : ability?.modes;
+        const checked = !!modes?.[action.mode ?? 0]?.check && result.code === 'illegal_target';
         assert.ok(
-          ['illegal_block', 'illegal_attack', 'insufficient_mana'].includes(result.code!) || fussy,
+          ['illegal_block', 'illegal_attack', 'insufficient_mana'].includes(result.code!) || fussy || checked,
           `seed ${seed}: ${JSON.stringify(action)} -> ${result.error}`,
         );
         assert.ok(game.act(seat, fallbackAction(action)).ok);
@@ -109,4 +140,21 @@ test('stops, named turn actions and the block list', () => {
       value.players[0].remainingLibrary!.some(entry => entry.name === 'Forest'),
   );
   assert.equal(game.view(1).players[0].remainingLibrary, undefined);
+});
+
+test('a game switches a mechanic on only when one of its cards is in the game', () => {
+  const plain = new Game('plain', ['A', 'B'], [Array(40).fill('Forest'), Array(40).fill('Forest')], 1) as any;
+  assert.deepEqual(plain.mechanics, []);
+  assert.deepEqual(Object.keys(plain.legal(0)), ['lands', 'cast', 'activate']);
+  plain.newCard('Open Communications', 0); // a card with beam me up arrives from outside the decks
+  assert.deepEqual(
+    plain.mechanics.map((mechanic: any) => mechanic.name),
+    ['beam me up'],
+  );
+  assert.ok('beam' in plain.legal(0));
+  const decked = new Game('decked', ['A', 'B'], [Array(40).fill('Cold-Blooded Crew'), Array(40).fill('Forest')], 1);
+  assert.deepEqual(
+    (decked as any).mechanics.map((mechanic: any) => mechanic.name),
+    ['cycling'],
+  );
 });
