@@ -343,7 +343,7 @@ function finishCards() {
             },
             1,
             () => {
-              if (found && game.here(found) && game.lands(ctx.ctrl).length >= 4) found.tapped = false;
+              if (found && game.here(found) && game.lands(ctx.ctrl).length >= 4) game.untap(found);
             },
           );
         }),
@@ -1451,7 +1451,7 @@ function finishCards() {
           [],
           fn((game, ctx) => {
             const { card } = ctx.ev;
-            const inYard = () => game.players[card.owner].graveyard.includes(card);
+            const inYard = () => game.same(ctx.ev.ref);
             if (!inYard()) return;
             game.may(ctx.ctrl, `Return ${card.name} from your graveyard to the battlefield?`, () => {
               if (inYard() && game.take(card)) game.enter(card, card.owner);
@@ -1481,7 +1481,7 @@ function finishCards() {
             [],
             fn((game, ctx) => {
               const { card } = ctx.paid;
-              if (game.players[card.owner].graveyard.includes(card) && game.take(card)) {
+              if (game.same(ctx.paid.ref) && game.take(card)) {
                 game.enter(card, card.owner, { tapped: true });
               }
             }),

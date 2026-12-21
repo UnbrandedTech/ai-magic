@@ -632,8 +632,18 @@ export class GameState {
     const lookers = this.hidden.get(card);
     return seat === null || !lookers || lookers.includes(seat);
   }
+  // CR 400.7: the permission is for the card as the object it is in that zone, so it is gone once the card leaves the
+  // zone, even if it comes back. A card granted one before it gets there is not checked.
+  // ponytail: `terms` is kept as given (a caller may compare it or have getters on it), with the object added to it.
   grant(card: Card, terms: Grant) {
+    const ref = this.ref(card);
+    terms.ref = ref?.zone === terms.zone ? ref : undefined;
     this.grants.set(card.id, terms);
+  }
+  // The permission an effect has handed out for this card, while it still holds for the card as it is now.
+  granted(card: Card): Grant | undefined {
+    const terms = this.grants.get(card.id);
+    return terms && (!terms.ref || this.same(terms.ref)) ? terms : undefined;
   }
   // The object a card is now, in the zone it is in (see CardRef), or undefined when it is in none of them.
   ref(card: Card): CardRef | undefined {

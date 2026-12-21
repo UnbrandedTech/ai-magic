@@ -538,7 +538,7 @@ function finishCards() {
             fn((game, ctx) => {
               const { card } = ctx.ev;
               const plan = () => game.plan(ctx.ctrl, parseCost('{B}'));
-              if (game.players[ctx.ctrl].graveyard.includes(card) && plan()) {
+              if (game.same(ctx.ev.ref) && plan()) {
                 game.may(ctx.ctrl, 'Pay {B} to return Gabriel Lorca from your graveyard to your hand?', () => {
                   const paid = plan();
                   if (!paid) return;
@@ -939,7 +939,7 @@ function finishCards() {
           const permanent = game.perm(ctx.targets[0]);
           if (!permanent) return;
           game.putCounters(permanent, '+1/+1', 1);
-          permanent.tapped = false;
+          game.untap(permanent);
           eot(permanent, { p: 1, t: 1, subs: ['Doctor'] });
         }),
       ),
@@ -2126,7 +2126,7 @@ function finishCards() {
           const permanent = game.perm(ctx.targets[0]);
           if (!permanent) return;
           game.gainControl(permanent, ctx.ctrl, true);
-          permanent.tapped = false;
+          game.untap(permanent);
           eot(permanent, { kws: ['haste'], add: ['Warrior'] });
         }),
       ),
@@ -2161,7 +2161,7 @@ function finishCards() {
               done = true;
               if (!game.here(permanent)) return;
               game.gainControl(permanent, me, true);
-              permanent.tapped = false;
+              game.untap(permanent);
               eot(permanent, { kws: ['haste'] });
             },
           });

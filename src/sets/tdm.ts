@@ -470,8 +470,6 @@ function finishCards() {
   // Whether the card went to the graveyard in the very batch of deaths being announced, in which case it was not
   // there to see the others die. The mark is cleared before anything else can happen.
   const fresh = new WeakSet<any>();
-  // The zone-change stamp each card had when a creature's death triggered it, by the creature that died.
-  const heardAt = new WeakMap<any, WeakMap<any, number>>();
   defineCard('Furious Forebear', cardDef => {
     const text = rest(rowOf(cardDef, 'If you do'));
     cardDef.gyTrigs = [
@@ -483,10 +481,7 @@ function finishCards() {
             game.queue.push(() => fresh.delete(self.card));
             return false;
           }
-          if (event.perm.ctrl !== self.ctrl || fresh.has(self.card)) return false;
-          if (!heardAt.has(event.perm)) heardAt.set(event.perm, new WeakMap());
-          heardAt.get(event.perm)!.set(self.card, self.card.zc ?? 0);
-          return true;
+          return event.perm.ctrl === self.ctrl && !fresh.has(self.card);
         },
         modes: [
           makeMode(text, [], {
@@ -498,10 +493,7 @@ function finishCards() {
               text,
               [],
               fn((game, ctx) => {
-                // Only the card that saw the death: one that has left the graveyard since is a new object (CR 400.7).
-                const { card, perm } = ctx.ev;
-                const same = heardAt.get(perm)?.get(card) === (card.zc ?? 0);
-                if (same && game.players[card.owner].graveyard.includes(card)) game.move(card, 'hand');
+                if (game.same(ctx.ev.ref)) game.move(ctx.ev.card, 'hand');
               }),
             ),
           }),
@@ -2835,30 +2827,7 @@ function finishCards() {
   });
   defineCard('Mammoth Bellow', harmonize);
   defineCard('Mardu Siegebreaker', cardDef => {
-    cardDef.triggers = []; // the compiled exile trigger is replaced, so the creature is exiled once
-    trig(
-      cardDef,
-      'etb',
-      makeMode(
-        rest(rowOf(cardDef, 'enters')),
-        [{ zone: 'bf', optional: true, filter: { types: ['creature'], ctrl: 'you', other: true } }],
-        fn((game, ctx) => {
-          const source = game.perm(ctx.source);
-          const permanent = game.perm(ctx.targets[0]);
-          if (!source || !permanent) return;
-          const { card, token } = permanent;
-          game.leave(permanent, 'exile');
-          if (token) return;
-          // CR 400.7: the card that was exiled, not the card once it has left exile and come back.
-          const ref = game.ref(card);
-          source.held = [card];
-          source.exiled = ref;
-          (source.onLeave ??= []).push(() => {
-            if (game.same(ref) && game.take(card)) game.enter(card, card.owner);
-          });
-        }),
-      ),
-    );
+    // The compiled enters trigger exiles the creature; "the exiled card" is the object it became there.
     trig(
       cardDef,
       'attacks',
@@ -3493,17 +3462,7 @@ function finishCards() {
     devotee(cardDef);
   });
   defineCard('Temur Devotee', devotee);
-  defineCard('Abzan Devotee', cardDef => {
-    devotee(cardDef);
-    // The compiled return takes the card from wherever it has gone by then, so it is made to look in the graveyard.
-    const [back] = cardDef.zoneAbs![0].ab.modes;
-    back.effects = [
-      fn((game, ctx) => {
-        const { card } = ctx.paid;
-        if (game.players[card.owner].graveyard.includes(card)) game.move(card, 'hand');
-      }),
-    ];
-  });
+  defineCard('Abzan Devotee', devotee);
   defineCard('Sultai Devotee', devotee);
   defineCard('Jeskai Devotee', cardDef => {
     flurry(cardDef);

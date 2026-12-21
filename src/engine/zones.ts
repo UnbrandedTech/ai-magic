@@ -162,8 +162,14 @@ export class Zones extends GameState {
   }
 
   // Returns whether it untapped: a permanent with "can't become untapped" stays as it is, whatever untaps it.
+  // CR 122.1d: a permanent with a stun counter that would become untapped loses a stun counter instead. Returns
+  // whether it untapped.
   untap(permanent: Perm) {
     if (!permanent.tapped || this.kws(permanent).has("can't become untapped")) return false;
+    if (permanent.counters.stun > 0) {
+      permanent.counters.stun -= 1;
+      return false;
+    }
     permanent.tapped = false;
     this.emit('untapped', { perm: permanent });
     return true;
@@ -192,11 +198,15 @@ export class Zones extends GameState {
   }
 
   // CR 701.27: the permanent turns to its other face and stays the same permanent. Only a card with a face to turn
-  // to transforms, so a copy of one does not.
+  // to transforms, so a copy of one does not. CR 701.28f: an ability of the permanent that is resolving transforms it
+  // only if it has not transformed since the ability was put on the stack (`flips` counts them).
   transform(permanent: Perm) {
     const { back } = def(permanent.card.name);
     if (!back || permanent.as || !this.here(permanent)) return;
+    const item = this.resolving as StackItem | undefined;
+    if (item?.source === permanent.id && item.flips !== undefined && item.flips !== (permanent.flips ?? 0)) return;
     const was = this.label(permanent);
+    permanent.flips = (permanent.flips ?? 0) + 1;
     this.turnFace(permanent, permanent.face ? undefined : back);
     this.event(`${was} transforms into ${this.defOf(permanent).name}.`);
     this.defOf(permanent).h?.transforming?.(this, permanent);
@@ -1267,7 +1277,9 @@ export class Zones extends GameState {
               name: card.name,
               trig,
               kws: new Set(),
-              ev: { ...event, card },
+              // `ref` is the card as the object it is in the graveyard now: game.same(ctx.ev.ref) says whether it
+              // is still there and has not left since, even to come back (CR 400.7).
+              ev: { ...event, card, ref: this.ref(card) },
             });
           }
         }

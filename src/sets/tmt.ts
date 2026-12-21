@@ -1191,17 +1191,7 @@ function finishCards() {
       {
         zone: 'graveyard',
         ab: {
-          // The card is remembered as the object it was in the graveyard, so it does not return once it has left.
-          cost: {
-            mana: parseCost(manaOf(line)),
-            extra: {
-              can: () => true,
-              pay: (game, holder, _playerIndex, paid, next) => {
-                paid.ref = game.ref(holder.card);
-                next();
-              },
-            },
-          },
+          cost: { mana: parseCost(manaOf(line)) },
           text: line,
           modes: [
             makeMode(

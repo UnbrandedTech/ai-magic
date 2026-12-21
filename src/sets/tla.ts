@@ -2837,10 +2837,7 @@ function finishCards() {
       makeMode(
         row(cardDef, 'leaves'),
         [],
-        fn((game, ctx) => {
-          const source = game.perm(ctx.source);
-          if (source && !source.face) game.transform(source);
-        }),
+        fn((game, ctx) => game.exec({ op: 'transform', t: 'self' }, ctx)),
       ),
       (_game, source) => {
         if (!source.used.crossroads) return false;
@@ -2900,11 +2897,7 @@ function finishCards() {
       makeMode(
         text,
         [],
-        fn((game, ctx) => {
-          // CR 701.28f: only the front face has this ability, so one still on its front has not transformed since.
-          const source = game.perm(ctx.source);
-          if (source && !source.face) game.transform(source);
-        }),
+        fn((game, ctx) => game.exec({ op: 'transform', t: 'self' }, ctx)),
       ),
     );
   });
@@ -3886,7 +3879,7 @@ function finishCards() {
           [],
           fn((game, ctx) => {
             const { card } = ctx.ev;
-            if (!game.players[card.owner].graveyard.includes(card) || !game.take(card)) return;
+            if (!game.same(ctx.ev.ref) || !game.take(card)) return;
             game.enter(card, ctx.ctrl, { counters: { finality: 1 } });
           }),
         ),
@@ -4187,14 +4180,8 @@ function finishCards() {
           fn((game, ctx) => {
             game.draw(ctx.ctrl, 1);
             const { stats } = game.players[ctx.ctrl];
-            const holder = game.perm(ctx.source);
-            // CR 701.28f: an ability of its front face transforms it only if it has not transformed since.
-            if (
-              holder &&
-              !holder.face &&
-              ['waterbent', 'earthbent', 'firebent', 'airbent'].every(done => (stats[done] ?? 0) > 0)
-            ) {
-              game.transform(holder);
+            if (['waterbent', 'earthbent', 'firebent', 'airbent'].every(done => (stats[done] ?? 0) > 0)) {
+              game.exec({ op: 'transform', t: 'self' }, ctx);
             }
           }),
         ),
@@ -4584,23 +4571,6 @@ function finishCards() {
     );
     hooks(cardDef).abilitiesOf = (_game, source, permanent) =>
       permanent === source && source.kohChosen ? { names: [source.kohChosen], triggered: true } : undefined;
-  });
-  // CR 400.7: the card returns only if it is still the object in the graveyard whose ability was activated. The
-  // compiler's version moves it to hand from wherever it is, exile included.
-  defineCard('Merchant of Many Hats', cardDef => {
-    const [{ ab }] = cardDef.zoneAbs!;
-    ab.cost.extra = {
-      can: () => true,
-      pay: (game: G, _permanent: any, _playerIndex: number, paid: any, next: () => void) => {
-        paid.ref = game.ref(paid.card);
-        next();
-      },
-    };
-    ab.modes[0].effects = [
-      fn((game, ctx) => {
-        if (game.same(ctx.paid.ref)) game.move(ctx.paid.card, 'hand');
-      }),
-    ];
   });
 }
 

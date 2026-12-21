@@ -722,10 +722,7 @@ function finishCards() {
       fn((game, ctx) => {
         for (const permanent of creatures(game, ctx.ctrl)) {
           eot(permanent, { p: 2 });
-          if (game.active === ctx.ctrl || !permanent.tapped) continue;
-          // A stun counter is removed instead (CR 122.1d), which game.untap() does not do itself.
-          if (permanent.counters.stun > 0) permanent.counters.stun -= 1;
-          else game.untap(permanent);
+          if (game.active !== ctx.ctrl) game.untap(permanent);
         }
       }),
     ),
@@ -1907,7 +1904,7 @@ function finishCards() {
         const permanent = game.perm(ctx.targets[0]);
         if (!permanent) return;
         game.gainControl(permanent, ctx.ctrl, true);
-        permanent.tapped = false;
+        game.untap(permanent);
         eot(permanent, { kws: ['haste'] });
         if (!sub(game, permanent, 'Spacecraft')) return;
         game.putCounters(permanent, 'charge', 10);
@@ -2444,7 +2441,7 @@ function finishCards() {
             );
             for (const permanent of all()) {
               game.gainControl(permanent, ctx.ctrl, true);
-              permanent.tapped = false;
+              game.untap(permanent);
               eot(permanent, { kws: ['haste'] });
             }
           },

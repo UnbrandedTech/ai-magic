@@ -2154,7 +2154,13 @@ function compile(rawCard: any): CardDef {
             {
               text: found[3],
               targets: [],
-              effects: [{ op: 'fn', fn: (game: any, ctx: any) => game.move(ctx.paid.card, 'hand') }],
+              effects: [
+                {
+                  op: 'fn',
+                  // CR 400.7: a card that has left the graveyard since, even to come back, is a new object.
+                  fn: (game: any, ctx: any) => game.same(ctx.paid.ref) && game.move(ctx.paid.card, 'hand'),
+                },
+              ],
             },
           ];
         }

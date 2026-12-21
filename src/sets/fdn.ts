@@ -4084,7 +4084,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const { card } = ctx.ev;
-          if (!game.players[card.owner].graveyard.includes(card)) return;
+          if (!game.same(ctx.ev.ref)) return;
           game.may(ctx.ctrl, `${card.name}: put it from your graveyard on top of your library?`, () => {
             game.move(card, 'top');
             game.event(`${game.pname(ctx.ctrl)} puts ${card.name} on top of their library.`);
@@ -4183,7 +4183,7 @@ function finishCards() {
       after: makeMode(
         row,
         [],
-        fn((game, ctx) => comeBack(game, ctx.ev.card)),
+        fn((game, ctx) => game.same(ctx.ev.ref) && comeBack(game, ctx.ev.card)),
       ),
     };
     fromGraveyard(

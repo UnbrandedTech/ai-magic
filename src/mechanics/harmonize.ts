@@ -11,7 +11,7 @@ import { type Card, err, type Perm } from '../engine/types.ts';
 const costOf = (game: any, playerIndex: number, card: Card): Cost | undefined => {
   const cardDef = def(card.name);
   if (/^Harmonize /m.test(cardDef.text)) return cardDef.flashback;
-  const given = game.grants.get(card.id);
+  const given = game.granted(card);
   return given?.harmonize && given.by === playerIndex ? given.cost : undefined;
 };
 const tappable = (game: any, playerIndex: number): Perm[] =>

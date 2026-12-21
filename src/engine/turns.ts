@@ -244,7 +244,10 @@ export class Turns extends Combat {
     this.turnLog = newTurnLog();
     this.extraCombats = 0;
     this.clearSteps();
-    for (const [id, x] of this.grants) if ((x.until ?? Infinity) < this.turn || x.ends?.(this)) this.grants.delete(id);
+    for (const [id, x] of this.grants) {
+      const gone = x.ref && !this.same(x.ref);
+      if (gone || (x.until ?? Infinity) < this.turn || x.ends?.(this)) this.grants.delete(id);
+    }
     this.lasting = this.lasting.filter(lasting => !lasting.until(this));
     this.restrictions = this.restrictions.filter(rule => !rule.until(this));
     this.step = 'untap';
@@ -375,8 +378,7 @@ export class Turns extends Combat {
             if (!permanent.tapped || exerted || this.defOf(permanent).flags?.includes('noUntap')) continue;
             if (this.flagged('freeze').some(source => source.attached === permanent.id)) continue;
             if (this.untapBarred(permanent)) continue;
-            if (permanent.counters.stun) permanent.counters.stun -= 1;
-            else if (this.defOf(permanent).flags?.includes('mayStayTapped')) {
+            if (this.defOf(permanent).flags?.includes('mayStayTapped')) {
               this.queue.push(() =>
                 this.may(playerIndex, `Untap ${this.label(permanent)}?`, () => this.untap(permanent)),
               );

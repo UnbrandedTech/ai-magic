@@ -454,7 +454,7 @@ export const drawUpTo = (cardDef: CardDef, n: number, text: string) =>
 export const expend = (cardDef: CardDef, n: number, mode: Mode | Mode[]) =>
   cardDef.triggers.push(expends(n, [mode].flat()));
 // A triggered ability of the card that works while it is in a graveyard. `self` is { card, ctrl } there, and the
-// effect finds the card as ctx.ev.card.
+// effect finds the card as ctx.ev.card; game.same(ctx.ev.ref) says whether it is still that object in the graveyard.
 export const fromGraveyard = (cardDef: CardDef, on: string, mode: Mode | Mode[], when: Trigger['when']) => {
   cardDef.gyTrigs ??= [];
   cardDef.gyTrigs.push({ on, modes: [mode].flat(), when });

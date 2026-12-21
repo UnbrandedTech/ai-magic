@@ -228,11 +228,15 @@ export class Effects extends Zones {
         const { card } = permanent;
         const { token } = permanent;
         this.leave(permanent, 'exile');
-        if (!token) {
-          // A card "exiled with" the source, as its other abilities may call it.
+        // The object its card became in exile (CR 400.7): one that has left exile since, even to be exiled again,
+        // is a new object, which stays where it is when the source leaves.
+        const exiled = this.ref(card);
+        if (!token && exiled?.zone === 'exile') {
+          // A card "exiled with" the source, as its other abilities may call it, and "the exiled card".
           (src.held ??= []).push(card);
+          src.exiled = exiled;
           (src.onLeave ??= []).push(() => {
-            if (this.players[card.owner].exile.includes(card) && this.take(card)) this.enter(card, card.owner);
+            if (this.same(exiled) && this.take(card)) this.enter(card, card.owner);
           });
         }
         break;
@@ -1497,6 +1501,7 @@ export class Effects extends Zones {
         text: mode.text,
         ev: queued.ev,
         divide,
+        ...(self && { flips: self.flips ?? 0 }),
         ...(castX !== undefined && { x: castX }),
         ...(chosen && { chosen }),
       });

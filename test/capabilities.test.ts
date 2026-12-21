@@ -4289,3 +4289,89 @@ test('an ability that triggers on a permanent entering has the X the permanent w
   settle(game);
   assert.equal(game.players[0].life, 22);
 });
+
+// ------------------------------------------------------------------ object identity (CR 400.7), transforming, stun
+
+test('a graveyard trigger leaves its card alone once the card has left the graveyard, even to come back', () => {
+  const game = newGame('Plains');
+  const fear = makeCardIn(game, 0, 'graveyard', 'Fear of Infinity');
+  game.enter(game.newCard('Fear of Infinity', 0), 0);
+  until(game, x => x.stack.length > 0, 'the eerie trigger on the stack');
+  game.move(fear, 'exile');
+  game.move(fear, 'graveyard');
+  until(game, x => x.pending?.kind === 'choose' || (!x.stack.length && !x.trigQ.length), 'the trigger to resolve');
+  if (game.pending) ok(game, 0, { type: 'choose', ids: ['yes'] });
+  settle(game);
+  assert.deepEqual([game.whereIs(fear)?.name, game.stack.length], ['graveyard', 0]);
+});
+
+test("a card's own 'return this card from your graveyard' ability does nothing once the card has left and come back", () => {
+  const game = newGame('Plains');
+  lands(game, 0, 'Plains', 3);
+  const ghoul = makeCardIn(game, 0, 'graveyard', 'Blessed Ghoul');
+  ok(game, 0, { type: 'activate', permanent: ghoul.id });
+  game.move(ghoul, 'exile');
+  game.move(ghoul, 'graveyard');
+  settle(game);
+  assert.equal(game.whereIs(ghoul)?.name, 'graveyard');
+});
+
+test('a card exiled until its source leaves stays in exile once it has left exile and been exiled again', () => {
+  const game = newGame();
+  const source = put(game, 0, BEAR);
+  const bear = put(game, 0, BEAR);
+  game.exec({ op: 'exileUntil', t: 0 }, { ...ctxOf(0), source: source.id, targets: [bear.id] });
+  const exiled = bear.card;
+  assert.equal(game.whereIs(exiled)?.name, 'exile');
+  game.move(exiled, 'hand');
+  game.move(exiled, 'exile');
+  game.leave(source, 'graveyard');
+  settle(game);
+  assert.equal(game.whereIs(exiled)?.name, 'exile');
+  assert.equal(
+    game.battlefield.some((permanent: any) => permanent.card === exiled),
+    false,
+  );
+});
+
+test('a permission to play a card from a zone ends as the card leaves that zone, even if it comes back', () => {
+  const game = newGame('Mountain');
+  const shock = makeCardIn(game, 0, 'graveyard', 'Shock');
+  game.grant(shock, { by: 0, zone: 'graveyard', exile: true });
+  assert.equal(
+    game.permits(0).some((permit: any) => permit.c === shock),
+    true,
+  );
+  game.move(shock, 'hand');
+  game.move(shock, 'graveyard');
+  assert.equal(
+    game.permits(0).some((permit: any) => permit.c === shock),
+    false,
+  );
+  until(game, x => x.turn === 2, 'the next turn');
+  assert.equal(game.grants.has(shock.id), false);
+});
+
+test('an ability of a permanent does not transform it once it has transformed since the ability went on the stack', () => {
+  const game = newGame('Forest');
+  lands(game, 0, 'Forest', 1);
+  const brigid = put(game, 0, "Brigid, Clachan's Heart // Brigid, Doun's Mind");
+  until(game, x => x.turn === 3 && x.step === 'main1' && x.stack.length > 0, 'the first main phase trigger');
+  // Twice, so it shows its front face again: it has still transformed since (CR 701.28f).
+  game.transform(brigid);
+  game.transform(brigid);
+  until(game, x => x.pending?.kind === 'choose', 'the question to pay {G}');
+  ok(game, 0, { type: 'choose', ids: ['yes'] });
+  settle(game);
+  assert.deepEqual([brigid.flips, brigid.face], [2, undefined]);
+});
+
+test('an effect that untaps a permanent with a stun counter removes a stun counter instead (CR 122.1d)', () => {
+  const game = newGame();
+  const bear = put(game, 0, BEAR, { tapped: true });
+  bear.counters.stun = 1;
+  assert.equal(game.untap(bear), false);
+  assert.deepEqual([bear.tapped, bear.counters.stun], [true, 0]);
+  game.exec({ op: 'untap', t: 0 }, { ...ctxOf(0), targets: [bear.id] });
+  assert.equal(bear.tapped, false);
+});

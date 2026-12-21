@@ -154,7 +154,7 @@ export interface Aim {
 }
 // A permission an effect has handed out for one card. It holds while the card stays in that zone, and through the
 // turn numbered `until` when there is one.
-export type Grant = Terms & { by: number; zone: Zone; until?: number };
+export type Grant = Terms & { by: number; zone: Zone; until?: number; ref?: CardRef };
 // A permission as the casting code meets it: the card, the zone it sits in and the terms.
 export type Permit = Terms & { c: Card; zone: Card[]; once?: Perm }; // once: the permanent whose once-a-turn permission this uses
 export interface Perm {
@@ -190,6 +190,7 @@ export interface Perm {
   from?: Origin; // the zone its card entered the battlefield from, "stack" when it was cast; a token has none
   attached?: string;
   held?: Card[]; // cards exiled with this permanent
+  exiled?: CardRef; // the card it last exiled "until it leaves the battlefield", as the object it became in exile
   melded?: Card[]; // CR 712.4: the other cards of a melded permanent, whose own card is the first of them
   token: boolean;
   used: Record<string, number>;
@@ -199,6 +200,7 @@ export interface Perm {
   copies?: { as: string; perma: Boost[]; until?: (game: any) => boolean }[];
   uncopied?: { as?: string; face?: string };
   exerted?: boolean; // CR 701.39: it won't untap during its controller's next untap step
+  flips?: number; // how many times it has transformed (CR 701.28f)
   crafted?: Card[]; // the cards exiled to craft it (CR 702.167), kept on the permanent its card returned as
   ctrlChanges?: number; // how many times its controller has changed since it entered
   // Control-changing effects with a duration (see controlFor): who controls it while each lasts, latest last.
@@ -249,6 +251,7 @@ export interface StackItem {
   from?: Zone; // the zone it was cast from; a copy that was never cast has none
   noCounter?: boolean; // an effect says this spell can't be countered
   ev?: any; // the event that triggered it
+  flips?: number; // how many times its source had transformed as it was put on the stack (CR 701.28f)
   paid?: any; // what was given up to pay its cost
   divide?: number[]; // how its damage or counters are divided, one share per target
   manaFrom?: string[]; // ids of the permanents whose mana paid for it

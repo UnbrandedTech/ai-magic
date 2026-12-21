@@ -287,8 +287,7 @@ function finishCards() {
               after(line),
               [],
               fn((game, ctx) => {
-                const card = ctx.paid?.card;
-                if (card && game.players[card.owner].graveyard.includes(card)) game.move(card, 'hand');
+                if (game.same(ctx.paid?.ref)) game.move(ctx.paid.card, 'hand');
               }),
             ),
           ],
@@ -1859,16 +1858,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ green
 
-  defineCard('Bestial Bloodline', cardDef => {
-    // Nothing happens if the card has left the graveyard before the ability resolves.
-    cardDef.zoneAbs![0].ab.modes[0].effects = [
-      fn((game, ctx) => {
-        const card = ctx.paid?.card;
-        if (card && game.players[card.owner].graveyard.includes(card)) game.move(card, 'hand');
-      }),
-    ];
-  });
-
   defineCard("Agatha's Champion", cardDef =>
     bargainedEtb(
       cardDef,
@@ -2262,18 +2251,10 @@ function finishCards() {
   defineCard('Redtooth Vanguard', cardDef => {
     const text = rest(row(cardDef, 'Whenever'));
     const [, then] = text.split('. If you do, ');
-    // CR 400.7: the card as it was when the ability triggered, by the permanent that entered, so a card that left the
-    // graveyard and came back is a new object the ability can't return.
-    const stamps = new WeakMap<object, Map<any, number>>();
     cardDef.gyTrigs = [
       {
         on: 'enters',
-        when: (game, self, event) => {
-          if (event.perm.ctrl !== self.ctrl || !isEnchantment(game, event.perm)) return false;
-          const seen = stamps.get(event.perm) ?? new Map();
-          stamps.set(event.perm, seen.set(self.card, self.card.zc ?? 0));
-          return true;
-        },
+        when: (game, self, event) => event.perm.ctrl === self.ctrl && isEnchantment(game, event.perm),
         modes: [
           makeMode(
             text,
@@ -2284,9 +2265,7 @@ function finishCards() {
                 then,
                 [],
                 fn((game, ctx) => {
-                  const card = ctx.ev?.card;
-                  const stamp = card && stamps.get(ctx.ev.perm)?.get(card);
-                  if (stamp !== undefined && game.same({ card, zc: stamp, zone: 'graveyard' })) game.move(card, 'hand');
+                  if (game.same(ctx.ev.ref)) game.move(ctx.ev.card, 'hand');
                 }),
               ),
             ),

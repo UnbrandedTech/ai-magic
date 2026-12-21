@@ -160,12 +160,6 @@ function finishCards() {
   const prepSpell = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) => {
     cardDef.prep!.modes = [makeMode(cardDef.prep!.text, targets, ...effects)];
   };
-  // Untaps a permanent the way an effect does: a stun counter comes off instead.
-  const untap = (permanent: any) => {
-    if (!permanent.tapped) return;
-    if (permanent.counters.stun) permanent.counters.stun -= 1;
-    else permanent.tapped = false;
-  };
   // Exiles a permanent and returns its card to the battlefield under its owner's control.
   const flicker = (game: G, permanent: any, extra: any = {}) => {
     const { card, token } = permanent;
@@ -340,7 +334,7 @@ function finishCards() {
           ([id]: string[]) => {
             if (!game.here(permanent)) return;
             if (id === 'tap') game.tap(permanent);
-            else if (id === 'untap') untap(permanent);
+            else if (id === 'untap') game.untap(permanent);
           },
         );
       }),
@@ -931,7 +925,7 @@ function finishCards() {
           mana: manaOf(line),
           extra: {
             can: (game, holder, playerIndex) => fuel(game, holder.card, playerIndex).length > 0,
-            pay: (game, holder, playerIndex, paid, next) =>
+            pay: (game, holder, playerIndex, _paid, next) =>
               game.pickCards(
                 playerIndex,
                 'Choose an instant or sorcery card in your graveyard to exile.',
@@ -940,8 +934,6 @@ function finishCards() {
                 1,
                 ([card]: any[]) => {
                   game.move(card, 'exile');
-                  // CR 400.7: the card this ability returns is the one in the graveyard as it was activated.
-                  paid.ref = game.ref(holder.card);
                   next();
                 },
               ),
@@ -1673,17 +1665,10 @@ function finishCards() {
   // card has left the graveyard, even if it has come back since, so the card is remembered as it was activated.
   const fromGraveyard = (cardDef: CardDef, line: string, to: (game: G, ctx: Ctx) => void) => {
     cardDef.zoneAbs ??= [];
-    const remember = {
-      can: () => true,
-      pay: (game: G, holder: any, _playerIndex: number, paid: any, next: () => void) => {
-        paid.ref = game.ref(holder.card);
-        next();
-      },
-    };
     cardDef.zoneAbs.push({
       zone: 'graveyard',
       ab: {
-        cost: { mana: manaOf(line), extra: remember },
+        cost: { mana: manaOf(line) },
         text: line,
         modes: [
           makeMode(
@@ -1969,7 +1954,7 @@ function finishCards() {
             [],
             fn((game, ctx) => {
               const { card } = ctx.ev;
-              const buried = () => game.players[ctx.ctrl].graveyard.includes(card);
+              const buried = () => game.same(ctx.ev.ref);
               if (!buried() || !game.plan(ctx.ctrl, price)) return;
               game.may(ctx.ctrl, `Pay to return ${card.name} from your graveyard to your hand?`, () => {
                 const plan = game.plan(ctx.ctrl, price);

@@ -3539,8 +3539,7 @@ function finishCards() {
         rest(row(cardDef, 'sacrifice a Clue')),
         [],
         fn((game, ctx) => {
-          const { card } = ctx.ev;
-          if (game.players[card.owner].graveyard.includes(card)) game.move(card, 'hand');
+          if (game.same(ctx.ev.ref)) game.move(ctx.ev.card, 'hand');
         }),
       ),
       sacrificedA('Clue'),

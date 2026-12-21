@@ -240,23 +240,6 @@ function finishCards() {
     hooks(cardDef).check = (game, playerIndex, choice) =>
       prev?.(game, playerIndex, choice) ?? test(game, playerIndex, choice);
   };
-  // CR 701.28f: a face's own "transform ~" does nothing once the permanent has transformed since the ability
-  // triggered, which shows as it no longer having that face up. A front face's definition names its back.
-  const guardTransform = (cardDef: CardDef) => {
-    const onBack = !cardDef.back;
-    const guarded = fn((game, ctx) => {
-      const self = game.perm(ctx.source);
-      if (self && !!self.face === onBack) game.transform(self);
-    });
-    const swap = (effect: any): any => {
-      if (effect.op === 'transform' && effect.t === 'self') return guarded;
-      if (effect.op === 'ifDo' && effect.after) {
-        return { ...effect, after: { ...effect.after, effects: effect.after.effects.map(swap) } };
-      }
-      return effect;
-    };
-    for (const trigger of cardDef.triggers) for (const mode of trigger.modes) mode.effects = mode.effects.map(swap);
-  };
   // The targets of a resolving ability that are permanents, each once.
   const targetPerms = (game: G, ctx: Ctx) =>
     [...new Set(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
@@ -552,9 +535,8 @@ function finishCards() {
       // CR 605.1a: it is a mana ability, which does not use the stack.
       { mana: true },
     );
-    guardTransform(cardDef);
   });
-  defineCard("Brigid, Clachan's Heart // Brigid, Doun's Mind", guardTransform);
+  defineCard("Brigid, Clachan's Heart // Brigid, Doun's Mind", () => {});
   defineCard('Burdened Stoneback', cardDef => {
     entersWith(cardDef, 2);
     counterAbility(cardDef, 'Remove a counter', 1);
@@ -618,14 +600,7 @@ function finishCards() {
         ab: {
           cost: {
             mana: parseCost('{1}{W}'),
-            extra: {
-              ...blight2,
-              // The card as it is in the graveyard now: one that leaves and comes back is a new object (CR 400.7).
-              pay: (game: G, permanent: any, playerIndex: number, paid: any, next: () => void) => {
-                paid.ref = game.ref(paid.card);
-                blight2.pay(game, permanent, playerIndex, paid, next);
-              },
-            },
+            extra: blight2,
           },
           text: line,
           sorcery: true,
@@ -1634,8 +1609,7 @@ function finishCards() {
       ),
     ),
   );
-  defineCard('Grub, Notorious Auntie', guardTransform);
-  defineCard('Grub, Storied Matriarch // Grub, Notorious Auntie', guardTransform);
+  defineCard('Grub, Storied Matriarch // Grub, Notorious Auntie', () => {});
   defineCard('Gutsplitter Gang', cardDef =>
     trig(
       cardDef,
@@ -2455,7 +2429,6 @@ function finishCards() {
     return line.slice(line.indexOf('mill three'));
   };
   defineCard('Trystan, Penitent Culler', cardDef => {
-    guardTransform(cardDef);
     trig(
       cardDef,
       'transformed',
@@ -2491,7 +2464,6 @@ function finishCards() {
     );
     trig(cardDef, 'etb', mode);
     trig(cardDef, 'transformed', mode);
-    guardTransform(cardDef);
   });
   defineCard('Wildvine Pummeler', cardDef => {
     hooks(cardDef).less = (game, playerIndex) => vivid(game, playerIndex);
@@ -4328,9 +4300,8 @@ function finishCards() {
     );
     trig(back, 'transformed', mode);
     trig(back, 'main1', mode);
-    guardTransform(back);
   });
-  defineCard('Ashling, Rekindled // Ashling, Rimebound', guardTransform);
+  defineCard('Ashling, Rekindled // Ashling, Rimebound', () => {});
   defineCard("Morningtide's Light", cardDef => {
     const back = row(cardDef, 'At the beginning');
     spell(cardDef, {
@@ -4520,12 +4491,10 @@ function finishCards() {
         !permanent.token &&
         game.isCreature(permanent) && { kws: ['persist'] },
     );
-    guardTransform(cardDef);
   });
   defineCard('Eirdu, Carrier of Dawn // Isilu, Carrier of Twilight', cardDef => {
     hooks(cardDef).convoke = (_game, source, playerIndex, cast) =>
       playerIndex === source.ctrl && cast.types.includes('creature');
-    guardTransform(cardDef);
   });
 }
 

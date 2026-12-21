@@ -56,7 +56,7 @@ export class Actions extends Effects {
     for (const owner of this.players) {
       for (const zone of ['exile', 'graveyard'] as const) {
         for (const card of owner[zone]) {
-          const x = this.grants.get(card.id);
+          const x = this.granted(card);
           if (x?.by === playerIndex && x.zone === zone) out.push({ ...x, c: card, zone: owner[zone] });
         }
       }
@@ -72,7 +72,7 @@ export class Actions extends Effects {
       if (cardDef.gyCast) out.push({ c: card, zone: player.graveyard, spellOnly: true, ...cardDef.gyCast });
     }
     for (const card of player.exile) {
-      if (def(card.name).castFrom === 'exile' && !this.grants.has(card.id)) {
+      if (def(card.name).castFrom === 'exile' && !this.granted(card)) {
         out.push({ c: card, zone: player.exile, spellOnly: true });
       }
     }
@@ -1015,7 +1015,9 @@ export class Actions extends Effects {
       else if (ability.cost.card === 'bottom') destination = 'bottom';
       this.move(card, destination);
     }
-    const paid: any = { card, x };
+    // `ref` is the card as the object it is now (CR 400.7): an ability that returns "this card" finds it only while
+    // game.same(ctx.paid.ref) holds.
+    const paid: any = { card, x, ref: this.ref(card) };
     const push = () => {
       this.stack.push({
         id: this.newId('s'),
@@ -1146,6 +1148,7 @@ export class Actions extends Effects {
         paid,
         x: loyaltyX || x,
         divide,
+        flips: permanent.flips ?? 0,
         ...this.chosenOf(ability.modes, picked),
       });
       this.event(

@@ -658,9 +658,7 @@ function finishCards() {
               game.event(`${player.name} reveals ${top.name}.`);
               game.move(top, 'hand');
               token(game, ctx.ctrl, 'Food');
-              // CR 701.27f: it transforms only if it has not transformed since this ability triggered.
-              const self = game.perm(ctx.source);
-              if (self && !self.face) game.transform(self);
+              game.exec({ op: 'transform', t: 'self' }, ctx);
             },
           );
         }),
@@ -1094,9 +1092,7 @@ function finishCards() {
         row(cardDef, 'end step'),
         [],
         fn((game, ctx) => {
-          const self = game.perm(ctx.source);
-          // CR 701.28f: not if it has transformed since the ability triggered.
-          if (self && !self.face && full(game, ctx.ctrl)) game.transform(self);
+          if (full(game, ctx.ctrl)) game.exec({ op: 'transform', t: 'self' }, ctx);
         }),
       ),
       (game, self, event) => event.player === self.ctrl && full(game, self.ctrl),
@@ -1618,20 +1614,14 @@ function finishCards() {
     cardDef.gyTrigs = [
       {
         on: 'castNoncreature',
-        // The card as the object it is in the graveyard as this triggers is noted on the event (CR 400.7): one that
-        // has left the graveyard since, even to come back, is a new object this does not return.
-        when: (game, self, event) => {
-          if (event.player !== self.ctrl) return false;
-          (event.cieth ??= {})[self.card.id] = game.ref(self.card);
-          return true;
-        },
+        when: (_game, self, event) => event.player === self.ctrl,
         modes: [
           makeMode(
             line,
             [],
             fn((game, ctx) => {
               const { card } = ctx.ev;
-              const inGraveyard = () => game.same(ctx.ev.cieth?.[card.id]);
+              const inGraveyard = () => game.same(ctx.ev.ref);
               if (!inGraveyard() || !game.plan(ctx.ctrl, cost)) return;
               game.may(ctx.ctrl, `Pay {B} to return ${card.name} to your hand?`, () => {
                 game.pay(ctx.ctrl, game.plan(ctx.ctrl, cost));
@@ -1782,8 +1772,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const self = game.perm(ctx.source);
-          // It triggers only on the front face, so a back face up has transformed since (CR 701.28f).
-          if (self && !self.face) game.may(ctx.ctrl, `Transform ${game.label(self)}?`, () => game.transform(self));
+          if (self) game.may(ctx.ctrl, `Transform ${game.label(self)}?`, () => game.transform(self));
         }),
       ),
     );
@@ -3119,9 +3108,7 @@ function finishCards() {
         row(cardDef, 'first main phase'),
         [],
         fn((game, ctx) => {
-          const self = game.perm(ctx.source);
-          // CR 701.28f: not if it has transformed since the ability triggered.
-          if (self && !self.face && enough(game, ctx.ctrl)) game.transform(self);
+          if (enough(game, ctx.ctrl)) game.exec({ op: 'transform', t: 'self' }, ctx);
         }),
       ),
       (game, self, event) => event.player === self.ctrl && enough(game, self.ctrl),
@@ -5125,7 +5112,7 @@ function finishCards() {
             [],
             fn((game, ctx) => {
               const card = ctx.paid?.card;
-              if (card && game.players[card.owner].graveyard.includes(card) && game.take(card)) {
+              if (game.same(ctx.paid?.ref) && game.take(card)) {
                 game.enter(card, card.owner, { tapped: true, counters: { finality: 1 } });
               }
             }),
@@ -5423,8 +5410,7 @@ function finishCards() {
           const self = game.perm(ctx.source);
           if (!self || game.players[ctx.ctrl].life > STARTING_LIFE / 2) return;
           game.untap(self);
-          // CR 701.27f: it transforms only if it has not transformed since this ability triggered.
-          if (!self.face) game.transform(self);
+          game.exec({ op: 'transform', t: 'self' }, ctx);
         }),
       ),
       (_game, self, event) => {
@@ -5473,9 +5459,8 @@ function finishCards() {
         fn((game, ctx) => {
           if (!marked(game, ctx.ctrl)) return;
           makeTokens(game, ctx, 'Treasure');
-          const self = game.perm(ctx.source);
           const treasures = mine(game, ctx.ctrl, (x: any) => sub(game, x, 'Treasure')).length;
-          if (self && !self.face && treasures >= 3) game.transform(self);
+          if (treasures >= 3) game.exec({ op: 'transform', t: 'self' }, ctx);
         }),
       ),
       (game, self, event) => event.player === self.ctrl && marked(game, self.ctrl),

@@ -1316,8 +1316,7 @@ function finishCards() {
               after(text).replace(/ Activate only.*$/, ''),
               [],
               fn((game, ctx) => {
-                const card = ctx.paid?.card;
-                if (card && game.players[card.owner].graveyard.includes(card)) game.move(card, 'hand');
+                if (game.same(ctx.paid?.ref)) game.move(ctx.paid.card, 'hand');
               }),
             ),
           ],
@@ -2199,7 +2198,7 @@ function finishCards() {
               fn((game, ctx) => {
                 const card = ctx.paid?.card;
                 const host = game.perm(ctx.targets[0]);
-                if (!card || !host || !game.players[card.owner].graveyard.includes(card)) return;
+                if (!host || !game.same(ctx.paid?.ref)) return;
                 game.take(card);
                 game.enter(card, ctx.ctrl, { attachTo: host.id });
               }),
@@ -2279,7 +2278,7 @@ function finishCards() {
             [],
             fn((game, ctx) => {
               const { card } = ctx.ev;
-              const inYard = () => game.players[card.owner].graveyard.includes(card);
+              const inYard = () => game.same(ctx.ev.ref);
               if (!inYard() || !game.plan(ctx.ctrl, price)) return;
               game.may(ctx.ctrl, `Pay to return ${card.name} from your graveyard to your hand?`, () => {
                 const plan = game.plan(ctx.ctrl, price);
@@ -2543,7 +2542,7 @@ function finishCards() {
                 'Behold an Elf (choose an Elf you control or reveal an Elf card from your hand)?',
                 () => {
                   game.event(`${player.name} beholds an Elf.`);
-                  if (land && game.here(land)) land.tapped = false;
+                  if (land && game.here(land)) game.untap(land);
                 },
               );
             },

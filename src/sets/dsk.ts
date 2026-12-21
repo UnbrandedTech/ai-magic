@@ -282,7 +282,7 @@ function finishCards() {
               [],
               fn((game, ctx) => {
                 const { card } = ctx.paid;
-                if (game.whereIs(card)?.name === 'graveyard' && game.take(card)) {
+                if (game.same(ctx.paid.ref) && game.take(card)) {
                   game.enter(card, ctx.ctrl, { counters: { finality: 1 } });
                 }
               }),
@@ -1684,7 +1684,7 @@ function finishCards() {
           const [target] = targeted(game, ctx);
           if (!target) return;
           game.gainControl(target, ctx.ctrl, true);
-          target.tapped = false;
+          game.untap(target);
           eot(target, { kws: ['haste'] });
         }),
         { op: 'rummage' },
@@ -2280,7 +2280,7 @@ function finishCards() {
       [],
       fn((game, ctx) => {
         const { card } = ctx.ev;
-        if (game.whereIs(card)?.name !== 'graveyard') return;
+        if (!game.same(ctx.ev.ref)) return;
         game.may(ctx.ctrl, `Return ${card.name} from your graveyard to your hand?`, () => game.move(card, 'hand'));
       }),
     );

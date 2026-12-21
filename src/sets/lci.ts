@@ -1,5 +1,5 @@
 // The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces.
-import type { Activated, Boost, CardDef, Mode, TargetSpec } from '../cards.ts';
+import type { Activated, Boost, CardDef, Effect, Mode, TargetSpec } from '../cards.ts';
 import { blank, CARDS, craft, def, parseCost, TOKENS, tokenName } from '../cards.ts';
 import { crew, crewedBy, withCrew } from '../mechanics/crew.ts';
 import { giveRebound, givesRebound, rebound } from '../mechanics/rebound.ts';
@@ -130,18 +130,9 @@ function finishCards() {
         ),
     };
   };
-  // CR 701.28f: an ability of a front face transforms its permanent only if it has not transformed since the ability
-  // was put on the stack, which for these abilities means it still shows its front face.
-  // ponytail: a permanent that transformed twice in the meantime shows its front again and would transform.
-  const transformFront = (game: G, ctx: Ctx) => {
-    const self = game.perm(ctx.source);
-    if (self && !self.face) game.transform(self);
-  };
-  // The same for an ability of a back face, such as a Temple's: it transforms only while the back face still shows.
-  const transformBack = fn((game, ctx) => {
-    const self = game.perm(ctx.source);
-    if (self?.face) game.transform(self);
-  });
+  // "Transform ~", which does nothing once the permanent has transformed since the ability was put on the stack.
+  const TRANSFORM: Effect = { op: 'transform', t: 'self' };
+  const transformSelf = (game: G, ctx: Ctx) => game.exec(TRANSFORM, ctx);
 
   // ------------------------------------------------------------------ shared effects
 
@@ -2268,7 +2259,7 @@ function finishCards() {
           if (game.here(ctx.ev.perm)) eot(ctx.ev.perm, { kws: ['deathtouch', 'lifelink'] });
           if (!source) return;
           game.putCounters(source, 'dread', 1);
-          if ((source.counters.dread ?? 0) >= 3) transformFront(game, ctx);
+          if ((source.counters.dread ?? 0) >= 3) transformSelf(game, ctx);
         }),
       ),
       {
@@ -2303,7 +2294,7 @@ function finishCards() {
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
           if (permanent) eot(permanent, { p: 1, kws: ['haste'] });
-          if (artifacts(game, ctx.ctrl) >= 4) transformFront(game, ctx);
+          if (artifacts(game, ctx.ctrl) >= 4) transformSelf(game, ctx);
         }),
       ),
       { when: (game, source, event) => event.perm.ctrl === source.ctrl && game.hasType(event.perm, 'artifact') },
@@ -2388,7 +2379,7 @@ function finishCards() {
         cardDef,
         line,
         { mana: line.slice(0, line.indexOf(',')), tap: true },
-        makeMode(said(line), [], transformBack),
+        makeMode(said(line), [], TRANSFORM),
         { sorcery: true, only: (game: G, _permanent: any, me: number) => (test(game, me) ? null : why) },
       );
     });
@@ -2452,16 +2443,10 @@ function finishCards() {
       return [];
     };
     const line = row(cardDef, 'Transform');
-    ability(
-      cardDef,
-      line,
-      { mana: line.slice(0, line.indexOf(',')), tap: true },
-      makeMode(said(line), [], transformBack),
-      {
-        sorcery: true,
-        only: (_game: G, permanent: any) => (permanent.counters.time ? 'It still has a time counter on it.' : null),
-      },
-    );
+    ability(cardDef, line, { mana: line.slice(0, line.indexOf(',')), tap: true }, makeMode(said(line), [], TRANSFORM), {
+      sorcery: true,
+      only: (_game: G, permanent: any) => (permanent.counters.time ? 'It still has a time counter on it.' : null),
+    });
   });
   defineCard('Ojer Kaslem, Deepest Growth // Temple of Cultivation', cardDef =>
     trig(
@@ -4232,7 +4217,7 @@ function finishCards() {
           game.may(ctx.ctrl, `Tap ${n} untapped artifacts and/or creatures you control to transform it?`, () =>
             game.pickPerms(ctx.ctrl, `Choose ${n} to tap.`, untapped, n, n, (list: any[]) => {
               for (const permanent of list) game.tap(permanent);
-              transformFront(game, ctx);
+              transformSelf(game, ctx);
             }),
           );
         }),
@@ -4268,7 +4253,7 @@ function finishCards() {
       makeMode(
         row(cardDef, 'upkeep'),
         [],
-        fn((game, ctx) => deep(game, ctx.ctrl) && transformFront(game, ctx)),
+        fn((game, ctx) => deep(game, ctx.ctrl) && transformSelf(game, ctx)),
       ),
       { when: (game, self, event) => event.player === self.ctrl && deep(game, self.ctrl) },
     );
@@ -4767,9 +4752,7 @@ function finishCards() {
         row(cardDef, 'seven or more lands'),
         [],
         fn((game, ctx) => {
-          const self = game.perm(ctx.source);
-          // CR 701.27f: it transforms only if it has not transformed since this ability triggered.
-          if (self && !self.face && seven(game, ctx.ctrl)) game.transform(self);
+          if (seven(game, ctx.ctrl)) transformSelf(game, ctx);
         }),
       ),
       { when: (game, self, event) => event.perm.ctrl === self.ctrl && seven(game, self.ctrl) },

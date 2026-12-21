@@ -1500,7 +1500,7 @@ function finishCards() {
             [],
             fn((game, ctx) => {
               const held = ctx.paid?.card;
-              if (held && game.players[held.owner].graveyard.includes(held) && game.take(held)) {
+              if (game.same(ctx.paid?.ref) && game.take(held)) {
                 game.enter(held, ctx.ctrl, { counters: { finality: 1 } });
               }
             }),
@@ -1681,26 +1681,17 @@ function finishCards() {
   const vanilla = (cardDef: CardDef) => cardDef.types.includes('creature') && !cardDef.text.trim();
 
   card('Afterburner Expert', (cardDef, line) => {
-    // The object the card was in the graveyard as it triggered: one that has left since is a new object (CR 400.7).
-    const heardAt = new WeakMap<any, number>();
     cardDef.gyTrigs ??= [];
     cardDef.gyTrigs.push({
       on: 'exhaust',
-      when: (_game, held, event) => {
-        if (event.player !== held.ctrl) return false;
-        heardAt.set(held.card, held.card.zc ?? 0);
-        return true;
-      },
+      when: (_game, held, event) => event.player === held.ctrl,
       modes: [
         makeMode(
           rest(line('return this card from your graveyard')),
           [],
           fn((game, ctx) => {
             const held = ctx.ev.card;
-            const same = heardAt.get(held) === (held.zc ?? 0);
-            if (same && game.players[held.owner].graveyard.includes(held) && game.take(held)) {
-              game.enter(held, held.owner);
-            }
+            if (game.same(ctx.ev.ref) && game.take(held)) game.enter(held, held.owner);
           }),
         ),
       ],
@@ -2026,7 +2017,7 @@ function finishCards() {
         fn((game, ctx) => {
           // The permanent it enchanted as it last existed, if the Aura has left (CR 608.2h).
           const host = game.perm((self(game, ctx) ?? game.lki(ctx.source))?.attached);
-          if (host) host.tapped = false;
+          if (host) game.untap(host);
         }),
       ),
     );

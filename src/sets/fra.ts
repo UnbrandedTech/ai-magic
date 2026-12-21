@@ -510,7 +510,7 @@ function finishCards() {
             [],
             fn((game, ctx) => {
               const { card } = ctx.ev;
-              if (game.players[card.owner].graveyard.includes(card) && game.take(card)) game.enter(card, card.owner);
+              if (game.same(ctx.ev.ref) && game.take(card)) game.enter(card, card.owner);
             }),
           ),
         ],
@@ -603,7 +603,7 @@ function finishCards() {
             [],
             fn((game, ctx) => {
               const { card } = ctx.paid;
-              if (game.players[card.owner].graveyard.includes(card) && game.take(card)) {
+              if (game.same(ctx.paid.ref) && game.take(card)) {
                 game.enter(card, card.owner, other);
               }
             }),
@@ -634,7 +634,7 @@ function finishCards() {
           makeMode(
             lineWith(cardDef, 'each upkeep'),
             [],
-            fn((game, ctx) => game.move(ctx.ev.card, 'hand')),
+            fn((game, ctx) => game.same(ctx.ev.ref) && game.move(ctx.ev.card, 'hand')),
           ),
         ],
       },
@@ -2427,7 +2427,7 @@ function finishCards() {
         lineWith(cardDef, 'end step'),
         [],
         fn((game, ctx) => {
-          for (const permanent of mine(game, ctx.ctrl, x => x.token)) permanent.tapped = false;
+          for (const permanent of mine(game, ctx.ctrl, x => x.token)) game.untap(permanent);
         }),
       ),
     );
@@ -2572,7 +2572,7 @@ function finishCards() {
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
           if (!permanent) return;
-          permanent.tapped = false;
+          game.untap(permanent);
           eot(permanent, { kws: ["can't be blocked"] });
         }),
       ),

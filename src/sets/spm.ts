@@ -1794,14 +1794,7 @@ function finishCards() {
       ab: {
         cost: {
           mana: parseCost(manaIn(lineOf(cardDef, 2))),
-          // CR 400.7: the card it puts onto the battlefield is the one that was in the hand when it was activated.
-          extra: {
-            ...returnTapped,
-            pay: (game, self, playerIndex, paid, next) => {
-              paid.ref = game.ref(self.card);
-              returnTapped.pay(game, self, playerIndex, paid, next);
-            },
-          },
+          extra: returnTapped,
         },
         sorcery: true,
         text: lineOf(cardDef, 2),

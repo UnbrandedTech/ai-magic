@@ -1371,8 +1371,7 @@ function finishCards() {
             [],
             fn((game, ctx) => {
               const { card } = ctx.ev;
-              const me = game.players[ctx.ctrl];
-              if (!threshold(game, ctx.ctrl) || !me.graveyard.includes(card) || !game.plan(ctx.ctrl, cost)) return;
+              if (!threshold(game, ctx.ctrl) || !game.same(ctx.ev.ref) || !game.plan(ctx.ctrl, cost)) return;
               game.may(ctx.ctrl, `Pay {2}{B} to return ${card.name} to the battlefield tapped and attacking?`, () => {
                 game.pay(ctx.ctrl, game.plan(ctx.ctrl, cost));
                 if (!game.take(card)) return;

@@ -820,7 +820,7 @@ function finishCards() {
         const permanent = game.perm(ctx.targets[1]);
         if (!permanent) return;
         eot(permanent, { p: 1, kws: ['flying'] });
-        permanent.tapped = false;
+        game.untap(permanent);
       }),
     ),
   );
@@ -869,7 +869,7 @@ function finishCards() {
         row(cardDef, 'Whenever'),
         [],
         fn((game, ctx) => {
-          if (game.here(ctx.ev.perm)) ctx.ev.perm.tapped = false;
+          if (game.here(ctx.ev.perm)) game.untap(ctx.ev.perm);
           scry(game, ctx.ctrl, 1);
         }),
       ),
@@ -2066,7 +2066,7 @@ function finishCards() {
             (inner: G) => inner.turn > until || (inner.turn === until && inner.step === 'cleanup'),
           );
         } else game.gainControl(permanent, me, true);
-        permanent.tapped = false;
+        game.untap(permanent);
         eot(permanent, { kws: ['haste'] });
       }),
     ),
@@ -3551,7 +3551,7 @@ function finishCards() {
             fn((game, ctx) => {
               const me = ctx.ctrl;
               const { card } = ctx.paid;
-              if (!game.players[me].graveyard.includes(card) || !game.take(card)) return;
+              if (!game.same(ctx.paid.ref) || !game.take(card)) return;
               const soldier = game.enter(card, me, { counters: { finality: 1 } });
               const gear = mine(game, me, each => sub(game, each, 'Equipment') && !game.isCreature(each));
               game.pickPerms(me, 'You may attach an Equipment you control to him.', gear, 0, 1, ([chosen]: any[]) => {
@@ -4929,18 +4929,6 @@ function finishCards() {
       scripted(rest(row(cardDef, 'with deathtouch dies')).replace(/^e/, 'E')),
       (_game, self, event) => event.perm !== self && event.lki.ctrl === self.ctrl && event.lki.kws.has('deathtouch'),
     );
-  });
-
-  // ------------------------------------------------------------------ corrections to compiled cards
-
-  // CR 400.7: the card returns only if it is still in the graveyard; one exiled in response is a new object.
-  defineCard('Project Deathlok Soldier', cardDef => {
-    cardDef.zoneAbs![0].ab.modes[0].effects = [
-      fn((game, ctx) => {
-        const { card } = ctx.paid;
-        if (game.players[card.owner].graveyard.includes(card)) game.move(card, 'hand');
-      }),
-    ];
   });
 }
 

@@ -1446,6 +1446,7 @@ test('Sidequest: Card Collection does not transform back when it has transformed
   const quest = put(game, 0, 'Sidequest: Card Collection // Magicked Card');
   game.players[0].graveyard.push(...Array.from({ length: 8 }, () => makeCard(game, 0, 'Island')));
   game.emit('endStep', { player: 0 });
+  until(game, x => x.stack.length > 0, 'the trigger on the stack');
   game.transform(quest);
   settle(game);
   assert.equal(game.defOf(quest).name, 'Magicked Card');
@@ -1709,7 +1710,8 @@ test('Sidequest: Raise a Chocobo does not transform back if it transformed while
   const quest = put(game, 0, 'Sidequest: Raise a Chocobo // Black Chocobo');
   for (let i = 0; i < 4; i += 1) put(game, 0, 'Bird 2/2 landfall', { token: true });
   game.emit('main1', { player: 0 });
-  game.turnFace(quest, 'Black Chocobo');
+  until(game, x => x.stack.length > 0, 'the trigger on the stack');
+  game.transform(quest);
   settle(game);
   assert.equal(game.defOf(quest).name, 'Black Chocobo');
 });

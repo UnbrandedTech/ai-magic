@@ -3805,7 +3805,7 @@ function finishCards() {
           [],
           fn((game, ctx) => {
             const { card } = ctx.ev;
-            if (game.players[card.owner].graveyard.includes(card) && game.take(card)) game.enter(card, ctx.ctrl);
+            if (game.same(ctx.ev.ref) && game.take(card)) game.enter(card, ctx.ctrl);
           }),
         ),
       }),
