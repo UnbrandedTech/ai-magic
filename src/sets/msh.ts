@@ -1879,11 +1879,15 @@ function finishCards() {
         row(cardDef, 'Whenever'),
         [],
         fn((game, ctx) => {
-          // CR 603.4: "if he's equipped" is asked again as it resolves.
-          // ponytail: with Whiplash gone it counts no Equipment, though CR 608.2h would count what was attached as
-          // he left; last known information keeps no list of attachments.
+          // CR 603.4: "if he's equipped" is asked again as it resolves, and with Whiplash gone it counts the
+          // Equipment that was attached to him as he left (CR 608.2h).
           const self = game.perm(ctx.source);
-          const n = self ? gearOn(game, self).length : 0;
+          const was = (id: string) => game.perm(id) ?? game.lki(id);
+          const gone = (game.lki(ctx.source)?.attachments ?? []).filter((id: string) => {
+            const each = was(id);
+            return each && ('lki' in each ? each.types.includes('Equipment') : sub(game, each, 'Equipment'));
+          });
+          const n = self ? gearOn(game, self).length : gone.length;
           if (!n) return;
           game.life(1 - ctx.ctrl, -n);
           game.life(ctx.ctrl, n);
@@ -4929,25 +4933,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ corrections to compiled cards
 
-  // CR 608.2h: X is War Machine's power as it last existed if it has left before the trigger resolves.
-  defineCard('War Machine, Legacy of Iron', cardDef => {
-    cardDef.triggers[0].modes[0].effects = [
-      fn((game, ctx) => {
-        const self = game.perm(ctx.source);
-        const power = self ? game.power(self) : (game.lki(ctx.source)?.power ?? 0);
-        game.exec({ op: 'pump', t: 0, p: power, tt: 0, kws: [] }, ctx);
-      }),
-    ];
-  });
-  // CR 608.2h: "enchanted creature" is the one the Aura was attached to as it last existed, if it has left.
-  defineCard('Super Speed', cardDef => {
-    cardDef.triggers[0].modes[0].effects = [
-      fn((game, ctx) => {
-        const host = (game.perm(ctx.source) ?? game.lki(ctx.source))?.attached;
-        if (host) game.exec({ op: 'pump', t: 0, p: 0, tt: 0, kws: ['first strike'] }, { ...ctx, targets: [host] });
-      }),
-    ];
-  });
   // CR 400.7: the card returns only if it is still in the graveyard; one exiled in response is a new object.
   defineCard('Project Deathlok Soldier', cardDef => {
     cardDef.zoneAbs![0].ab.modes[0].effects = [

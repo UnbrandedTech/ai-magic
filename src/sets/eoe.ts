@@ -3213,23 +3213,6 @@ function finishCards() {
   }
 
   // Compiled cards the compiler read wrongly, corrected here.
-  // "Where X is this creature's power" reads its power as it last existed once it has left (CR 608.2h).
-  for (const name of ['Hemosymbic Mite', 'Ouroboroid']) {
-    card(name, cardDef => {
-      for (const mode of cardDef.triggers.flatMap(trigger => trigger.modes)) {
-        mode.effects = mode.effects.map(effect =>
-          Object.values(effect).includes('selfPower')
-            ? fn((game, ctx) => {
-                const self = game.perm(ctx.source);
-                const n = self ? game.power(self) : (game.lki(ctx.source)?.power ?? 0);
-                const fixed = Object.entries(effect).map(([key, value]) => [key, value === 'selfPower' ? n : value]);
-                game.run([Object.fromEntries(fixed)], ctx);
-              })
-            : effect,
-        );
-      }
-    });
-  }
   // ------------------------------------------------------------------ mana for artifacts, and what paid for a spell
 
   card('Steelswarm Operator', cardDef => {

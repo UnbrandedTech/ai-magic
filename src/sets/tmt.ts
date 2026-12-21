@@ -279,18 +279,6 @@ function finishCards() {
     );
   });
   defineCard('Triceraton Commander', cardDef => {
-    // The compiled enters trigger reads an X the engine does not give it, so its X is taken from how it was cast.
-    const made = cardDef.triggers.find(trigger => trigger.on === 'etb')!.modes[0];
-    cardDef.triggers = cardDef.triggers.filter(trigger => trigger.on !== 'etb');
-    trig(
-      cardDef,
-      'etb',
-      makeMode(
-        made.text,
-        [],
-        fn((game, ctx) => game.exec({ ...made.effects[0], n: ctx.ev.perm.cast?.x ?? 0 }, ctx)),
-      ),
-    );
     const line = row(cardDef, 'attacks');
     trig(
       cardDef,
@@ -1155,10 +1143,11 @@ function finishCards() {
         rest(row(cardDef, 'beginning of combat')),
         [],
         fn((game, ctx) => {
+          // Gone by now, it gets no counter, and the counters it had as it left are counted (CR 608.2h).
           const self = game.perm(ctx.source);
-          if (!self) return; // ponytail: gone before this resolves, the engine keeps no last-known counters to count
-          game.putCounters(self, '+1/+1', 1);
-          const count = Object.values(self.counters as Record<string, number>).reduce((total, n) => total + n, 0);
+          if (self) game.putCounters(self, '+1/+1', 1);
+          const counters: Record<string, number> = (self ?? game.lki(ctx.source))?.counters ?? {};
+          const count = Object.values(counters).reduce((total, n) => total + n, 0);
           game.draw(ctx.ctrl, count);
           game.life(ctx.ctrl, -count);
         }),

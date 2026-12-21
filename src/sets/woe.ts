@@ -3165,17 +3165,6 @@ function finishCards() {
       scripted(rest(row(cardDef, 'token')).replace(/^p/, 'P')),
       (_game, self, event) => event.perm.token && event.perm.ctrl === self.ctrl,
     );
-    // X is its power as it last existed if it has left before the trigger resolves (CR 608.2h).
-    const attack = cardDef.triggers.find(trigger => trigger.on === 'attacks');
-    if (!attack) throw new Error(`${cardDef.name}: the compiler made no attack trigger`);
-    attack.modes[0].effects = [
-      fn((game, ctx) => {
-        const target = game.perm(ctx.targets[0]);
-        const self = game.perm(ctx.source);
-        const n = self ? game.power(self) : (game.lki(ctx.source)?.power ?? 0);
-        if (target) eot(target, { p: n, t: n });
-      }),
-    ];
   });
 
   defineCard('Edgewall Inn', cardDef => {

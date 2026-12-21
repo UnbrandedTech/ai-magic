@@ -7,6 +7,7 @@ import {
   type Card,
   type Ctx,
   costText,
+  ENTER_EVENTS,
   type Perm,
   RuleError,
   type StackItem,
@@ -46,7 +47,8 @@ export class Effects extends Zones {
     const src = this.perm(ctx.source);
     let ref: string | null | undefined;
     if (effect.t === 'self') ref = ctx.source;
-    else if (effect.t === 'attached') ref = src?.attached;
+    // What an Aura or Equipment is attached to, or was as it last existed if it has left (CR 608.2h).
+    else if (effect.t === 'attached') ref = src ? src.attached : this.lki(ctx.source)?.attached;
     else if (effect.t !== undefined) ref = ctx.targets[effect.t];
     if (effect.t !== undefined && !ref) return; // target missing, illegal or not chosen
     const permanent = this.perm(ref);
@@ -173,9 +175,10 @@ export class Effects extends Zones {
               (!effect.artifactOnly || this.hasType(candidate, 'artifact')),
           );
         }
-        for (const candidate of who) {
-          candidate.mods.push({ p: this.amt(effect.p, ctx), t: this.amt(effect.tt, ctx), kws: effect.kws });
-        }
+        // Worked out once as it resolves, so a pump that counts the board does not grow as it goes (CR 608.2h).
+        const power = this.amt(effect.p, ctx);
+        const toughness = this.amt(effect.tt, ctx);
+        for (const candidate of who) candidate.mods.push({ p: power, t: toughness, kws: effect.kws });
         break;
       }
       case 'counters': {
@@ -1468,10 +1471,12 @@ export class Effects extends Zones {
     const queued = mine[0];
     this.trigQ.splice(this.trigQ.indexOf(queued), 1);
     const self = this.perm(queued.source);
-    const aim = { ev: queued.ev };
+    // CR 107.3m: a permanent's ability that triggers on its own entering has the X it was cast with.
+    const castX = ENTER_EVENTS.includes(queued.trig.on) && queued.ev?.perm === self ? self?.cast?.x : undefined;
+    const aim = { ev: queued.ev, x: castX };
     const printed = queued.trig.modes;
     const open = printed.filter(mode => !mode.ok || mode.ok(this, self, queued.ctrl, queued.ev));
-    const modes = open.map(mode => this.slotted(mode, self, queued.ctrl, queued.ev, undefined, queued.source, aim));
+    const modes = open.map(mode => this.slotted(mode, self, queued.ctrl, queued.ev, castX, queued.source, aim));
     if (!modes.length) return;
     const put = (mode: Mode, targets: (string | null)[], given?: any) => {
       const divide = this.shares(mode, targets, given, { ctrl: queued.ctrl, source: queued.source });
@@ -1492,6 +1497,7 @@ export class Effects extends Zones {
         text: mode.text,
         ev: queued.ev,
         divide,
+        ...(castX !== undefined && { x: castX }),
         ...(chosen && { chosen }),
       });
       this.event(

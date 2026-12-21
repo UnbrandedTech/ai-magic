@@ -1447,3 +1447,16 @@ test("Surveillance Room's filter ability is a mana ability", () => {
   castPaid(game, 0, 'Aegis Turtle');
   assert.equal(room.tapped, true);
 });
+
+test('Whiplash drains for the Equipment that was attached to him when he has left before his trigger resolves', () => {
+  const game = newGame('Plains');
+  const whiplash = put(game, 0, 'Whiplash, Vengeful Engineer');
+  put(game, 0, 'Iron Man Armor', { attachTo: whiplash.id });
+  until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
+  ok(game, 0, { type: 'declare_attackers', attackers: [whiplash.id] });
+  until(game, x => x.stack.some((item: any) => item.source === whiplash.id), 'his attack trigger');
+  game.destroy(whiplash);
+  settle(game);
+  assert.equal(game.players[1].life, 19);
+  assert.equal(game.players[0].life, 21);
+});

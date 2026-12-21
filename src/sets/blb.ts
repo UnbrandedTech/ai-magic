@@ -4498,24 +4498,6 @@ function finishCards() {
 
   // "Up to one other target creature" is a different creature from the first target.
   defineCard("Mabel's Mettle", distinct);
-  // CR 608.2h: X is the Captain's power as it last existed if it has left the battlefield by the time this resolves.
-  defineCard('Brambleguard Captain', cardDef => {
-    cardDef.triggers = [];
-    trig(
-      cardDef,
-      'combat',
-      makeMode(
-        rest(row(cardDef, 'beginning of combat')),
-        [battlefield('creature you control')],
-        fn((game, ctx) => {
-          const target = game.perm(ctx.targets[0]);
-          const self = game.perm(ctx.source);
-          const power = self ? game.power(self) : (game.lki(ctx.source)?.power ?? 0);
-          if (target) eot(target, { p: power });
-        }),
-      ),
-    );
-  });
 }
 
 export const blb: SetPlugin = {

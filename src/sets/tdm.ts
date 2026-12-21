@@ -991,19 +991,7 @@ function finishCards() {
   });
   defineCard('Ringing Strike Mastery', cardDef => {
     flag(cardDef, 'freeze');
-    // "Enchanted creature" is the one the Aura was on as it last existed, if it has left by then (CR 608.2h).
-    trig(
-      cardDef,
-      'etb',
-      makeMode(
-        rest(rowOf(cardDef, 'enters')),
-        [],
-        fn((game, ctx) => {
-          const host = game.perm((game.perm(ctx.source) ?? game.lki(ctx.source))?.attached);
-          if (host) game.tap(host, ctx.ctrl);
-        }),
-      ),
-    );
+    trig(cardDef, 'etb', makeMode(rest(rowOf(cardDef, 'enters')), [], { op: 'tap', t: 'attached' }));
     const given = rowOf(cardDef, 'Enchanted creature has').split('"')[1];
     GRANTED.set(cardDef.name, [
       {

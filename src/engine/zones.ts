@@ -750,6 +750,8 @@ export class Zones extends GameState {
         toughness: this.toughness(permanent),
         token: permanent.token,
         attached: permanent.attached,
+        counters: { ...permanent.counters },
+        attachments: this.battlefield.filter(each => each.attached === permanent.id).map(each => each.id),
       };
       this.departed.set(permanent.id, lki);
       // A finality counter, or "if it would die this turn, exile it instead".
@@ -960,13 +962,6 @@ export class Zones extends GameState {
     permanent.counters.shield -= 1;
     this.event(`${this.label(permanent)} loses a shield counter instead of being ${what}.`);
     return true;
-  }
-
-  // Last known information (CR 608.2h) of the permanents that have left the battlefield, by id (see leave()).
-  // ponytail: kept for the whole game, one small record per permanent that left; drop old ones if games get long.
-  protected departed = new Map<string, Lki>();
-  lki(id?: string | null): Lki | undefined {
-    return id ? this.departed.get(id) : undefined;
   }
 
   // Whether the source of a damage event (see hit()) was a creature, as it last existed if it has left.

@@ -1147,3 +1147,15 @@ test('Omni-Cheese Pizza adds its mana without using the stack', () => {
   castPaid(game, 0, 'Aegis Turtle');
   assert.equal(game.battlefield.includes(pizza), false, 'it was sacrificed for the blue mana');
 });
+
+test('Savanti Romero counts the counters it had as it left when it is gone before its trigger resolves', () => {
+  const game = newGame('Plains');
+  const savanti = put(game, 0, "Savanti Romero, Time's Exile");
+  savanti.counters['+1/+1'] = 2;
+  until(game, x => x.stack.some((item: any) => item.source === savanti.id), 'the beginning of combat trigger');
+  const before = game.players[0].hand.length;
+  game.destroy(savanti);
+  settle(game);
+  assert.equal(game.players[0].hand.length, before + 2);
+  assert.equal(game.players[0].life, 18);
+});

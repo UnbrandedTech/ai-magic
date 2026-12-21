@@ -2142,19 +2142,6 @@ function finishCards() {
     );
   }
   defineCard('Tyvar, the Pummeler', cardDef => {
-    // X is worked out once as the ability resolves (CR 608.2h), not again for each creature it pumps.
-    const pump = cardDef.activated.find(entry => entry.text.includes('greatest power'))!;
-    pump.modes = [
-      makeMode(
-        pump.modes[0].text,
-        [],
-        fn((game, ctx) => {
-          const team = creatures(game, ctx.ctrl);
-          const x = Math.max(0, ...team.map((permanent: any) => game.power(permanent)));
-          for (const permanent of team) eot(permanent, { p: x, t: x });
-        }),
-      ),
-    ];
     const text = row(cardDef, 'Tap another');
     const others = (game: G, permanent: any, playerIndex: number) =>
       creatures(game, playerIndex).filter((x: any) => x !== permanent && !x.tapped);

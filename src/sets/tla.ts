@@ -4417,11 +4417,12 @@ function finishCards() {
         line,
         [],
         fn((game, ctx) => {
+          // Gone by now, it gets no counter, and the counters it had as it left are counted (CR 608.2h).
           const me = game.perm(ctx.source);
-          if (!me) return;
-          game.putCounters(me, 'quest', 1);
+          if (me) game.putCounters(me, 'quest', 1);
           const { item } = ctx.ev;
-          if ((me.counters.quest ?? 0) < need || !game.stack.includes(item)) return;
+          const quest = (me ?? game.lki(ctx.source))?.counters.quest ?? 0;
+          if (quest < need || !game.stack.includes(item)) return;
           game.may(ctx.ctrl, `Copy ${item.name}?`, () => game.copyItem(item, ctx.ctrl));
         }),
       ),

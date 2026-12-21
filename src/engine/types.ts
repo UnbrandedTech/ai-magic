@@ -283,6 +283,8 @@ export interface Lki {
   toughness: number;
   token: boolean;
   attached?: string; // what it was attached to, for an Aura or Equipment
+  counters: Record<string, number>;
+  attachments: string[]; // ids of the Auras and Equipment that were attached to it
 }
 // A permanent that made mana, as it was when it made it, which outlasts the permanent (a Treasure is gone once it
 // pays). `types` holds its card types and subtypes then.

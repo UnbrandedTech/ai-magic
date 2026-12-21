@@ -22,6 +22,7 @@ import {
   describeTarget,
   err,
   type Grant,
+  type Lki,
   type LogEntry,
   type ManaSource,
   mulberry32,
@@ -356,6 +357,13 @@ export class GameState {
     return this.ids.get(id ?? '');
   }
 
+  // Last known information (CR 608.2h) of the permanents that have left the battlefield, by id (see Zones.leaveAll()).
+  // ponytail: kept for the whole game, one small record per permanent that left; drop old ones if games get long.
+  protected departed = new Map<string, Lki>();
+  lki(id?: string | null): Lki | undefined {
+    return id ? this.departed.get(id) : undefined;
+  }
+
   // What a spell is: the face it was cast as, or its card.
   spellDef(item: StackItem): CardDef {
     return def(item.face ?? item.card!.name);
@@ -670,7 +678,7 @@ export class GameState {
       case 'fed':
         return this.fed(me);
       case 'selfPower':
-        return src ? this.power(src) : 0;
+        return src ? this.power(src) : (this.lki(ctx.source)?.power ?? 0);
       case 'greatestPower':
         return Math.max(0, ...mine.map(permanent => this.power(permanent)));
       case 'handSize':

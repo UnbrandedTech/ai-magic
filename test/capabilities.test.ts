@@ -4223,3 +4223,69 @@ test('an Equipment that becomes a creature becomes unattached, and an Aura that 
   assert.ok(onBf(game, gear), 'the Equipment stays on the battlefield');
   assert.equal(onBf(game, charm), false);
 });
+
+// ------------------------------------------------------------------ last known information, and amounts worked out as an ability resolves
+
+test("an amount of the source's power reads it as it last existed once the source has left (CR 608.2h)", () => {
+  const game = newGame();
+  const big = put(game, 0, creature({ power: 5, toughness: 5 }));
+  const ctx = { ...ctxOf(0), source: big.id };
+  assert.equal(game.amt('selfPower', ctx), 5);
+  game.destroy(big);
+  assert.equal(game.amt('selfPower', ctx), 5, 'its power as it left');
+});
+
+test('"enchanted creature" is the one the Aura was attached to as it last existed, once the Aura has left', () => {
+  const game = newGame();
+  const bear = put(game, 0, BEAR);
+  const aura = card({ types: ['enchantment'], subtypes: ['Aura'], enchant: parseFilter('creature')! });
+  const charm = put(game, 0, aura, { attachTo: bear.id });
+  game.destroy(charm);
+  game.exec(
+    { op: 'pump', t: 'attached', p: 1, tt: 0, kws: ['first strike'] },
+    { ...ctxOf(0), source: charm.id, targets: [] },
+  );
+  assert.ok(game.kws(bear).has('first strike'));
+  assert.equal(game.power(bear), 3);
+});
+
+test('last known information keeps the counters a permanent had and what was attached to it', () => {
+  const game = newGame();
+  const bear = put(game, 0, BEAR);
+  game.putCounters(bear, '+1/+1', 2);
+  const gear = put(game, 0, card({ types: ['artifact'], subtypes: ['Equipment'] }), { attachTo: bear.id });
+  const aura = card({ types: ['enchantment'], subtypes: ['Aura'], enchant: parseFilter('creature')! });
+  const charm = put(game, 0, aura, { attachTo: bear.id });
+  put(game, 0, card({ types: ['artifact'], subtypes: ['Equipment'] }));
+  game.destroy(bear);
+  const was = game.lki(bear.id);
+  assert.deepEqual(was.counters, { '+1/+1': 2 });
+  assert.deepEqual(was.attachments, [gear.id, charm.id]);
+  bear.counters['+1/+1'] = 5;
+  assert.equal(was.counters['+1/+1'], 2, 'a copy, not the departed permanent’s own record');
+});
+
+test('a team pump whose amount counts the board works it out once, before any creature is pumped', () => {
+  const game = newGame();
+  const three = creature({ power: 3, toughness: 3 });
+  const team = [put(game, 0, three), put(game, 0, three)];
+  game.exec({ op: 'pump', team: true, p: 'greatestPower', tt: 'greatestPower', kws: [] }, ctxOf(0));
+  assert.deepEqual(
+    team.map(each => game.power(each)),
+    [6, 6],
+  );
+});
+
+test('an ability that triggers on a permanent entering has the X the permanent was cast with (CR 107.3m)', () => {
+  const game = newGame();
+  lands(game, 0, 'Forest', 2);
+  const gain = makeMode('Gain X life.', [], { op: 'life', n: 'X' });
+  const grown = hand(
+    game,
+    0,
+    creature({ cost: parseCost('{X}'), manaCost: '{X}', triggers: [{ on: 'etb', modes: [gain] }] }),
+  );
+  ok(game, 0, { type: 'cast', card: grown.id, x: 2 });
+  settle(game);
+  assert.equal(game.players[0].life, 22);
+});
