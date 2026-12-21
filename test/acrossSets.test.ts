@@ -809,3 +809,35 @@ test('a card that untaps lands removes a stun counter instead, and a search that
   assert.equal(alone.players[0].graveyard.length, 0);
   assert.equal(inZone(alone, 0, 'graveyard', 'Swamp'), false);
 });
+
+test('a land pays for a filter when only convoke, improvise or artifact-only mana could pay the rest of the spell', () => {
+  const boards: [string, string[]][] = [
+    ['Disruptor of Currents', ['Island', 'Mountain', 'Hidden Grotto', BEAR, BEAR, BEAR]],
+    [
+      'Ironheart, Clever Champion',
+      ['Forest', 'Forest', 'Hidden Grotto', 'Buster Sword', 'Buster Sword', 'Buster Sword'],
+    ],
+    ['Guidelight Optimizer', ['Forest', 'Isolinear Processor', 'Capital City']],
+  ];
+  for (const [name, board] of boards) {
+    const game = newGame();
+    for (const permanent of board) put(game, 0, permanent);
+    const spell = hand(game, 0, name);
+    const offer = game.legal(0).cast.find((entry: any) => entry.card === spell.id);
+    assert.ok(offer, `${name} is offered`);
+    const targets = offer.modes?.[0]?.targets.map((spec: any) => spec.candidates[0] ?? null) ?? [];
+    ok(game, 0, { type: 'cast', card: spell.id, mode: 0, targets });
+    assert.ok(
+      board.every(permanent => named(game, permanent).every((x: any) => x.tapped)),
+      `${name} takes every source`,
+    );
+  }
+});
+
+test('mana that paid for a filter in a plan that was given up still counts as spent on the spell', () => {
+  const game = newGame();
+  for (const name of ['Gilded Lotus', 'Hidden Grotto', 'Capital City']) put(game, 0, name);
+  put(game, 0, 'Treasure', { token: true });
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Wardens of the Cycle').id });
+  assert.equal(game.stack[0].spent.length, 4);
+});

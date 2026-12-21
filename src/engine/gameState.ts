@@ -1400,7 +1400,8 @@ export class GameState {
 
   // One try at a plan with these units, that pays no more than `spare` life. `payers` finds what may pay for a mana
   // ability's own cost: mana that may be spent on an ability of that permanent, which leaves out convoke, improvise
-  // and delve (CR 702.51a) and mana meant for the spell alone.
+  // and delve (CR 702.51a) and mana meant for the spell alone. `helpFirst` is the ability whose cost could not be
+  // paid in the order given, so this try has what can't pay for it pay for the spell first.
   private planWith(
     playerIndex: number,
     given: ManaPlan,
@@ -1408,7 +1409,9 @@ export class GameState {
     extra: number,
     spare: number,
     payers: (kin: ManaGroup) => { tags: string[]; units: ManaPlan },
+    helpFirst?: ManaGroup,
   ): ManaPlan | null {
+    for (const unit of given) unit.nested = undefined; // what an earlier try left
     let chosen = this.fit(given, cost, extra, []);
     if (!chosen) return null;
     // A mana ability that is used adds all of its units anyway, so they are spent first, which leaves the other
@@ -1421,19 +1424,21 @@ export class GameState {
     }
     // A mana ability with a cost of its own is paid for from the units left, which may be mana another ability in
     // the plan adds beyond what is needed. Only one level deep: such an ability is not paid for with another.
-    // ponytail: when that cost or the life cannot be paid, the plan is made again without that ability rather than
-    // searched for a better one.
+    // ponytail: when that cost cannot be paid, the plan is made again in one other order and then without that
+    // ability, rather than searched for a better one.
+    const same = (unit: ManaPlan[0], other: ManaPlan[0]) =>
+      unit.perm ? unit.perm === other.perm : unit.poolIdx === other.poolIdx;
     let life = 0;
     let known = given;
     for (const kin of new Set(chosen.flatMap(unit => (unit.group?.cost || unit.group?.life ? [unit.group] : [])))) {
       const { perm } = kin.units[0];
       life += kin.life ?? 0;
       let nested: ManaPlan | null = [];
+      let paying: ManaPlan = [];
       if (kin.cost) {
         const { tags, units } = payers(kin);
+        paying = units;
         const plain = (unit: ManaPlan[0]) => unit.perm !== perm && !unit.group?.cost && !unit.group?.life;
-        const same = (unit: ManaPlan[0], other: ManaPlan[0]) =>
-          unit.perm ? unit.perm === other.perm : unit.poolIdx === other.poolIdx;
         const spent = chosen;
         const beside = known.filter(
           unit =>
@@ -1451,6 +1456,13 @@ export class GameState {
           ...known.filter(unit => !added.some(other => same(unit, other))),
           ...fresh.filter(unit => added.some(other => same(unit, other))),
         ];
+      }
+      if (!nested && helpFirst !== kin) {
+        const able = (unit: ManaPlan[0]) =>
+          !unit.convoke && !unit.improvise && !unit.delve && paying.some(other => same(unit, other));
+        const order = [...given.filter(unit => !able(unit)), ...given.filter(able)];
+        const other = this.planWith(playerIndex, order, cost, extra, spare, payers, kin);
+        if (other) return other;
       }
       if (!nested || life > spare) {
         return this.planWith(
