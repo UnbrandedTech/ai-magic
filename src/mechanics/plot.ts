@@ -25,11 +25,14 @@ export const whenPlotted = (cardDef: CardDef, ...modes: Mode[]) => TRIGGERS.set(
 
 const plottedOn = (card: Card): number | undefined => (card as any).plotted;
 export const isPlotted = (game: any, card: Card) =>
-  plottedOn(card) !== undefined && game.players[card.owner].exile.includes(card);
+  plottedOn(card) !== undefined &&
+  (card as any).plottedAs === (card.zc ?? 0) &&
+  game.players[card.owner].exile.includes(card);
 
-// Makes a card that is already in its owner's exile plotted, and queues its "becomes plotted" ability.
+// Makes a card that is already in its owner's exile plotted, as the object it is there (CR 400.7), and queues its
+// "becomes plotted" ability.
 export function plotCard(game: any, card: Card) {
-  Object.assign(card, { plotted: game.turn });
+  Object.assign(card, { plotted: game.turn, plottedAs: card.zc ?? 0 });
   game.grants.delete(card.id);
   game.event(`${card.name} becomes plotted.`);
   const modes = TRIGGERS.get(def(card.name));
@@ -99,7 +102,7 @@ export const plot: Mechanic = {
     const card: Card | undefined = game.players[playerIndex].exile.find(
       (entry: Card) => (entry.id === action.card || entry.name === action.card) && isPlotted(game, entry),
     );
-    if (!card || game.grants.has(card.id)) return undefined;
+    if (!card || game.granted(card)) return undefined;
     return {
       card,
       zone: game.players[playerIndex].exile,

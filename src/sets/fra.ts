@@ -10,6 +10,7 @@ import {
   ability,
   after,
   battlefield,
+  bearerAttacks,
   blankWhile,
   boost,
   type Ctx,
@@ -26,6 +27,7 @@ import {
   hasCounter,
   hit,
   hooks,
+  insteadTokens,
   isLand,
   isPermanent,
   lookAtHand,
@@ -36,6 +38,7 @@ import {
   namedToken,
   names,
   OPP,
+  oneColorMana,
   onStack,
   pairs,
   sacOne,
@@ -246,12 +249,11 @@ function finishCards() {
         cardDef.text,
         [],
         fn((game, ctx) => {
-          // ponytail: Auras stay in the graveyard, because returning one needs a choice of what it enchants.
           const back = game.players[ctx.ctrl].graveyard.filter((card: any) => {
             const x = def(card.name);
-            return isPermanent(x) && !isLand(x) && !x.enchant;
+            return isPermanent(x) && !isLand(x);
           });
-          for (const card of back) if (game.take(card)) game.enter(card, ctx.ctrl);
+          game.enterAll(back.filter((card: any) => game.take(card)).map((card: any) => ({ card, ctrl: ctx.ctrl })));
         }),
       ),
     ),
@@ -483,10 +485,10 @@ function finishCards() {
           game.pickPerms(
             targetPlayer,
             'Sacrifice a creature or planeswalker with the greatest mana value.',
-            permanents.filter((permanent: any) => game.defOf(permanent).mv === top),
+            permanents.filter((permanent: any) => game.defOf(permanent).mv === top && game.canSacrifice(permanent)),
             1,
             1,
-            ([permanent]: any[]) => permanent && game.leave(permanent, 'graveyard'),
+            ([permanent]: any[]) => permanent && game.sacrifice(permanent),
           );
           game.life(ctx.ctrl, 2);
         }),
@@ -682,8 +684,11 @@ function finishCards() {
       ),
     ),
   );
-  tokenFx('Create a 5/5 red Dragon creature token with flying.');
-  defineCard('Draconic Visitor', cardDef => flag(cardDef, 'artifactTokensDragons'));
+  defineCard('Draconic Visitor', cardDef =>
+    insteadTokens(cardDef, tokenFx('Create a 5/5 red Dragon creature token with flying.').token, (game, spec) =>
+      game.tokenTypes(spec).includes('artifact'),
+    ),
+  );
   defineCard('Eardrum Rattler', cardDef =>
     ability(
       cardDef,
@@ -743,7 +748,7 @@ function finishCards() {
                 if (!game.here(tok)) return;
                 if (walkers(game, tok.ctrl).length) {
                   game.later(me, cardDef.name, 'Sacrifice the token if you control no planeswalker.', check);
-                } else game.leave(tok, 'graveyard');
+                } else game.sacrifice(tok);
               };
               game.later(me, cardDef.name, 'Sacrifice the token if you control no planeswalker.', check);
             });
@@ -788,7 +793,7 @@ function finishCards() {
             x.types.some(type => type === 'creature' || type === 'planeswalker'),
           );
           game.event(`${game.pname(me)} reveals ${names([...rest, ...found])}.`);
-          for (const card of found) game.enter(card, me);
+          game.enterAll(found.map((card: any) => ({ card, ctrl: me })));
           game.bottomRandom(me, rest);
         }),
       ),
@@ -928,8 +933,7 @@ function finishCards() {
         lineWith(cardDef, 'enters'),
         [],
         fn((game, ctx) => {
-          const source = game.perm(ctx.source);
-          const host = game.perm(source?.attached);
+          const host = game.perm((game.perm(ctx.source) ?? game.lki(ctx.source))?.attached);
           if (!host) return;
           game.tap(host);
           host.prepared = false;
@@ -951,7 +955,7 @@ function finishCards() {
         lineWith(cardDef, 'first main phase'),
         [],
         fn((game, ctx) => {
-          const n = game.perm(ctx.source)?.counters.charge ?? 0;
+          const n = (game.perm(ctx.source) ?? game.lki(ctx.source))?.counters.charge ?? 0;
           game.players[ctx.ctrl].pool.push(...Array.from({ length: n }, () => ['G']));
           if (n) game.event(`${game.pname(ctx.ctrl)} adds ${n} G mana.`);
         }),
@@ -995,9 +999,8 @@ function finishCards() {
   );
   defineCard("Hunter's Axe", cardDef => {
     cardDef.attach = { p: 2, t: 0, kws: [] };
-    trig(
+    bearerAttacks(
       cardDef,
-      'equippedAttacks',
       makeMode(
         lineWith(cardDef, 'Equipped creature').split('"')[1],
         [],
@@ -1157,8 +1160,7 @@ function finishCards() {
             0,
             1,
             ([permanent]: any[]) => {
-              if (!permanent) return;
-              game.leave(permanent, 'graveyard');
+              if (!permanent || !game.sacrifice(permanent)) return;
               search(game, ctx.ctrl, 'a planeswalker card', isWalker, card => game.enter(card, ctx.ctrl));
             },
           ),
@@ -1304,6 +1306,7 @@ function finishCards() {
       [],
       fn((game, ctx) => chooseColor(game, ctx.ctrl, color => addMana(game, ctx.ctrl, color, 3))),
     ),
+    { mana: true },
   );
   defineCard('Kwia Vigorbloom', cardDef =>
     trig(
@@ -1534,13 +1537,16 @@ function finishCards() {
           const back = !permanent.token && game.defOf(permanent).mv <= 3;
           game.leave(permanent, 'exile');
           if (!back || !game.take(card)) return;
-          const other = game.enter(card, ctx.ctrl, { tapped: true });
-          game.later(
-            ctx.ctrl,
-            cardDef.name,
-            `Exile ${card.name}.`,
-            () => game.here(other) && game.leave(other, 'exile'),
-          );
+          game.enter(card, ctx.ctrl, {
+            tapped: true,
+            afterEntering: (other: any) =>
+              game.later(
+                ctx.ctrl,
+                cardDef.name,
+                `Exile ${card.name}.`,
+                () => game.here(other) && game.leave(other, 'exile'),
+              ),
+          });
         }),
       ),
     ),
@@ -1613,8 +1619,7 @@ function finishCards() {
         { op: 'surveil', n: 1 },
         fn((game, ctx) => {
           const source = game.perm(ctx.source);
-          if (!source || game.players[ctx.ctrl].graveyard.length < 7) return;
-          game.leave(source, 'graveyard');
+          if (!source || game.players[ctx.ctrl].graveyard.length < 7 || !game.sacrifice(source)) return;
           burn(game, ctx, 1 - ctx.ctrl, 2);
           game.life(ctx.ctrl, 2);
         }),
@@ -2033,22 +2038,25 @@ function finishCards() {
       -2,
       [],
       fn((game, ctx) => {
-        let did = false;
+        // Each player chooses, and then the creatures are sacrificed at the same time.
+        const chosen: any[] = [];
         eachPlayer(
           ctx.ctrl,
           (playerIndex, next) => {
-            const cards = creatures(game, playerIndex);
+            const cards = creatures(game, playerIndex).filter((x: any) => game.canSacrifice(x));
             if (!cards.length) {
               next();
               return;
             }
             game.pickPerms(playerIndex, 'Sacrifice a creature.', cards, 1, 1, ([permanent]: any[]) => {
-              game.leave(permanent, 'graveyard');
-              did ||= playerIndex === ctx.ctrl;
+              chosen.push(permanent);
               next();
             });
           },
-          () => did && make(game, ctx, BEAST),
+          () => {
+            const gone = game.sacrificeAll(chosen);
+            if (gone.some((permanent: any) => permanent.ctrl === ctx.ctrl)) make(game, ctx, BEAST);
+          },
         );
       }),
     );
@@ -2348,7 +2356,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const me = game.players[ctx.ctrl];
-          const x = game.perm(ctx.source)?.cast?.x ?? 0;
+          const x = ctx.x ?? 0;
           const found = me.library.filter((card: any) => def(card.name).types.includes('land') && def(card.name).basic);
           const byName = [...new Map(found.map((card: any) => [card.name, card])).values()];
           game.pickCards(
@@ -2435,24 +2443,10 @@ function finishCards() {
   });
   // ponytail: this is an ordinary activated ability, so it uses the stack; the printed one is a mana ability.
   defineCard('Loot, the Nexus', cardDef =>
-    ability(
+    oneColorMana(
       cardDef,
       cardDef.text,
-      { tap: true },
-      makeMode(
-        after(cardDef.text),
-        [],
-        fn((game, ctx) =>
-          chooseColor(game, ctx.ctrl, color =>
-            addMana(
-              game,
-              ctx.ctrl,
-              color,
-              new Set(creatures(game, ctx.ctrl).map((permanent: any) => game.power(permanent))).size,
-            ),
-          ),
-        ),
-      ),
+      (game, permanent) => new Set(creatures(game, permanent.ctrl).map((x: any) => game.power(x))).size,
     ),
   );
   defineCard('Pia, Aether Ascetic', cardDef =>
@@ -2667,10 +2661,15 @@ function finishCards() {
         fn((game, ctx) => {
           const { card } = ctx.paid;
           const land = game.perm(ctx.targets[0]);
-          game.grant(card, { by: ctx.ctrl, zone: 'exile', spellOnly: true });
-          // The permission is used up when the card is cast from exile, which is also when the land's ability ends.
+          // The land's ability ends as the card is cast from exile, so it stays for good if the card, as the object it
+          // is there now, never is.
+          let cast = false;
+          const onUse = () => {
+            cast = true;
+          };
+          if (game.same(ctx.paid.ref)) game.grant(card, { by: ctx.ctrl, zone: 'exile', spellOnly: true, onUse });
           game.lasting.push({
-            until: (x: G) => !x.grants.has(card.id),
+            until: () => cast,
             boost: (permanent: any) => (permanent === land ? { p: 0, t: 0, kws: [], mana: [['C'], ['C']] } : undefined),
           });
         }),

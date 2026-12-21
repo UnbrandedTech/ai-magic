@@ -713,6 +713,18 @@ const singular = (plural: string) =>
   [plural.replace(/ies$/, 'y'), plural.replace(/ves$/, 'f'), plural.replace(/es$/, ''), plural.replace(/s$/, '')].find(
     word => word !== plural && SUBTYPES.has(word),
   ) ?? plural.replace(/s$/, '');
+// CR 702.108a: what prowess is, which the keyword alone does not do.
+const prowess = (): Trigger => ({
+  on: 'castNoncreature',
+  modes: [
+    {
+      text: '~ gets +1/+1 until end of turn.',
+      targets: [],
+      effects: [{ op: 'pump', t: 'self', p: 1, tt: 1, kws: [] }],
+    },
+  ],
+});
+
 export function tokenName(
   name: string,
   power: number,
@@ -737,6 +749,7 @@ export function tokenName(
     power,
     toughness,
     keywords: kws,
+    triggers: kws.includes('prowess') ? [prowess()] : [],
     typeLine: `Token ${type && `${type[0].toUpperCase()}${type.slice(1)} `}Creature — ${subtypes.join(' ')}`,
     text: kws.join(', '),
   };
@@ -1281,7 +1294,10 @@ function wardCost(text: string): CardDef['wardAlt'] | null {
       text: text.toLowerCase(),
       pay: (game, playerIndex, counter) => {
         const mine = game.battlefield.filter(
-          (permanent: any) => permanent.ctrl === playerIndex && game.matches(filter, permanent, playerIndex),
+          (permanent: any) =>
+            permanent.ctrl === playerIndex &&
+            game.matches(filter, permanent, playerIndex) &&
+            game.canSacrifice(permanent),
         );
         if (mine.length < n) {
           counter();
@@ -1298,7 +1314,7 @@ function wardCost(text: string): CardDef['wardAlt'] | null {
               counter();
               return;
             }
-            for (const id of ids) game.leave(game.perm(id), 'graveyard');
+            game.sacrificeAll(ids.map(id => game.perm(id)));
           },
           true,
         );
@@ -1697,6 +1713,7 @@ export function craft(text: string, mana: Cost, using: string | CraftWith): Acti
     }
     paid.card = permanent.card;
     game.leave(permanent, 'exile');
+    paid.ref = game.ref(permanent.card);
     next();
   };
   const opts = (list: CraftMaterial[]) => list.map(({ id, label }) => ({ id, label }));
@@ -2383,11 +2400,7 @@ function compile(rawCard: any): CardDef {
     }
     fail(line || 'modal');
   }
-  cardDef.keywords
-    .filter(k => k === 'prowess')
-    .forEach(() => {
-      cardDef.triggers.push({ on: 'castNoncreature', modes: [script('~ gets +1/+1 until end of turn.')!] });
-    });
+  if (cardDef.keywords.includes('prowess')) cardDef.triggers.push(prowess());
   if ((cardDef.types.includes('instant') || cardDef.types.includes('sorcery')) && !cardDef.modes) {
     fail('no spell effect');
   }

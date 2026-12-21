@@ -2460,7 +2460,7 @@ function finishCards() {
         fn((game, ctx) => {
           const { hit: found, rest: others } = game.digUntil(ctx.ctrl, isLand, 2);
           game.event(`${game.pname(ctx.ctrl)} reveals ${names([...found, ...others])}.`);
-          for (const land of found) game.enter(land, ctx.ctrl, { tapped: true });
+          game.enterAll(found.map((land: any) => ({ card: land, ctrl: ctx.ctrl, tapped: true })));
           game.bottomRandom(ctx.ctrl, others);
           const seeker = self(game, ctx);
           if (seeker) game.putCounters(seeker, '+1/+1', 1);
@@ -2576,7 +2576,7 @@ function finishCards() {
               relic(game, playerIndex).length,
               (ids: string[]) => {
                 Object.assign(paid, { count: ids.length });
-                for (const id of ids) game.leave(game.perm(id), 'graveyard');
+                game.sacrificeAll(ids.map(id => game.perm(id)));
                 next();
               },
               true,
@@ -2637,13 +2637,7 @@ function finishCards() {
   card('Night Market', (cardDef, line) => {
     line('As it enters, choose a color');
     Object.assign(cardDef, { entersTapped: true });
-    // A land is played and not cast, so the colour is asked for as soon as the land is on the battlefield.
-    hooks(cardDef).entering = (game, permanent) =>
-      game.queue.unshift(() =>
-        game.choose(permanent.ctrl, `Choose a color for ${cardDef.name}.`, COLORS, 1, 1, ([color]: string[]) => {
-          Object.assign(permanent, { note: color });
-        }),
-      );
+    noteAsEnters(cardDef, `Choose a color for ${cardDef.name}.`, () => COLORS);
     line('mana of the chosen color');
     cardDef.mana.push({ colors: ['chosen'] });
   });
@@ -2875,7 +2869,7 @@ function finishCards() {
         rest(line('tap enchanted permanent')),
         [],
         fn((game, ctx) => {
-          const host = game.perm(self(game, ctx)?.attached);
+          const host = game.perm((self(game, ctx) ?? game.lki(ctx.source))?.attached);
           if (host) game.tap(host);
         }),
       ),

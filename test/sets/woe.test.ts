@@ -960,7 +960,7 @@ test("The Apprentice's Folly makes Reflections that copy as Reflections and sacr
   game.putCounters(saga, 'lore', 1);
   settle(game);
   assert.deepEqual(named(game, 'Bear Cub'), [bear]);
-  assert.equal(game.players[0].stats.sacrificed, 2);
+  assert.equal(game.players[0].stats.sacrificed, 3, 'both Reflections, and the Saga at its last chapter');
 });
 
 test('Yenna attaches a copied Aura only where it could enchant, then untaps and scries', () => {

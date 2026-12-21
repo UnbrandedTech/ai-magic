@@ -17,6 +17,7 @@ import {
   after,
   anyNumber,
   battlefield,
+  bearerAttacks,
   boost,
   both,
   type Ctx,
@@ -43,6 +44,7 @@ import {
   mine,
   namedToken,
   names,
+  noteAsEnters,
   OPP,
   onStack,
   pairs,
@@ -1990,12 +1992,14 @@ function finishCards() {
           0,
           top.length,
           (cards: any[]) => {
-            const put = cards.map(card => {
-              top.splice(top.indexOf(card), 1);
-              return game.enter(card, ctx.ctrl);
-            });
+            const put: any[] = [];
+            const afterEntering = (worn: any) => {
+              put.push(worn);
+            };
+            for (const card of cards) top.splice(top.indexOf(card), 1);
+            game.enterAll(cards.map(card => ({ card, ctrl: ctx.ctrl, afterEntering })));
             game.bottomRandom(ctx.ctrl, top);
-            if (!put.length) return;
+            if (!cards.length) return;
             reflex(
               game,
               ctx,
@@ -2128,18 +2132,20 @@ function finishCards() {
         const milled = game.mill(ctx.ctrl, 4);
         game.event(`${player.name} shuffles their library and mills ${names(milled)}.`);
         // Only the creature cards that reached the graveyard were milled "this way", not those exiled instead.
-        const entered = milled
-          .filter(
-            (card: any) =>
-              def(card.name).types.includes('creature') &&
-              game.players[card.owner].graveyard.includes(card) &&
-              game.take(card),
-          )
-          .map((card: any) => game.enter(card, ctx.ctrl));
-        for (const permanent of entered) {
-          permanent.perma = [...(permanent.perma ?? []), { p: 0, t: 0, kws: ['haste'] }];
-        }
-        if (!entered.length) return;
+        const landed = milled.filter(
+          (card: any) =>
+            def(card.name).types.includes('creature') &&
+            game.players[card.owner].graveyard.includes(card) &&
+            game.take(card),
+        );
+        const entered: any[] = [];
+        const afterEntering = (permanent: any) => {
+          entered.push(permanent);
+        };
+        game.enterAll(
+          landed.map((card: any) => ({ card, ctrl: ctx.ctrl, perma: [{ kws: ['haste'] }], afterEntering })),
+        );
+        if (!landed.length) return;
         game.later(ctx.ctrl, cardDef.name, "Return those creatures to their owner's hand.", () => {
           for (const permanent of entered) if (game.here(permanent)) game.leave(permanent, 'hand');
         });
@@ -3154,9 +3160,8 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
-          for (const card of player.graveyard.filter((each: any) => isLand(def(each.name)))) {
-            if (game.take(card)) game.enter(card, ctx.ctrl, { tapped: true });
-          }
+          const lands = player.graveyard.filter((each: any) => isLand(def(each.name)) && game.take(each));
+          game.enterAll(lands.map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })));
         }),
       ),
     );
@@ -3178,15 +3183,13 @@ function finishCards() {
     job(cardDef, 0, 0, [], 'Shaman');
     cardDef.equip = parseCost(said(row(cardDef, 'Equip {')));
     const line = row(cardDef, 'Equipped creature');
-    trig(
+    bearerAttacks(
       cardDef,
-      'equippedAttacks',
       makeMode(
         line.slice(line.indexOf('"') + 1, line.lastIndexOf('"')),
         [],
         fn((game, ctx) => {
-          // The ability is the equipped creature's, so "you" is whoever controls that creature.
-          const me = ctx.ev.perm.ctrl;
+          const me = ctx.ctrl;
           game.pickCards(
             me,
             'Choose a creature card from your hand to put onto the battlefield, or nothing. An enchantment card enters tapped and attacking.',
@@ -3196,10 +3199,16 @@ function finishCards() {
             ([card]: any[]) => {
               if (!card || !game.take(card)) return;
               const enchantment = def(card.name).types.includes('enchantment');
-              const permanent = game.enter(card, me, { tapped: enchantment });
-              if (!enchantment || !game.combat) return;
-              game.combat.attackers.push({ id: permanent.id, blockers: [], blocked: game.step !== 'declareAttackers' });
-              game.event(`${game.label(permanent)} enters tapped and attacking.`);
+              const afterEntering = (permanent: any) => {
+                if (!enchantment || !game.combat) return;
+                game.combat.attackers.push({
+                  id: permanent.id,
+                  blockers: [],
+                  blocked: game.step !== 'declareAttackers',
+                });
+                game.event(`${game.label(permanent)} enters tapped and attacking.`);
+              };
+              game.enter(card, me, { tapped: enchantment, afterEntering });
             },
           );
         }),
@@ -3344,7 +3353,7 @@ function finishCards() {
                 0,
                 left.length,
                 (landed: any[]) => {
-                  for (const card of landed) game.enter(card, ctx.ctrl, { tapped: true });
+                  game.enterAll(landed.map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })));
                   for (const card of left) if (!landed.includes(card)) game.bury(card);
                 },
               );
@@ -4383,14 +4392,7 @@ function finishCards() {
   );
   defineCard('Crossroads Village', cardDef => {
     cardDef.entersTapped = true;
-    const colors = ['W', 'U', 'B', 'R', 'G'].map(code => ({ id: code, label: code }));
-    // A land is played and not cast, so the color is asked for as soon as the land is on the battlefield.
-    hooks(cardDef).entering = (game, permanent) =>
-      game.queue.unshift(() =>
-        game.choose(permanent.ctrl, `Choose a color for ${cardDef.name}.`, colors, 1, 1, ([color]: string[]) => {
-          Object.assign(permanent, { note: color });
-        }),
-      );
+    noteAsEnters(cardDef, `Choose a color for ${cardDef.name}.`, () => ['W', 'U', 'B', 'R', 'G']);
     cardDef.mana.push({ colors: ['chosen'] });
   });
   defineCard('Eden, Seat of the Sanctum', cardDef => {
@@ -5460,7 +5462,7 @@ function finishCards() {
           const order = [game.active, 1 - game.active];
           const ask = (i: number) => {
             if (i >= order.length) {
-              for (const permanent of chosen) if (game.here(permanent)) game.sacrifice(permanent);
+              game.sacrificeAll(chosen.filter((each: any) => game.here(each)));
               return;
             }
             const who = order[i];
@@ -5469,7 +5471,7 @@ function finishCards() {
             game.pickPerms(
               who,
               `Choose ${n} non-God creature(s) you control to sacrifice.`,
-              pool,
+              pool.filter((x: any) => game.canSacrifice(x)),
               n,
               n,
               (picked: any[]) => {
@@ -5572,7 +5574,7 @@ function finishCards() {
       ),
     );
     const two = +(['one', 'two', 'three'].indexOf(draw.match(/Sacrifice (\w+) artifacts/)![1]) + 1);
-    const yours = (game: G, me: number) => artifacts(game, me);
+    const yours = (game: G, me: number) => artifacts(game, me).filter((x: any) => game.canSacrifice(x));
     // ponytail: the engine pays the mana first and keeps a Treasure it sacrifices for mana out of this cost (see
     // affordable() in actions.ts); a player who wants other artifacts spent names the mana sources with "mana".
     ability(
@@ -5585,7 +5587,7 @@ function finishCards() {
           can: (game: G, _permanent: any, me: number) => yours(game, me).length >= two,
           pay: (game: G, _permanent: any, me: number, _paid: any, next: () => void) =>
             game.pickPerms(me, `Choose ${two} artifacts to sacrifice.`, yours(game, me), two, two, (list: any[]) => {
-              for (const permanent of list) game.sacrifice(permanent);
+              game.sacrificeAll(list);
               next();
             }),
         },

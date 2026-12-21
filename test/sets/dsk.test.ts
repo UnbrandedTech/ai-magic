@@ -208,8 +208,9 @@ test('a Verge makes its second colour only beside the right land, and a slow lan
   assert.deepEqual(colors().sort(), ['B', 'R']);
   assert.equal(put(game, 0, 'Razortrap Gorge', { tapped: true }).tapped, true);
   assert.equal(game.enter(makeCard(game, 0, 'Razortrap Gorge'), 0).tapped, true);
-  const lair = game.enter(makeCard(game, 0, "Valgavoth's Lair"), 0);
+  game.enter(makeCard(game, 0, "Valgavoth's Lair"), 0);
   answer(game, 'R');
+  const lair = game.battlefield.at(-1);
   assert.deepEqual([lair.tapped, lair.note], [true, 'R']);
   game.players[1].life = 13;
   assert.equal(game.enter(makeCard(game, 0, 'Razortrap Gorge'), 0).tapped, false);

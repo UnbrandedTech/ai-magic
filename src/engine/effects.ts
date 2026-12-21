@@ -13,7 +13,7 @@ import {
   type StackItem,
   type TokenSpec,
 } from './types.ts';
-import { type Source, Zones } from './zones.ts';
+import { type EnterEntry, type Source, Zones } from './zones.ts';
 
 // The exceptions of a copy effect (CR 707.9): any part of the card in place of what the copy would have, and in
 // `also` what it has in addition to the copied types, subtypes, keywords and abilities.
@@ -32,6 +32,11 @@ export class Effects extends Zones {
   // has left the battlefield (CR 608.2h), or the card of the spell. Every effect that deals damage passes this on.
   dealer(ctx: Ctx): Source | undefined {
     return this.perm(ctx.source) ?? this.lki(ctx.source) ?? (ctx.item?.card ? this.spellDef(ctx.item) : undefined);
+  }
+
+  // The different permanents in these target slots.
+  protected slotPerms(slots: number[], ctx: Ctx) {
+    return [...new Set(slots.map(i => this.perm(ctx.targets[i])))].filter(permanent => !!permanent);
   }
 
   protected exec(effect: Effect, ctx: Ctx) {
@@ -68,15 +73,20 @@ export class Effects extends Zones {
     const needPerm =
       ['destroy', 'exile', 'bounce', 'tap', 'stun', 'attach', 'fight'].includes(effect.op) ||
       (['pump', 'counters', 'untap'].includes(effect.op) && !effect.team && !effect.filter);
-    if (needPerm && !permanent) return;
+    if (needPerm && !permanent && !effect.ts) return;
     switch (effect.op) {
+      // `ts` (a list of target positions in place of `t`), here and for 'bounce', is every one of those targets at the
+      // same time: "destroy up to three target creatures".
       case 'destroy':
-        ctx.lastCtrl = permanent!.ctrl;
-        this.destroy(permanent!);
+        if (effect.ts) this.destroyAll(this.slotPerms(effect.ts, ctx));
+        else {
+          ctx.lastCtrl = permanent!.ctrl;
+          this.destroy(permanent!);
+        }
         break;
       case 'exile':
-        if (src && !permanent!.token) (src.held ??= []).push(permanent!.card);
         this.leave(permanent!, 'exile');
+        if (src && !permanent!.token) this.hold(src, permanent!.card);
         break;
       case 'fn':
         effect.fn(this, ctx);
@@ -84,7 +94,7 @@ export class Effects extends Zones {
       case 'returnHeld':
         this.enterAll(
           (src?.held?.splice(0) ?? [])
-            .filter(card => this.players[card.owner].exile.includes(card))
+            .filter(card => this.stillHeld(src!, card) && this.take(card))
             .map(card => ({ card, ctrl: card.owner })),
         );
         break;
@@ -97,7 +107,7 @@ export class Effects extends Zones {
               1,
             );
             player.exile.push(card);
-            if (src) (src.held ??= []).push(card);
+            if (src) this.hold(src, card);
             this.event(`${player.name} exiles ${card.name} from their hand.`);
           });
         }
@@ -123,7 +133,8 @@ export class Effects extends Zones {
         }
         break;
       case 'bounce':
-        this.leave(permanent!, 'hand');
+        if (effect.ts) this.leaveAll(this.slotPerms(effect.ts, ctx).map(perm => ({ perm, to: 'hand' })));
+        else this.leave(permanent!, 'hand');
         break;
       case 'tap':
         this.tap(permanent!, me);
@@ -233,7 +244,7 @@ export class Effects extends Zones {
         const exiled = this.ref(card);
         if (!token && exiled?.zone === 'exile') {
           // A card "exiled with" the source, as its other abilities may call it, and "the exiled card".
-          (src.held ??= []).push(card);
+          this.hold(src, card);
           src.exiled = exiled;
           (src.onLeave ??= []).push(() => {
             if (this.same(exiled) && this.take(card)) this.enter(card, card.owner);
@@ -288,11 +299,9 @@ export class Effects extends Zones {
             name: ctx.name,
             text: `${effect.how === 'exile' ? 'Exile' : 'Sacrifice'} the token(s) made earlier this turn.`,
             fn: () => {
-              for (const candidate of made) {
-                if (!this.here(candidate)) continue;
-                if (effect.how === 'exile') this.leave(candidate, 'exile');
-                else this.sacrifice(candidate);
-              }
+              const still = made.filter(candidate => this.here(candidate));
+              if (effect.how === 'exile') this.leaveAll(still.map(perm => ({ perm, to: 'exile' })));
+              else this.sacrificeAll(still);
             },
           });
         }
@@ -465,16 +474,19 @@ export class Effects extends Zones {
         this.damagePerm(permanent!, secondPower, secondKeywords, blocker.ctrl, blocker);
         break;
       }
-      case 'sacrifice':
+      case 'sacrifice': {
+        // CR 101.4: the players choose in turn order, and then what they chose is sacrificed at the same time.
+        const chosen: Perm[] = [];
+        const order = [...each].sort((one, two) => +(two === this.active) - +(one === this.active));
         this.queue.unshift(
-          ...each.map(i => () => {
+          ...order.map(i => () => {
             const mine = this.battlefield.filter(
               candidate =>
                 candidate.ctrl === i &&
                 this.matches({ ...effect.filter, ctrl: undefined }, candidate, i) &&
                 this.canSacrifice(candidate),
             );
-            if (mine.length === 1) this.sacrifice(mine[0]);
+            if (mine.length === 1) chosen.push(mine[0]);
             else if (mine.length) {
               this.choose(
                 i,
@@ -482,12 +494,18 @@ export class Effects extends Zones {
                 mine.map(candidate => ({ id: candidate.id, label: this.defOf(candidate).name })),
                 1,
                 1,
-                ([id]) => this.sacrifice(this.perm(id)!),
+                ([id]) => {
+                  chosen.push(this.perm(id)!);
+                },
               );
             }
           }),
+          () => {
+            this.sacrificeAll(chosen);
+          },
         );
         break;
+      }
       case 'mana': {
         // `oneColor`: all of it is of one colour, which its player chooses as it is added.
         if (effect.oneColor) {
@@ -667,7 +685,7 @@ export class Effects extends Zones {
     }
     this.replaceTokens(ctrl, wanted, [], final => {
       this.bump(ctrl, 'tokenEvents');
-      for (const spec of final) for (let i = 0; i < spec.n; i += 1) this.makeToken(ctrl, spec, made);
+      this.enterAll(final.flatMap(spec => Array.from({ length: spec.n }, () => this.tokenEntry(ctrl, spec, made))));
       then?.(made);
     });
     return made;
@@ -751,10 +769,10 @@ export class Effects extends Zones {
     return [...(spec.except?.types ?? def(name).types), ...(spec.except?.also?.types ?? [])];
   }
 
-  // One token of the spec, entering the battlefield; see copyToken for what a copy has. It joins `made` once it has
+  // One token of the spec as it enters the battlefield; see copyToken for what a copy has. It joins `made` once it has
   // entered, which for a token that asks a question as it enters is once that is answered, and then its spec's own
   // `afterEntering` sees it.
-  protected makeToken(ctrl: number, spec: TokenSpec, made: Perm[]) {
+  protected tokenEntry(ctrl: number, spec: TokenSpec, made: Perm[]): EnterEntry {
     const of = spec.copyOf;
     const name = this.specName(spec);
     // The exceptions a copied permanent entered with are part of what is copied (CR 707.9b).
@@ -766,17 +784,21 @@ export class Effects extends Zones {
       ...copied,
       ...(spec.kws?.length ? [{ p: 0, t: 0, kws: spec.kws }] : []),
     ];
-    this.enter(this.newCard(spec.except ? this.copyDef(name, spec.except) : name, ctrl), ctrl, {
+    // "Except it isn't legendary" is one of those exceptions too.
+    const nonLegend = spec.nonLegend || (typeof of === 'object' && of.nonLegend);
+    return {
       ...spec.opts,
+      card: this.newCard(spec.except ? this.copyDef(name, spec.except) : name, ctrl),
+      ctrl,
       token: true,
       ...(spec.tapped !== undefined && { tapped: spec.tapped }),
       ...(spec.counters && { counters: spec.counters }),
-      ...(of !== undefined && { perma: perma.length ? perma : undefined, nonLegend: spec.nonLegend }),
+      ...(of !== undefined && { perma: perma.length ? perma : undefined, nonLegend }),
       afterEntering: (permanent: Perm) => {
         made.push(permanent);
         after?.(permanent);
       },
-    });
+    };
   }
 
   // A triggered ability an effect sets up that lasts through turn `until` (this turn without one). With modes it
@@ -945,7 +967,7 @@ export class Effects extends Zones {
       prompt: `You copied ${item.name}. Choose the copy's targets; send the original's (${item.targets.join(', ')}) to keep them.`,
       data: { modes: [view] },
       answer: answer => {
-        copy.targets = this.checkTargets(item.mode, answer.targets, playerIndex, source, aim);
+        copy.targets = this.checkTargets(item.mode, answer.targets, playerIndex, source, aim, item.targets);
         this.wardTriggers(copy);
       },
     };
@@ -1107,11 +1129,12 @@ export class Effects extends Zones {
     const name = typeof of === 'string' ? of : (of.face ?? of.as ?? of.card.name);
     const perma =
       typeof of === 'string' ? [] : (of.perma ?? []).filter(boost => boost.copiable).map(boost => ({ ...boost }));
+    const except = typeof of === 'object' && of.nonLegend ? { legendary: false, ...options.except } : options.except;
     const was = this.label(permanent);
     if (!permanent.copies?.length) permanent.uncopied = { as: permanent.as, face: permanent.face };
     permanent.copies = [
       ...(permanent.copies ?? []),
-      { as: options.except ? this.copyDef(name, options.except) : name, perma, until: options.until },
+      { as: except ? this.copyDef(name, except) : name, perma, until: options.until },
     ];
     if (perma.length) permanent.perma = [...(permanent.perma ?? []), ...perma];
     this.copied.add(permanent);
@@ -1147,10 +1170,7 @@ export class Effects extends Zones {
   // Assimilate: the card enters under your control with a +1/+1 counter as a Borg artifact creature.
   assimilate(card: Card, ctrl: number) {
     if (!this.take(card)) return undefined;
-    const permanent = this.enter(card, ctrl, { counters: { '+1/+1': 1 } });
-    if (!permanent) return undefined;
-    permanent.perma = [...(permanent.perma ?? []), { p: 0, t: 0, kws: [], subs: ['Borg'], add: ['artifact'] }];
-    return permanent;
+    return this.enter(card, ctrl, { counters: { '+1/+1': 1 }, perma: [{ subs: ['Borg'], add: ['artifact'] }] });
   }
 
   // CR 701.44: explore. The `explore` hooks may replace it first, each once (CR 614.5). Then `explored` { perm,
@@ -1304,7 +1324,7 @@ export class Effects extends Zones {
             const x = take(player.hand, id);
             player.exile.push(x);
             const src = this.perm(ctx.source);
-            if (src) (src.held ??= []).push(x);
+            if (src) this.hold(src, x);
             this.event(`${player.name} exiles ${x.name} from their hand.`);
           },
           next,
@@ -1477,9 +1497,14 @@ export class Effects extends Zones {
     const queued = mine[0];
     this.trigQ.splice(this.trigQ.indexOf(queued), 1);
     const self = this.perm(queued.source);
-    // CR 107.3m: a permanent's ability that triggers on its own entering has the X it was cast with.
-    const castX = ENTER_EVENTS.includes(queued.trig.on) && queued.ev?.perm === self ? self?.cast?.x : undefined;
-    const aim = { ev: queued.ev, x: castX };
+    // CR 107.3m: a permanent's ability that triggers on its own entering has the X it was cast with, even if the
+    // permanent has left since.
+    const entered = ENTER_EVENTS.includes(queued.trig.on) ? queued.ev?.perm : undefined;
+    const castX = entered?.id === queued.source ? entered?.cast?.x : undefined;
+    // An ability of a card that is not on the battlefield, such as a spell's reflexive trigger or one that works in a
+    // graveyard, is named after that card, whose qualities hexproof from and protection from look at (CR 113.7).
+    const origin = queued.source ? undefined : def(queued.name.replace(/ (trigger|ability)$/, ''));
+    const aim = { ev: queued.ev, x: castX, by: origin };
     const printed = queued.trig.modes;
     const open = printed.filter(mode => !mode.ok || mode.ok(this, self, queued.ctrl, queued.ev));
     const modes = open.map(mode => this.slotted(mode, self, queued.ctrl, queued.ev, castX, queued.source, aim));
@@ -1503,6 +1528,7 @@ export class Effects extends Zones {
         text: mode.text,
         ev: queued.ev,
         divide,
+        ...(origin && { by: origin }),
         ...(self && { flips: self.flips ?? 0 }),
         ...(castX !== undefined && { x: castX }),
         ...(chosen && { chosen }),

@@ -255,9 +255,7 @@ function finishCards() {
         fn((game, ctx) => {
           const card = game.gyCard(ctx.targets[0]);
           if (!card || !game.take(card)) return;
-          const permanent = game.enter(card, ctx.ctrl);
-          game.putCounters(permanent, 'flying', 1);
-          keep(permanent, { add: ['Spirit'] });
+          game.enter(card, ctx.ctrl, { counters: { flying: 1 }, perma: [{ add: ['Spirit'] }] });
         }),
       ),
     ),
@@ -608,12 +606,12 @@ function finishCards() {
   // Cost: sacrifice another creature. Whether it was suspected is remembered in `paid`.
   const sacAnotherCreature = {
     can: (game: G, permanent: any, playerIndex: number) =>
-      creatures(game, playerIndex).some((other: any) => other !== permanent),
+      creatures(game, playerIndex).some((other: any) => other !== permanent && game.canSacrifice(other)),
     pay: (game: G, permanent: any, playerIndex: number, paid: any, next: () => void) =>
       game.pickPerms(
         playerIndex,
         'Choose another creature to sacrifice.',
-        creatures(game, playerIndex).filter((other: any) => other !== permanent),
+        creatures(game, playerIndex).filter((other: any) => other !== permanent && game.canSacrifice(other)),
         1,
         1,
         ([other]: any[]) => {
@@ -1126,11 +1124,13 @@ function finishCards() {
           game.pickPerms(
             1 - ctx.ctrl,
             'Choose a creature to sacrifice.',
-            ctx.kicked ? theirs.filter((permanent: any) => game.power(permanent) === most) : theirs,
+            theirs.filter(
+              (permanent: any) => game.canSacrifice(permanent) && (!ctx.kicked || game.power(permanent) === most),
+            ),
             1,
             1,
             (chosen: any[]) => {
-              for (const permanent of chosen) game.sacrifice(permanent);
+              game.sacrificeAll(chosen);
             },
           );
         }),
@@ -1229,9 +1229,10 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const them = 1 - ctx.ctrl;
+          const able = creatures(game, them).filter((x: any) => game.canSacrifice(x));
           const options = [
             ...(game.players[them].hand.length ? [{ id: 'discard', label: 'Discard a card' }] : []),
-            ...(creatures(game, them).length ? [{ id: 'sacrifice', label: 'Sacrifice a creature' }] : []),
+            ...(able.length ? [{ id: 'sacrifice', label: 'Sacrifice a creature' }] : []),
             { id: 'life', label: 'Lose 3 life' },
           ];
           game.choose(
@@ -1247,8 +1248,8 @@ function finishCards() {
                   game.discardCards(them, cards),
                 );
               } else {
-                game.pickPerms(them, 'Sacrifice a creature.', creatures(game, them), 1, 1, (chosen: any[]) => {
-                  for (const permanent of chosen) game.sacrifice(permanent);
+                game.pickPerms(them, 'Sacrifice a creature.', able, 1, 1, (chosen: any[]) => {
+                  game.sacrificeAll(chosen);
                 });
               }
             },
@@ -1976,16 +1977,16 @@ function finishCards() {
   // Cost: sacrifice permanents you control that pass the test.
   const sacSome = (n: number, what: string, test: (game: G, permanent: any) => boolean) => ({
     can: (game: G, _permanent: any, playerIndex: number) =>
-      mine(game, playerIndex, other => test(game, other)).length >= n,
+      mine(game, playerIndex, other => test(game, other) && game.canSacrifice(other)).length >= n,
     pay: (game: G, _permanent: any, playerIndex: number, _paid: any, next: () => void) =>
       game.pickPerms(
         playerIndex,
         `Choose ${what} to sacrifice.`,
-        mine(game, playerIndex, other => test(game, other)),
+        mine(game, playerIndex, other => test(game, other) && game.canSacrifice(other)),
         n,
         n,
         (chosen: any[]) => {
-          for (const other of chosen) game.leave(other, 'graveyard');
+          game.sacrificeAll(chosen);
           next();
         },
       ),
@@ -2872,7 +2873,7 @@ function finishCards() {
             `Sacrifice two nonland, nontoken permanents? If you don't, ${game.pname(ctx.ctrl)} draws two cards.`,
             () =>
               game.pickPerms(opponent, 'Choose two permanents to sacrifice.', options, 2, 2, (chosen: any[]) => {
-                for (const permanent of chosen) game.sacrifice(permanent);
+                game.sacrificeAll(chosen);
               }),
             draw,
           );
@@ -2893,14 +2894,12 @@ function finishCards() {
           slot('a non-Aura enchantment', card => card.types.includes('enchantment') && !card.subtypes.includes('Aura')),
         ],
         fn((game, ctx) => {
-          for (const id of new Set(ctx.targets)) {
-            const card = game.gyCard(id);
-            // It enters as a 5/5 Elemental creature, which abilities that watch for creatures entering hear, and
-            // after any "as this enters" choice it asks.
-            if (card && game.take(card)) {
-              game.enter(card, ctx.ctrl, { perma: [{ add: ['creature', 'Elemental'], base: [5, 5] }] });
-            }
-          }
+          // Each enters as a 5/5 Elemental creature, which abilities that watch for creatures entering hear, and after
+          // any "as this enters" choice it asks.
+          const back = [...new Set(ctx.targets)].map(id => game.gyCard(id)).filter(card => card && game.take(card));
+          game.enterAll(
+            back.map(card => ({ card, ctrl: ctx.ctrl, perma: [{ add: ['creature', 'Elemental'], base: [5, 5] }] })),
+          );
         }),
       ),
     );
@@ -3177,18 +3176,15 @@ function finishCards() {
         fn((game, ctx) => {
           // A creature may ask a question as it enters, so each is given haste once it has.
           const entered: any[] = [];
-          for (const card of fromOneGraveyard(game, ctx.targets)) {
-            if (!game.take(card)) continue;
-            game.enter(card, ctx.ctrl, {
-              afterEntering: (permanent: any) => {
-                eot(permanent, { kws: ['haste'] });
-                entered.push(permanent);
-              },
-            });
-          }
+          const afterEntering = (permanent: any) => {
+            eot(permanent, { kws: ['haste'] });
+            entered.push(permanent);
+          };
+          const back = fromOneGraveyard(game, ctx.targets).filter((card: any) => game.take(card));
+          game.enterAll(back.map((card: any) => ({ card, ctrl: ctx.ctrl, afterEntering })));
           const text = clean(face);
           game.later(ctx.ctrl, ctx.name, text.slice(text.indexOf('Sacrifice')), () => {
-            for (const permanent of entered) if (game.here(permanent)) game.sacrifice(permanent);
+            game.sacrificeAll(entered.filter((each: any) => game.here(each)));
           });
         }),
       ),

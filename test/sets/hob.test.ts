@@ -149,8 +149,9 @@ test('Magnificent End is cheaper against a tapped creature', () => {
 
 test('Gollum, Riddle Master offers each mode once', () => {
   const game = newGame('Swamp');
-  const gollum = put(game, 0, 'Gollum, Riddle Master');
+  game.enter(makeCard(game, 0, 'Gollum, Riddle Master'), 0);
   answer(game, 'even');
+  const gollum = game.battlefield.at(-1);
   const riddle = () => game.emit('cast', { player: 1, item: { card: { name: 'Old Thrush' } }, d: CARDS['Old Thrush'] });
   riddle();
   aim(game, [], 1);

@@ -40,6 +40,7 @@ import {
   namedToken,
   names,
   notChosen,
+  noteAsEnters,
   onStack,
   pickOf,
   retargetFx,
@@ -225,7 +226,7 @@ function finishCards() {
   // sacrificing it; then something is always left to sacrifice.
   const sacAnother = (what: string, test: (game: G, x: any) => boolean) => {
     const list = (game: G, permanent: any, playerIndex: number) =>
-      mine(game, playerIndex, x => x !== permanent && test(game, x));
+      mine(game, playerIndex, x => x !== permanent && test(game, x) && game.canSacrifice(x));
     return {
       can: (game: G, permanent: any, playerIndex: number) =>
         list(game, permanent, playerIndex).some((x: any) => !game.defOf(x).mana.some((mana: any) => mana.sac)),
@@ -725,7 +726,7 @@ function finishCards() {
         ],
         { op: 'counter', t: 0 },
       ),
-      makeMode(back.slice(2), [owned(false), owned(true)], { op: 'bounce', t: 0 }, { op: 'bounce', t: 1 }),
+      makeMode(back.slice(2), [owned(false), owned(true)], { op: 'bounce', ts: [0, 1] }),
     );
     distinct(cardDef);
   });
@@ -1080,12 +1081,11 @@ function finishCards() {
         fn((game, ctx) => {
           // The permanent that entered keeps the X it was cast with after it has left.
           const count = ctx.ev?.perm?.cast?.x ?? 0;
-          // Each player chooses in turn order (CR 101.4), then they sacrifice.
-          // ponytail: the sacrifices go one by one after every choice is made, as sacrifice() takes one permanent.
+          // Each player chooses in turn order (CR 101.4), then the creatures are sacrificed together.
           const chosen: any[] = [];
           const ask = (order: number[]) => {
             if (!order.length) {
-              for (const x of chosen) if (game.here(x)) game.sacrifice(x);
+              game.sacrificeAll(chosen.filter((each: any) => game.here(each)));
               return;
             }
             const [who, ...others] = order;
@@ -1961,7 +1961,11 @@ function finishCards() {
             0,
             1,
             (cards: any[]) => {
-              for (const card of cards) if (game.take(card)) game.enter(card, ctx.ctrl, { tapped: true });
+              game.enterAll(
+                cards
+                  .filter((card: any) => game.take(card))
+                  .map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })),
+              );
             },
           );
         }),
@@ -2559,14 +2563,17 @@ function finishCards() {
         fn((game, ctx) => {
           // The flying counter gives flying through the keywordCounters mechanic, which this card's text switches on.
           game.enable(cardDef);
-          for (const ref of ctx.paid?.held ?? []) {
-            if (!def(ref.card.name).types.includes('creature') || !game.same(ref)) continue;
-            game.take(ref.card);
-            game.enter(ref.card, ctx.ctrl, {
+          const back = (ctx.paid?.held ?? []).filter(
+            (ref: any) => def(ref.card.name).types.includes('creature') && game.same(ref) && game.take(ref.card),
+          );
+          game.enterAll(
+            back.map(({ card }: any) => ({
+              card,
+              ctrl: ctx.ctrl,
               counters: { flying: 1 },
-              perma: [{ p: 0, t: 0, kws: [], add: ['Spirit'], base: [1, 1] }],
-            });
-          }
+              perma: [{ add: ['Spirit'], base: [1, 1] }],
+            })),
+          );
         }),
       ),
       { sorcery: true },
@@ -2657,17 +2664,7 @@ function finishCards() {
   defineCard("Valgavoth's Lair", cardDef => {
     cardDef.entersTapped = true;
     cardDef.mana.push({ colors: ['chosen'] });
-    hooks(cardDef).entering = (game, permanent) =>
-      game.choose(
-        permanent.ctrl,
-        'Choose a color.',
-        ANY.map(code => ({ id: code, label: code })),
-        1,
-        1,
-        ([code]: string[]) => {
-          permanent.note = code;
-        },
-      );
+    noteAsEnters(cardDef, 'Choose a color.', () => ANY);
   });
 
   // ------------------------------------------------------------------ survival
@@ -2800,12 +2797,14 @@ function finishCards() {
       [],
       [
         fn((game, ctx) =>
-          searchRevealed(
-            game,
-            ctx.ctrl,
-            'a card to put into your graveyard',
-            () => true,
-            card => game.bury(card),
+          game.may(ctx.ctrl, 'Search your library for a card and put it into your graveyard?', () =>
+            searchRevealed(
+              game,
+              ctx.ctrl,
+              'a card to put into your graveyard',
+              () => true,
+              card => game.bury(card),
+            ),
           ),
         ),
       ],
@@ -3037,7 +3036,7 @@ function finishCards() {
     ),
   );
   defineCard('Stay Hidden, Stay Silent', cardDef => {
-    const host = (game: G, ctx: Ctx) => game.perm(game.perm(ctx.source)?.attached);
+    const host = (game: G, ctx: Ctx) => game.perm((game.perm(ctx.source) ?? game.lki(ctx.source))?.attached);
     trig(
       cardDef,
       'etb',
@@ -3842,11 +3841,10 @@ function finishCards() {
         row(cardDef, 'land cards'),
         [],
         fn((game, ctx) => {
-          for (const card of landsMilled(ctx.ev)) {
-            if (game.players[card.owner].graveyard.includes(card) && game.take(card)) {
-              game.enter(card, ctx.ctrl, { tapped: true });
-            }
-          }
+          const back = landsMilled(ctx.ev).filter(
+            (card: any) => game.players[card.owner].graveyard.includes(card) && game.take(card),
+          );
+          game.enterAll(back.map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })));
         }),
       ),
       { when: (_game, self, event) => event.player === self.ctrl && landsMilled(event).length > 0 },

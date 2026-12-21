@@ -1576,7 +1576,7 @@ test('Summon: Anima, Reno and Rude and The Fire Crystal sacrifice what they get 
   until(game, x => x.pending?.kind === 'choose', 'the sacrifice question');
   choose(game, fodder.id);
   settle(game);
-  assert.equal(game.players[0].stats.sacrificed, 1);
+  assert.equal(game.players[0].stats.sacrificed, 2, 'the Saga itself at its last chapter, and then the fodder');
   assert.equal(game.grants.get(card.id)?.any, true);
 
   lands(game, 0, 'Mountain', 6);
@@ -1592,7 +1592,7 @@ test('Summon: Anima, Reno and Rude and The Fire Crystal sacrifice what they get 
   assert.equal(named(game, 'Coeurl').length, 2);
   for (const delayed of game.delayed) delayed.fn();
   assert.equal(named(game, 'Coeurl').length, 1);
-  assert.equal(game.players[0].stats.sacrificed, 2);
+  assert.equal(game.players[0].stats.sacrificed, 3);
 });
 
 test('Qutrub Forayer cannot exile the same graveyard card with both of its targets', () => {

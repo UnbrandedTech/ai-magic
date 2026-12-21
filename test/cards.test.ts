@@ -173,7 +173,7 @@ test('Peace in Our Time wins at twelve peace counters', () => {
 test('Holo-Engineer turns every token you make into a 3/3 Illusion', () => {
   const game = newGame();
   put(game, 0, 'Holo-Engineer');
-  const permanent = game.enter(game.newCard('Treasure', 0), 0, { token: true });
+  const [permanent] = game.createTokens(0, [{ name: 'Treasure', n: 1 }]);
   assert.equal(game.defOf(permanent).name.startsWith('Illusion'), true);
   assert.equal(power(game, permanent), 3);
 });

@@ -17,6 +17,7 @@ import {
 import { MECHANICS, type Mechanic, mechanicsOf } from './mechanics.ts';
 import {
   type Aim,
+  CANT_SACRIFICE,
   type Card,
   type CardRef,
   describeTarget,
@@ -562,7 +563,7 @@ export class GameState {
   atCleanup: (() => void)[] = [];
 
   // Abilities that cards in exile have been given, by card id.
-  exileAbs = new Map<string, { by: number; ab: any }>();
+  exileAbs = new Map<string, { by: number; ab: any; ref?: CardRef }>();
   // Abilities that cards in graveyards have been given (see giveCardAbility), by card id.
   gyAbs = new Map<string, { by: number; ab: any; until?: (game: any) => boolean }[]>();
 
@@ -636,7 +637,7 @@ export class GameState {
     return seat === null || !lookers || lookers.includes(seat);
   }
   // CR 400.7: the permission is for the card as the object it is in that zone, so it is gone once the card leaves the
-  // zone, even if it comes back. A card granted one before it gets there is not checked.
+  // zone, even if it comes back. A card that is not in that zone when it is granted one gets none.
   // ponytail: `terms` is kept as given (a caller may compare it or have getters on it), with the object added to it.
   grant(card: Card, terms: Grant) {
     const ref = this.ref(card);
@@ -646,7 +647,7 @@ export class GameState {
   // The permission an effect has handed out for this card, while it still holds for the card as it is now.
   granted(card: Card): Grant | undefined {
     const terms = this.grants.get(card.id);
-    return terms && (!terms.ref || this.same(terms.ref)) ? terms : undefined;
+    return terms && this.same(terms.ref) ? terms : undefined;
   }
   // The object a card is now, in the zone it is in (see CardRef), or undefined when it is in none of them.
   ref(card: Card): CardRef | undefined {
@@ -861,13 +862,6 @@ export class GameState {
           ((!kws.has('hexproof') && !this.guards(kws, 'hexproof from ', chooser, ctrl)) || ignores(permanent)))
       );
     };
-    // A hand-written pick says what fits the card; the permanents among them must still be targetable.
-    if (spec.pick) {
-      return spec.pick(this, ctrl, source, aim.ev, aim).filter(id => {
-        const permanent = this.perm(id);
-        return !permanent || canTarget(permanent);
-      });
-    }
     const pls = ['P0', 'P1'].filter(
       (_, i) =>
         i === ctrl ||
@@ -875,6 +869,15 @@ export class GameState {
           !this.has(i, 'playerHexproof') &&
           ![...this.holders('h:playerHexproof')].some(giver => this.defOf(giver).h?.playerHexproof?.(this, giver, i))),
     );
+    // A hand-written pick says what fits the card; the permanents and players among them must still be
+    // targetable.
+    if (spec.pick) {
+      return spec.pick(this, ctrl, source, aim.ev, aim).filter(id => {
+        const permanent = this.perm(id);
+        if (/^P[01]$/.test(id)) return pls.includes(id);
+        return !permanent || canTarget(permanent);
+      });
+    }
     switch (spec.zone) {
       case 'bf':
         return this.battlefield
@@ -927,7 +930,7 @@ export class GameState {
   // choosing, which is the spell itself, or the card whose ability was activated from a hand, graveyard or exile.
   protected aimOf(item: StackItem): Aim {
     const card: Card | undefined = item.source ? undefined : item.paid?.card;
-    return { ev: item.ev, x: item.x, by: item.card ? this.spellDef(item) : card && def(card.name) };
+    return { ev: item.ev, x: item.x, by: item.card ? this.spellDef(item) : (item.by ?? (card && def(card.name))) };
   }
 
   // `keep` is what the slots held before, when new targets are chosen for something on the stack: a target left as it
@@ -1122,16 +1125,25 @@ export class GameState {
     return { id: permanent.id, name: this.nameOf(permanent), types: this.kindsOf(permanent), token: permanent.token };
   }
 
+  // A permanent that "can't be sacrificed" (that keyword) is not, whatever would sacrifice it; and a cost that
+  // sacrifices it can't be paid with it (CR 118.3), which is why every cost and choice of what to sacrifice asks this.
+  canSacrifice(permanent: Perm) {
+    return !this.kws(permanent).has(CANT_SACRIFICE);
+  }
+
+  // Whether mana with this restriction may be spent on what the tags describe (see spendTags and abilityTag).
+  protected maySpend({ only }: Pick<ManaUnit, 'only'>, tags: string[]) {
+    if (!only) return true;
+    if (typeof only !== 'string') return only(tags);
+    return only === 'notHand' ? !tags.includes('hand') : tags.includes(only);
+  }
+
   // The units of mana a player could pay with, each one mana: what is in their pool, then what their untapped
   // permanents' mana abilities add. `prefer` is the player's own choice of sources, permanent ids and "pool:<index>"
   // entries, and only those are offered when it is given.
   protected sources(playerIndex: number, exclude: string[], tag?: string, prefer?: string[]) {
     const tags = (tag ?? '').split(' ');
-    const spendable = (unit: ManaUnit) => {
-      if (!unit.only) return true;
-      if (typeof unit.only !== 'string') return unit.only(tags);
-      return unit.only === 'notHand' ? !tags.includes('hand') : tags.includes(unit.only);
-    };
+    const spendable = (unit: ManaUnit) => this.maySpend(unit, tags);
     // `alt` marks a second mana ability of the same permanent: tapping it for one rules out the other. `as` is the
     // colour the unit is spent as, which plan() fills in, and `rider` what spending it on a spell does.
     const out: ManaPlan = [];
@@ -1147,7 +1159,7 @@ export class GameState {
     });
     // A mana ability with more to it than {T} (see ManaUnit) is a group of its own: one activation adds all of its
     // units, and plan() pays its cost once for the group.
-    const group = (permanent: Perm, units: ManaUnit[], alt: number | string, all = units) => {
+    const group = (permanent: Perm, units: ManaUnit[], alt?: number | string, all = units) => {
       const head = all.find(unit => unit.cost || unit.life);
       const kin: ManaGroup = {
         units: [],
@@ -1186,6 +1198,26 @@ export class GameState {
       if (!unit.cost && !cost.generic && !cost.pips.length) return unit;
       return { ...unit, cost };
     };
+    // One mana ability that adds every unit at once, whatever gives it to the permanent: its cost is asked about once,
+    // and only the units that may be spent on what the tags describe are offered.
+    const together = (permanent: Perm, units: ManaUnit[], alt?: number | string) => {
+      const all = units.map(unit => priced(permanent, unit));
+      const usable = all.filter(unit => spendable(unit));
+      if (all.some(special)) {
+        group(permanent, usable, alt, all);
+        return;
+      }
+      for (const unit of usable) {
+        out.push({
+          perm: permanent,
+          colors: unit.colors,
+          alt,
+          src: unit,
+          ...(unit.sac && { sac: true }),
+          ...(unit.rider && { rider: unit.rider }),
+        });
+      }
+    };
     // CR 605.3: a mana ability is an activated ability, so whatever stops a permanent's activated abilities stops these.
     // ponytail: every mana ability of a permanent is asked about as one ability with {T} in its cost (or a sacrifice,
     // for a Treasure); a rule that told its mana abilities apart by cost would need each asked about on its own.
@@ -1217,68 +1249,69 @@ export class GameState {
         continue;
       }
       if (this.isCreature(permanent) && permanent.sick && !this.ignoresSickness(permanent)) continue;
-      // The tag lists what the mana is for: "hand" for a spell cast from hand, "convoke", and the spell's card types.
-      const printed = this.defOf(permanent)
-        .mana.filter(x => spendable(x))
-        .map(x =>
-          priced(permanent, {
-            ...x,
-            colors: x.colors.map(color => (color === 'chosen' ? (permanent.note ?? 'C') : color)),
-          }),
-        );
-      const abilities = printed.filter(x => !special(x));
+      // CR 118.3: a mana ability that costs a sacrifice can't be activated with a permanent that can't be sacrificed.
+      const able = (unit: ManaUnit) => !unit.sac || this.canSacrifice(permanent);
+      // The mana abilities a card's definition gives the permanent: the plain ones, any one of which may be used, and
+      // those with more to them. The tag lists what the mana is for: "hand" for a spell cast from hand, "convoke",
+      // and the spell's card types.
+      const manaOf = (cardDef: CardDef) => {
+        const all = cardDef.mana
+          .filter(x => spendable(x) && able(x))
+          .map(x =>
+            priced(permanent, {
+              ...x,
+              colors: x.colors.map(color => (color === 'chosen' ? (permanent.note ?? 'C') : color)),
+            }),
+          );
+        return { plain: all.filter(x => !special(x)), more: all.filter(special) };
+      };
+      const { plain: abilities, more } = manaOf(this.defOf(permanent));
       if (abilities[0]?.sac && this.defOf(permanent).name === 'Treasure' && this.has(playerIndex, 'noSacTreasure')) {
         continue;
       }
       if (barredMana(permanent, abilities[0]?.sac)) continue;
       // ponytail: a creature given "{T}: Add {G}{G}" is offered as two green units; mixing that with its own mana ability is not modelled.
       if (this.isCreature(permanent) && this.has(playerIndex, 'creaturesTapGG')) {
-        out.push({ perm: permanent, colors: ['G'] }, { perm: permanent, colors: ['G'] });
+        together(permanent, [{ colors: ['G'] }, { colors: ['G'] }]);
       } else if (abilities.length) {
         out.push({ perm: permanent, colors: [...new Set(abilities.flatMap(x => x.colors))], sac: abilities[0].sac });
       }
-      printed.filter(special).forEach((unit, k) => {
+      more.forEach((unit, k) => {
         group(permanent, [unit], `m${k}`);
       });
       // Mana abilities a lasting effect has given this permanent, such as "{T}: Add {C}{C}".
       this.lasting.forEach((lasting, i) => {
-        for (const colors of (!lasting.until(this) && lasting.boost(permanent)?.mana) || []) {
-          out.push({ perm: permanent, colors, alt: i + 1 });
-        }
+        const mana = (!lasting.until(this) && lasting.boost(permanent)?.mana) || [];
+        together(
+          permanent,
+          mana.map(colors => ({ colors })),
+          i + 1,
+        );
       });
       // A mana ability a static ability gives it: one tap adds every unit, in place of its other mana abilities.
       let given = 0;
       for (const source of givers) {
-        const all = (this.defOf(source).h?.mana?.(this, source, permanent) || []).map(unit => priced(permanent, unit));
+        const units = this.defOf(source).h?.mana?.(this, source, permanent) || [];
         given -= 1;
-        const units = all.filter(unit => spendable(unit));
-        if (all.some(special)) {
-          group(permanent, units, given, all);
-          continue;
-        }
-        for (const unit of units) {
-          out.push({
-            perm: permanent,
-            colors: unit.colors,
-            alt: given,
-            ...(unit.sac && { sac: true }),
-            ...(unit.rider && { rider: unit.rider }),
-          });
-        }
+        if (units.every(able)) together(permanent, units, given);
       }
-      // The mana abilities of cards whose abilities it has, each one ability of its own.
+      // The mana abilities of cards whose abilities it has, with their own costs and amounts.
       if (this.holders('h:abilitiesOf').size) {
         for (const other of this.borrowed(permanent)) {
-          const units = other.mana.filter(x => spendable(x));
+          const theirs = manaOf(other);
           given -= 1;
-          if (units.length) {
+          if (theirs.plain.length) {
             out.push({
               perm: permanent,
-              colors: [...new Set(units.flatMap(x => x.colors))],
-              sac: units[0].sac,
+              colors: [...new Set(theirs.plain.flatMap(x => x.colors))],
+              sac: theirs.plain[0].sac,
               alt: given,
             });
           }
+          const key = given;
+          theirs.more.forEach((unit, k) => {
+            group(permanent, [unit], `${key}m${k}`);
+          });
         }
       }
       if (this.players[playerIndex].stats.mountainsAddR && this.subtypes(permanent).includes('Mountain')) {
@@ -1322,7 +1355,9 @@ export class GameState {
   }
 
   // Chooses units to pay a cost, `extra` more generic mana and the cost of any mana ability it uses (see ManaUnit).
-  // Returns null when they cannot.
+  // Returns null when they cannot. What gives something up is used only when nothing less can pay: first the sources
+  // that cost nothing, then abilities that cost mana, then life the player can spare, then a sacrifice, then
+  // improvise and delve, and last a life payment that would leave the player with none.
   protected plan(
     playerIndex: number,
     cost: Cost,
@@ -1332,29 +1367,100 @@ export class GameState {
     prefer?: string[],
   ): ManaPlan | null {
     const units = this.sources(playerIndex, exclude, tag, prefer);
-    let chosen = this.fit(units, cost, extra, []);
+    const { life } = this.players[playerIndex];
+    const burden = (unit: ManaPlan[0]) => {
+      if (unit.improvise || unit.delve) return 4;
+      if (unit.sac) return 3;
+      if (unit.group?.life) return unit.group.life < life ? 2 : 5;
+      return unit.group?.cost ? 1 : 0;
+    };
+    const levels = [...new Set([0, ...units.map(burden)])].sort();
+    // With two life payments that are only together too much, the last try is the one that spends it all.
+    if (levels.includes(2) && !levels.includes(5)) levels.push(5);
+    for (const level of levels) {
+      const chosen = this.planWith(
+        playerIndex,
+        units.filter(unit => burden(unit) <= level),
+        cost,
+        extra,
+        level < 5 ? life - 1 : life,
+        (kin: ManaGroup) => {
+          const ability = { cost: { mana: kin.cost, tap: true }, mana: true, modes: [], text: 'mana ability' };
+          const theirs = (this as any).abilityTag(kin.units[0].perm, ability);
+          return {
+            tags: theirs.split(' '),
+            units: this.sources(playerIndex, exclude, theirs, prefer).filter(unit => burden(unit) <= level),
+          };
+        },
+      );
+      if (chosen) return chosen;
+    }
+    return null;
+  }
+
+  // One try at a plan with these units, that pays no more than `spare` life. `payers` finds what may pay for a mana
+  // ability's own cost: mana that may be spent on an ability of that permanent, which leaves out convoke, improvise
+  // and delve (CR 702.51a) and mana meant for the spell alone.
+  private planWith(
+    playerIndex: number,
+    given: ManaPlan,
+    cost: Cost,
+    extra: number,
+    spare: number,
+    payers: (kin: ManaGroup) => { tags: string[]; units: ManaPlan },
+  ): ManaPlan | null {
+    let chosen = this.fit(given, cost, extra, []);
     if (!chosen) return null;
     // A mana ability that is used adds all of its units anyway, so they are spent first, which leaves the other
     // sources free to pay for that ability.
     const used = new Set(chosen.flatMap(unit => (unit.group ? [unit.group] : [])));
     if (used.size) {
-      const first = units.filter(unit => unit.group && used.has(unit.group));
-      chosen = this.fit([...first, ...units.filter(unit => !first.includes(unit))], cost, extra, []) ?? chosen;
+      const first = given.filter(unit => unit.group && used.has(unit.group));
+      chosen = this.fit([...first, ...given.filter(unit => !first.includes(unit))], cost, extra, []);
+      chosen ??= this.fit(given, cost, extra, [])!;
     }
     // A mana ability with a cost of its own is paid for from the units left, which may be mana another ability in
     // the plan adds beyond what is needed. Only one level deep: such an ability is not paid for with another.
-    // ponytail: when that cost or the life cannot be paid, the plan is made again without that permanent rather
-    // than searched for a better one.
+    // ponytail: when that cost or the life cannot be paid, the plan is made again without that ability rather than
+    // searched for a better one.
     let life = 0;
+    let known = given;
     for (const kin of new Set(chosen.flatMap(unit => (unit.group?.cost || unit.group?.life ? [unit.group] : [])))) {
       const { perm } = kin.units[0];
       life += kin.life ?? 0;
-      const left = units.filter(
-        unit => !chosen.includes(unit) && unit.perm !== perm && !unit.group?.cost && !unit.group?.life,
-      );
-      const nested = kin.cost ? this.fit(left, kin.cost, 0, chosen) : [];
-      if (!nested || life > this.players[playerIndex].life) {
-        return this.plan(playerIndex, cost, extra, [...exclude, perm!.id], tag, prefer);
+      let nested: ManaPlan | null = [];
+      if (kin.cost) {
+        const { tags, units } = payers(kin);
+        const plain = (unit: ManaPlan[0]) => unit.perm !== perm && !unit.group?.cost && !unit.group?.life;
+        const same = (unit: ManaPlan[0], other: ManaPlan[0]) =>
+          unit.perm ? unit.perm === other.perm : unit.poolIdx === other.poolIdx;
+        const spent = chosen;
+        const beside = known.filter(
+          unit =>
+            unit.perm &&
+            plain(unit) &&
+            !spent.includes(unit) &&
+            spent.some(other => !other.convoke && other.perm === unit.perm && other.alt === unit.alt) &&
+            this.maySpend(unit.src ?? {}, tags),
+        );
+        const fresh = units.filter(unit => plain(unit) && !spent.some(other => same(unit, other)));
+        nested = this.fit([...beside, ...fresh], kin.cost, 0, chosen);
+        // What the abilities just added make beyond this cost may pay for the next one.
+        const added = nested?.filter(unit => fresh.includes(unit)) ?? [];
+        known = [
+          ...known.filter(unit => !added.some(other => same(unit, other))),
+          ...fresh.filter(unit => added.some(other => same(unit, other))),
+        ];
+      }
+      if (!nested || life > spare) {
+        return this.planWith(
+          playerIndex,
+          given.filter(unit => unit.group !== kin),
+          cost,
+          extra,
+          spare,
+          payers,
+        );
       }
       for (const unit of nested) {
         unit.nested = true;
@@ -1368,6 +1474,7 @@ export class GameState {
   // as; null when they cannot. `taken` are units already spent on something else.
   protected fit(units: ManaPlan, cost: Cost, extra: number, taken: ManaPlan): ManaPlan | null {
     const used = new Array(units.length).fill(false);
+    for (const unit of units) unit.as = undefined; // what an earlier try left
     // A permanent with two mana abilities is tapped for one of them, never both.
     const clash = (unitIndex: number) =>
       !!units[unitIndex].perm &&

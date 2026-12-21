@@ -67,11 +67,13 @@ export const ninjutsu: Mechanic = {
               op: 'fn',
               fn: () => {
                 if (!game.players[playerIndex].hand.includes(card) || !game.take(card)) return;
-                const ninja: Perm = game.enter(card, playerIndex, { tapped: true });
-                // CR 506.3: only a creature can be attacking, and combat may have ended meanwhile.
-                if (!game.combat || !game.isCreature(ninja)) return;
-                game.combat.attackers.push({ id: ninja.id, blockers: [], blocked: false, target: attack.target });
-                game.event(`${game.label(ninja)} is attacking.`);
+                const afterEntering = (ninja: Perm) => {
+                  // CR 506.3: only a creature can be attacking, and combat may have ended meanwhile.
+                  if (!game.combat || !game.isCreature(ninja)) return;
+                  game.combat.attackers.push({ id: ninja.id, blockers: [], blocked: false, target: attack.target });
+                  game.event(`${game.label(ninja)} is attacking.`);
+                };
+                game.enter(card, playerIndex, { tapped: true, afterEntering });
               },
             },
           ],

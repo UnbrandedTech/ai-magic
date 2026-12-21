@@ -256,18 +256,18 @@ test('Pitiless Carnage draws only for the permanents actually sacrificed', () =>
   assert.equal(game.players[0].hand.length, before, 'one card cast, one card drawn');
 });
 
-test('Highway Robbery draws nothing when the land could not be sacrificed', () => {
+test('Highway Robbery does not offer to sacrifice a land that could not be sacrificed', () => {
   const game = newGame('Mountain');
-  lands(game, 0, 'Mountain', 2);
-  const land = put(game, 0, 'Plains', { kws: ["can't be sacrificed"] });
+  for (let i = 0; i < 2; i += 1) put(game, 0, 'Mountain', { kws: ["can't be sacrificed"] });
   const robbery = hand(game, 0, 'Highway Robbery');
   game.players[0].hand = [robbery];
+  game.fullControl = true;
   ok(game, 0, { type: 'cast', card: robbery.id });
   until(game, x => x.pending?.kind === 'choose', 'the choice');
-  ok(game, 0, { type: 'choose', ids: ['sacrifice'] });
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [land.id] });
-  settle(game);
-  assert.equal(game.players[0].hand.length, 0);
+  assert.deepEqual(
+    game.pending.options.map((option: any) => option.id),
+    ['no'],
+  );
 });
 
 test('Rooftop Assassin can destroy a creature dealt wither damage, which marks none', () => {

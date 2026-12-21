@@ -1,9 +1,8 @@
 // Moving things between zones, life and damage, the trigger queue, and asking a player to choose.
-import { type Boost, CARDS, type CardDef, def, type Hooks, tokenName } from '../cards.ts';
+import { type Boost, CARDS, type CardDef, def, type Hooks } from '../cards.ts';
 import { GameState, type ManaPlan } from './gameState.ts';
 import {
   type Burial,
-  CANT_SACRIFICE,
   type Card,
   ENTER_EVENTS,
   type Extra,
@@ -17,6 +16,7 @@ import {
   type StackItem,
   type ZoneRecord,
 } from './types.ts';
+import { ZoneList } from './zoneList.ts';
 
 // What deals damage: a permanent, the card a spell is, or a permanent as it last existed (see Zones.lki).
 export type Source = Perm | CardDef | Lki;
@@ -124,10 +124,18 @@ export class Zones extends GameState {
     this.emit('manaSpent', { player: playerIndex, n: mana.length, before, total: before + mana.length, units: plan });
   }
 
-  // A permanent that "can't be sacrificed" (that keyword) is not, whatever would sacrifice it; and a cost that
-  // sacrifices it can't be paid with it (CR 118.3), which is why every cost and choice of what to sacrifice asks this.
-  canSacrifice(permanent: Perm) {
-    return !this.kws(permanent).has(CANT_SACRIFICE);
+  // Notes a card in exile as exiled with the permanent, and which object it is there: once it has left exile it is
+  // another object, which the permanent no longer holds even if it is exiled again (CR 400.7).
+  hold(permanent: Perm, card: Card) {
+    (permanent.held ??= []).push(card);
+    const ref = this.ref(card);
+    if (ref) (permanent.heldAs ??= []).push(ref);
+  }
+
+  // Whether the card is still the one the permanent exiled.
+  stillHeld(permanent: Perm, card: Card) {
+    const refs = permanent.heldAs?.filter(ref => ref.card === card) ?? [];
+    return this.players[card.owner].exile.includes(card) && (!refs.length || refs.some(ref => this.same(ref)));
   }
 
   // CR 701.21: a permanent's controller sacrifices it. `sacrificed` and `sacrificed:<type>` count them for the turn.
@@ -366,6 +374,27 @@ export class Zones extends GameState {
     this.emit('poisoned', { player: playerIndex, n: count });
   }
 
+  // Whatever `put` has enter the battlefield, one enter() at a time, enters at the same time once `put` is done, for an
+  // effect that hands its cards over one by one (a search for two lands). Its enter() calls return nothing.
+  protected gathering?: EnterEntry[];
+  together(put: () => void) {
+    if (this.gathering) {
+      put();
+      return;
+    }
+    const entries: EnterEntry[] = [];
+    this.gathering = entries;
+    try {
+      put();
+    } finally {
+      this.gathering = undefined;
+    }
+    this.enterAll(entries);
+  }
+
+  // Events raised while several permanents are being placed (see enterAll()).
+  protected heldEvents?: [on: string, event: any, extra?: Perm][];
+
   enter(card: Card, ctrl: number, given: EnterOptions = {}): Perm | undefined {
     return this.enterAll([{ card, ctrl, ...given }])[0];
   }
@@ -376,7 +405,14 @@ export class Zones extends GameState {
   // wherever it is, and only after that does any of them raise `etb`, `etbUntapped`, `landfall`, `creatureEnters`
   // and `enters`, so each one's triggers see the others. Returns the permanents, in a list that fills up once the
   // last question is answered. An Aura with nothing to enchant does not enter (see settle()).
+  // As it is put there none of them counts the others ("enters with a counter for each other creature you control",
+  // "enters tapped unless you control two or more other lands"), whatever order they are given in: each is placed
+  // beside the permanents already here alone.
   enterAll(entries: EnterEntry[]): Perm[] {
+    if (this.gathering) {
+      this.gathering.push(...entries);
+      return [];
+    }
     const entered: Perm[] = [];
     const ready: EnterEntry[] = [];
     const settleFrom = (i: number) => {
@@ -390,7 +426,33 @@ export class Zones extends GameState {
       // What makes another permanent enter differently ("enters with an additional counter") is that of the
       // permanents already here, not of those entering beside it.
       const watchers = [...this.holders('h:enters')];
-      const placed = ready.map(entry => ({ entry, ...this.place(entry, watchers) }));
+      const apart = ready.length > 1;
+      const holding = apart && !this.heldEvents;
+      if (holding) this.heldEvents = [];
+      const placed = ready.map(entry => {
+        const each = { entry, ...this.place(entry, watchers) };
+        if (apart) this.drop(each.permanent);
+        return each;
+      });
+      if (apart) this.put(...placed.map(each => each.permanent));
+      for (const { entry, permanent } of placed) {
+        this.turnLog.entered.push({
+          player: permanent.ctrl,
+          perm: permanent.id,
+          card: permanent.card,
+          types: this.kindsOf(permanent),
+          token: permanent.token,
+          batch: this.enterBatch,
+          ...(entry.face && { face: entry.face }),
+        });
+        this.enteredNow.push(permanent);
+      }
+      // What was raised as they were placed (counters they enter with, a Saga's first chapter) is heard by all of them.
+      if (holding) {
+        const held = this.heldEvents!;
+        this.heldEvents = undefined;
+        for (const [on, event, extra] of held) this.emit(on, event, extra);
+      }
       entered.push(...placed.map(each => each.permanent));
       for (const { entry, permanent, land } of placed) {
         const fires = [true, !permanent.tapped, land, this.isCreature(permanent), true];
@@ -433,9 +495,15 @@ export class Zones extends GameState {
     if (own) {
       const answer = (more: any = {}) => {
         // The answer's options join the caller's: the caller's win, though either can tap it, and the counters, the
-        // lasting boosts and what is done once it has entered of both are added together.
+        // lasting boosts and what is done once it has entered of both are added together. But an answer that has it
+        // enter as a copy replaces the copy it would have entered as, exceptions and all: this is the question of
+        // the card that one copies, whose own copy effect applies after it (CR 707.2).
         const merged: any = { ...more };
-        for (const [key, value] of Object.entries(entry)) if (value !== undefined) merged[key] = value;
+        const copying = more.as !== undefined || more.copyOf !== undefined;
+        const replaced = copying ? ['as', 'copyOf', 'except', 'nonLegend'] : [];
+        for (const [key, value] of Object.entries(entry)) {
+          if (value !== undefined && !replaced.includes(key)) merged[key] = value;
+        }
         const counters: Record<string, number> = { ...more.counters };
         for (const [k, n] of Object.entries(entry.counters ?? {})) counters[k] = (counters[k] ?? 0) + n;
         const perma = [...(more.perma ?? []), ...(entry.perma ?? [])];
@@ -469,12 +537,18 @@ export class Zones extends GameState {
         !this.guards(this.kws(permanent), 'protection from ', cardDef),
     );
     if (!hosts.length) {
-      // ponytail: a card the caller has already taken out of its zone goes to its owner's graveyard; leave the card
-      // where it is to have it stay there.
-      const lost = !entry.token && !this.whereIs(card);
-      let outcome = lost ? 'is put into the graveyard' : 'stays where it is';
-      if (entry.token) outcome = 'is not created';
-      this.event(`${name} has nothing it could enchant and ${outcome}.`);
+      // A card the caller has taken out of its zone goes back where it was (CR 303.4f), or, when nothing says where
+      // that is, to its owner's graveyard.
+      // ponytail: a face-down exiled card that goes back is face up; keep its `hidden` entry if one ever matters.
+      if (!entry.token && !this.whereIs(card)) ZoneList.restore(card);
+      const zone = entry.token ? undefined : this.whereIs(card)?.name;
+      const lost = !entry.token && !zone;
+      // A card that stays in a hand or library is not named, since both players read the log.
+      if (zone !== 'hand' && zone !== 'library') {
+        let outcome = lost ? 'is put into the graveyard' : 'stays where it is';
+        if (entry.token) outcome = 'is not created';
+        this.event(`${name} has nothing it could enchant and ${outcome}.`);
+      }
       if (lost) this.bury(card);
       done();
       return;
@@ -497,19 +571,12 @@ export class Zones extends GameState {
     const { card, ctrl, copyOf } = options;
     const from = options.cast ? 'stack' : !options.token && this.cameFrom(card);
     this.take(card);
-    let entering = card;
-    if (options.token && this.has(ctrl, 'tokensIllusion')) {
-      entering = { ...card, name: tokenName('Illusion', 3, 3, [], ['Illusion'], true, []) };
-    }
-    if (options.token && def(entering.name).types.includes('artifact') && this.has(ctrl, 'artifactTokensDragons')) {
-      entering = { ...entering, name: tokenName('Dragon', 5, 5, ['R'], ['Dragon'], false, ['flying']) };
-    }
     const copied = copyOf ? (copyOf.face ?? copyOf.as ?? copyOf.card.name) : options.as;
-    const cardDef = def(options.face ?? copied ?? entering.name);
+    const cardDef = def(options.face ?? copied ?? card.name);
     const land = cardDef.types.includes('land');
     const permanent: Perm = {
       id: this.newId('p'),
-      card: entering,
+      card,
       ctrl,
       tapped:
         !(land && this.has(ctrl, 'landsUntapped')) &&
@@ -535,7 +602,7 @@ export class Zones extends GameState {
     };
     if (options.face) permanent.face = options.face;
     if (options.note !== undefined) permanent.note = options.note;
-    if (options.nonLegend) permanent.nonLegend = true;
+    if (options.nonLegend || copyOf?.nonLegend) permanent.nonLegend = true;
     if (from) permanent.from = from;
     const copiable = (copyOf?.perma ?? []).filter(boost => boost.copiable).map(boost => ({ ...boost }));
     if (options.except) copiable.push({ p: 0, t: 0, kws: [], ...options.except, copiable: true });
@@ -555,16 +622,6 @@ export class Zones extends GameState {
     for (const source of watchers) this.defOf(source).h?.enters?.(this, source, permanent);
     (options.blank ? this.defOf(permanent) : cardDef).h?.entering?.(this, permanent);
     if (cardDef.subtypes.includes('Equipment') || cardDef.subtypes.includes('Spacecraft')) this.bump(ctrl, 'gear');
-    this.turnLog.entered.push({
-      player: ctrl,
-      perm: permanent.id,
-      card: entering,
-      types: this.kindsOf(permanent),
-      token: permanent.token,
-      batch: this.enterBatch,
-      ...(options.face && { face: options.face }),
-    });
-    this.enteredNow.push(permanent);
     return { permanent, cardDef, land };
   }
 
@@ -949,6 +1006,7 @@ export class Zones extends GameState {
 
   // Whether the permanent is destroyed, once indestructible and the replacements of destruction have had their say.
   protected destroyed(permanent: Perm) {
+    if (!this.hasType(permanent, 'permanent')) return false; // an emblem is not a permanent (CR 114.5)
     if (this.kws(permanent).has('indestructible')) return false;
     if (this.shielded(permanent, 'destroyed')) return false;
     if (
@@ -1250,6 +1308,10 @@ export class Zones extends GameState {
   }
 
   emit(on: string, event: any, extra?: Perm) {
+    if (this.heldEvents) {
+      this.heldEvents.push([on, event, extra]);
+      return;
+    }
     if (this.noTrigger(on, event)) return;
     for (const trigger of this.turnTrigs) {
       if (trigger.on !== on || !trigger.test(event)) continue;

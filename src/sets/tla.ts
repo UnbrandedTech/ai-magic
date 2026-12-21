@@ -351,7 +351,7 @@ function finishCards() {
       'etb',
       makeMode(row(cardDef, 'enters, airbend'), [battlefield('creature', { optional: true })], AIR()),
     );
-    const full = (self: any) => (self.counters.quest ?? 0) >= 4;
+    const full = (self: any) => (self?.counters.quest ?? 0) >= 4;
     whenYou(
       cardDef,
       'endStep',
@@ -360,10 +360,8 @@ function finishCards() {
         [battlefield('creature you control', { optional: true })],
         fn((game, ctx) => {
           // CR 603.4 asks again on resolution. One that has left is asked as it last existed (CR 608.2h).
-          // ponytail: last known information keeps no counters, so one that has left counts as it did when its
-          // trigger triggered; keep counters in Lki if a card ever removes them in response and then flickers it.
-          const [self, permanent] = [game.perm(ctx.source), target(game, ctx)];
-          if (!(self ? full(self) : game.lki(ctx.source)) || !permanent) return;
+          const permanent = target(game, ctx);
+          if (!full(game.perm(ctx.source) ?? game.lki(ctx.source)) || !permanent) return;
           const { card, token: wasToken } = permanent;
           game.leave(permanent, 'exile');
           if (!wasToken && game.players[card.owner].exile.includes(card) && game.take(card)) {
@@ -1193,9 +1191,8 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const source = game.perm(ctx.source);
-          if (!source) return;
-          game.putCounters(source, 'quest', 1);
-          if (source.counters.quest >= 4) game.draw(ctx.ctrl, 1);
+          if (source) game.putCounters(source, 'quest', 1);
+          if (((source ?? game.lki(ctx.source))?.counters.quest ?? 0) >= 4) game.draw(ctx.ctrl, 1);
         }),
       ),
       (_game, source, event) => event.perm?.ctrl === source.ctrl,
@@ -2387,10 +2384,8 @@ function finishCards() {
       line.slice(line.indexOf('When you do')),
       [battlefield('creature you control')],
       fn((game, ctx) => {
-        // CR 603.4: the "if" is checked again as it resolves. ponytail: gone by then, its last counters are not
-        // kept, so it is taken to still have them.
-        const source = game.perm(ctx.source);
-        if (source && (source.counters.quest ?? 0) < 4) return;
+        // CR 603.4: the "if" is checked again as it resolves, of the permanent as it last existed if it has left.
+        if (((game.perm(ctx.source) ?? game.lki(ctx.source))?.counters.quest ?? 0) < 4) return;
         game.exec({ op: 'counters', n: 1, t: 0 }, ctx);
         game.exec({ op: 'pump', t: 0, p: 0, tt: 0, kws: ['trample'] }, ctx);
       }),
@@ -2403,9 +2398,8 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const source = game.perm(ctx.source);
-          if (!source) return;
-          game.putCounters(source, 'quest', 1);
-          if (source.counters.quest >= 4) reflex(game, ctx, then);
+          if (source) game.putCounters(source, 'quest', 1);
+          if (((source ?? game.lki(ctx.source))?.counters.quest ?? 0) >= 4) reflex(game, ctx, then);
         }),
       ),
     );
@@ -2450,10 +2444,9 @@ function finishCards() {
                 give,
                 give,
                 (chosen: any[]) => {
-                  for (const card of kept) {
-                    if (chosen.includes(card)) game.bury(card);
-                    else game.enter(card, ctx.ctrl, { tapped: true });
-                  }
+                  for (const card of chosen) game.bury(card);
+                  const stay = kept.filter(card => !chosen.includes(card));
+                  game.enterAll(stay.map(card => ({ card, ctrl: ctx.ctrl, tapped: true })));
                 },
               );
             },
@@ -4264,7 +4257,7 @@ function finishCards() {
             cardDef.name,
             line.slice(line.indexOf('At the beginning')),
             () => {
-              for (const permanent of made) if (game.here(permanent)) game.sacrifice(permanent);
+              game.sacrificeAll(made.filter((each: any) => game.here(each)));
             },
             ctx.ctrl,
           );

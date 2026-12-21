@@ -339,7 +339,12 @@ function finishCards() {
             'a basic land card',
             cardDef2 => cardDef2.basic && isLand(cardDef2),
             card => {
-              found = game.enter(card, ctx.ctrl, { tapped: true });
+              game.enter(card, ctx.ctrl, {
+                tapped: true,
+                afterEntering: (land: any) => {
+                  found = land;
+                },
+              });
             },
             1,
             () => {

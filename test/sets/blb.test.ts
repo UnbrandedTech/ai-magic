@@ -1270,7 +1270,7 @@ test("Three Tree City's mana ability adds one color without using the stack", ()
   const game = newGame('Forest');
   lands(game, 0, 'Forest', 2);
   const city = put(game, 0, 'Three Tree City');
-  chooseIds(game, ['Rabbit']);
+  city.note = 'Rabbit';
   put(game, 0, 'Intrepid Rabbit');
   put(game, 0, 'Intrepid Rabbit');
   put(game, 0, 'Intrepid Rabbit');

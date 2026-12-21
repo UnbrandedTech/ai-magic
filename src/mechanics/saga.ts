@@ -27,7 +27,6 @@ export const saga: Mechanic = {
     ) {
       return false;
     }
-    game.leave(permanent, 'graveyard');
-    return true;
+    return game.sacrifice(permanent);
   },
 };

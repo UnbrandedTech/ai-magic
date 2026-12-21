@@ -662,10 +662,16 @@ function finishCards() {
             1,
             ([card]: any[]) => {
               if (!card || !game.take(card)) return;
-              const permanent = game.enter(card, ctx.ctrl, { tapped: true });
-              if (!game.combat) return;
-              game.combat.attackers.push({ id: permanent.id, blockers: [], blocked: game.step !== 'declareAttackers' });
-              game.event(`${game.label(permanent)} enters tapped and attacking.`);
+              const afterEntering = (permanent: any) => {
+                if (!game.combat) return;
+                game.combat.attackers.push({
+                  id: permanent.id,
+                  blockers: [],
+                  blocked: game.step !== 'declareAttackers',
+                });
+                game.event(`${game.label(permanent)} enters tapped and attacking.`);
+              };
+              game.enter(card, ctx.ctrl, { tapped: true, afterEntering });
             },
           );
         }),
@@ -1192,12 +1198,10 @@ function finishCards() {
   defineCard('Run Away Together', cardDef =>
     spell(
       cardDef,
-      makeMode(
-        clean(cardDef),
-        [battlefield('creature you control'), battlefield('creature an opponent controls')],
-        { op: 'bounce', t: 0 },
-        { op: 'bounce', t: 1 },
-      ),
+      makeMode(clean(cardDef), [battlefield('creature you control'), battlefield('creature an opponent controls')], {
+        op: 'bounce',
+        ts: [0, 1],
+      }),
     ),
   );
   defineCard('Shinestriker', cardDef =>
@@ -1425,7 +1429,7 @@ function finishCards() {
               const seen = def(card.name);
               return isCreatureCard(seen) && seen.subtypes.includes(type);
             });
-            for (const card of cards) if (game.take(card)) game.enter(card, ctx.ctrl);
+            game.enterAll(cards.filter((card: any) => game.take(card)).map((card: any) => ({ card, ctrl: ctx.ctrl })));
           }),
         ),
       ),

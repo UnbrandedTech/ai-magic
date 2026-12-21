@@ -264,7 +264,7 @@ function finishCards() {
     };
     game.createTokens(ctx.ctrl, [{ name: warrior(), n, tapped: true, opts: { afterEntering } }]);
     game.later(ctx.ctrl, ctx.name, 'Sacrifice the Warrior tokens created this turn.', () => {
-      for (const token of made) if (game.here(token)) game.sacrifice(token);
+      game.sacrificeAll(made.filter((each: any) => game.here(each)));
     });
     return made;
   };
@@ -1273,7 +1273,7 @@ function finishCards() {
     game.createTokens(ctx.ctrl, [{ name: warrior(), n, opts: { afterEntering } }]);
     if (!sacrifice) return;
     game.later(ctx.ctrl, ctx.name, 'Sacrifice the Warrior tokens created this turn.', () => {
-      for (const token of made) if (game.here(token)) game.sacrifice(token);
+      game.sacrificeAll(made.filter((each: any) => game.here(each)));
     });
   };
   defineCard('Salt Road Skirmish', cardDef =>
@@ -3717,7 +3717,10 @@ function finishCards() {
         game,
         me,
         permanent =>
-          game.isCreature(permanent) && permanent !== sidisi && (x === undefined || game.defOf(permanent).mv === x),
+          game.isCreature(permanent) &&
+          permanent !== sidisi &&
+          game.canSacrifice(permanent) &&
+          (x === undefined || game.defOf(permanent).mv === x),
       );
     // The permanent whose ability is being activated, for the target check, which is not told it. The engine asks
     // `only` about that permanent just before it checks the targets, in the same call.

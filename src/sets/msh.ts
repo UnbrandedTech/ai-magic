@@ -298,23 +298,6 @@ function finishCards() {
       },
     );
   };
-  // Ward {n} that a permanent gives to the one it is attached to. The engine announces each target as the spell
-  // or ability is put on the stack, so that item is the top of the stack when the event is heard.
-  const wardAttached = (cardDef: CardDef, n: number) =>
-    when(
-      cardDef,
-      'targeted',
-      makeMode(
-        `Ward {${n}}: counter it unless its controller pays {${n}}.`,
-        [],
-        fn((game, ctx) => game.exec({ op: 'counter', id: ctx.ev.item?.id, unless: n }, ctx)),
-      ),
-      (game, self, event) => {
-        if (event.perm.id !== self.attached || event.by === event.perm.ctrl) return false;
-        event.item = game.stack.at(-1);
-        return true;
-      },
-    );
   // Whether an ability on the stack comes from a source of this type. A source that has left the battlefield is
   // judged by the card it was.
   const sourceIs = (game: G, item: any, type: string) => {
@@ -330,29 +313,10 @@ function finishCards() {
         .filter((item: any) => item.kind === 'ability' && item.ctrl === ctrl && sourceIs(game, item, type))
         .map((item: any) => item.id),
   });
-  // Copies an ability on the stack; its controller may choose new targets for the copy.
-  const copyAbility = (game: G, item: any, me: number) => {
-    const copy = { ...item, id: game.newId('s'), ctrl: me, hold: false };
-    game.stack.push(copy);
-    game.event(`${game.pname(me)} copies ${item.name}.`);
-    if (!item.mode.targets.length) return;
-    const [view] = game.modeViews([item.mode], me, item.source);
-    if (view.targets.some((slot: any) => !slot.optional && !slot.candidates.length)) return;
-    game.pending = {
-      player: me,
-      kind: 'targets',
-      prompt: `You copied ${item.name}. Choose the copy's targets; send the original's (${item.targets.join(', ')}) to keep them.`,
-      data: { modes: [view] },
-      answer: (answer: any) => {
-        copy.targets = game.checkTargets(item.mode, answer.targets, me, item.source);
-        game.wardTriggers(copy);
-      },
-    };
-  };
   const copyTargetAbility = (type: string) =>
     fn((game, ctx) => {
       const item = game.stack.find((entry: any) => entry.id === ctx.targets[0]);
-      if (item && sourceIs(game, item, type)) copyAbility(game, item, ctx.ctrl);
+      if (item && sourceIs(game, item, type)) game.copyItem(item, ctx.ctrl);
     });
   // "When this Equipment enters, attach it to target creature you control", and whatever else happens to that creature.
   const entersAttached = (cardDef: CardDef, then: (game: G, permanent: any) => void = () => {}) =>
@@ -1006,7 +970,6 @@ function finishCards() {
   });
   defineCard("Falcon's Wing Harness", cardDef => {
     entersAttached(cardDef);
-    wardAttached(cardDef, 1);
   });
   defineCard('I Am Iron Man', cardDef =>
     whole(
@@ -1611,12 +1574,13 @@ function finishCards() {
                 fn((inner, innerCtx) => {
                   const card = inner.gyCard(innerCtx.targets[0]);
                   if (!card || !inner.take(card)) return;
-                  const entered = inner.enter(card, innerCtx.ctrl, { tapped: true, counters: { finality: 1 } });
-                  entered.tapped = true;
-                  // It attacks the player; the engine's combat has one opponent to attack.
-                  if (inner.combat && inner.isCreature(entered)) {
-                    inner.combat.attackers.push({ id: entered.id, blockers: [], blocked: false });
-                  }
+                  const afterEntering = (entered: any) => {
+                    // It attacks the player; the engine's combat has one opponent to attack.
+                    if (inner.combat && inner.isCreature(entered)) {
+                      inner.combat.attackers.push({ id: entered.id, blockers: [], blocked: false });
+                    }
+                  };
+                  inner.enter(card, innerCtx.ctrl, { tapped: true, counters: { finality: 1 }, afterEntering });
                 }),
               ),
             );
@@ -1821,8 +1785,7 @@ function finishCards() {
           const { ref } = ctx.ev;
           const card = ref?.card;
           if (ref?.zone !== 'graveyard' || !game.same(ref) || !game.take(card)) return;
-          const back = game.enter(card, card.owner, { counters: { finality: 1 } });
-          back.perma = [...(back.perma ?? []), { p: 0, t: 0, kws: [], add: ['Hero'] }];
+          game.enter(card, card.owner, { counters: { finality: 1 }, perma: [{ add: ['Hero'] }] });
         }),
       ),
       (game, self, event) => event.perm.ctrl === self.ctrl && sub(game, event.perm, 'Villain'),
@@ -2567,7 +2530,7 @@ function finishCards() {
           ctx.kicked ? top.length : 1,
           (cards: any[]) => {
             for (const gone of top.filter((card: any) => !cards.includes(card))) game.bury(gone);
-            for (const card of cards) game.enter(card, me);
+            game.enterAll(cards.map((card: any) => ({ card, ctrl: me })));
           },
         );
       }),
@@ -3396,8 +3359,9 @@ function finishCards() {
               }
               const card = hand.find((each: any) => each.id === id);
               game.move(card, 'exile');
+              const exiled = game.ref(card);
               (self.onLeave ??= []).push(() => {
-                if (game.players[card.owner].exile.includes(card)) game.move(card, 'hand');
+                if (game.same(exiled)) game.move(card, 'hand');
               });
             },
           );
@@ -3515,8 +3479,12 @@ function finishCards() {
             ([id]: string[]) => {
               const card = [...player.library, ...player.graveyard].find((each: any) => each.id === id);
               if (card && game.take(card)) {
-                const entered = game.enter(card, me, { counters: { '+1/+1': x } });
-                if (x >= 4) eot(entered, { kws: ['haste'] });
+                game.enter(card, me, {
+                  counters: { '+1/+1': x },
+                  afterEntering: (entered: any) => {
+                    if (x >= 4) eot(entered, { kws: ['haste'] });
+                  },
+                });
               }
               if (library) game.shuffle(player.library);
             },
@@ -3548,13 +3516,15 @@ function finishCards() {
               const me = ctx.ctrl;
               const { card } = ctx.paid;
               if (!game.same(ctx.paid.ref) || !game.take(card)) return;
-              const soldier = game.enter(card, me, { counters: { finality: 1 } });
-              const gear = mine(game, me, each => sub(game, each, 'Equipment') && !game.isCreature(each));
-              game.pickPerms(me, 'You may attach an Equipment you control to him.', gear, 0, 1, ([chosen]: any[]) => {
-                if (!chosen || !game.here(soldier)) return;
-                game.attach(chosen, soldier, true);
-                game.event(`${game.label(chosen)} is attached to ${game.label(soldier)}.`);
-              });
+              const afterEntering = (soldier: any) => {
+                const gear = mine(game, me, each => sub(game, each, 'Equipment') && !game.isCreature(each));
+                game.pickPerms(me, 'You may attach an Equipment you control to him.', gear, 0, 1, ([chosen]: any[]) => {
+                  if (!chosen || !game.here(soldier)) return;
+                  game.attach(chosen, soldier, true);
+                  game.event(`${game.label(chosen)} is attached to ${game.label(soldier)}.`);
+                });
+              };
+              game.enter(card, me, { counters: { finality: 1 }, afterEntering });
             }),
           ),
         ],
@@ -3579,9 +3549,8 @@ function finishCards() {
         const putting: any[][] = [];
         const ask = (k: number) => {
           if (k === order.length) {
-            order.forEach((who, i) => {
-              for (const card of putting[i]) if (game.take(card)) game.enter(card, who);
-            });
+            const entries = order.flatMap((who, i) => putting[i].map((card: any) => ({ card, ctrl: who })));
+            game.enterAll(entries.filter(({ card }) => game.take(card)));
             for (const card of exiled) if (game.players[card.owner].exile.includes(card)) game.move(card, 'hand');
             return;
           }
@@ -3973,7 +3942,7 @@ function finishCards() {
         row(cardDef, 'When'),
         [],
         fn((game, ctx) => {
-          const host = game.perm(game.perm(ctx.source)?.attached);
+          const host = game.perm((game.perm(ctx.source) ?? game.lki(ctx.source))?.attached);
           if (host) game.tap(host);
         }),
       ),
@@ -4373,7 +4342,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const self = game.perm(ctx.source);
-          const n = self?.counters.invasion ?? 0;
+          const n = (self ?? game.lki(ctx.source))?.counters.invasion ?? 0;
           token(game, ctx.ctrl, alien, {
             afterEntering: (made: any) => n && game.putCounters(made, '+1/+1', n, false, ctx.ctrl),
           });

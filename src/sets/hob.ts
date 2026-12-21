@@ -846,9 +846,11 @@ function finishCards() {
           const chosen = ctx.targets.map((id: string) => game.perm(id)).filter(Boolean);
           const cards = chosen.filter((each: any) => !each.token).map((each: any) => each.card);
           game.leaveAll(chosen.map((perm: any) => ({ perm, to: 'exile' })));
-          for (const card of cards) {
-            if (game.players[card.owner].exile.includes(card) && game.take(card)) game.enter(card, card.owner);
-          }
+          game.enterAll(
+            cards
+              .filter((card: any) => game.players[card.owner].exile.includes(card) && game.take(card))
+              .map((card: any) => ({ card, ctrl: card.owner })),
+          );
         }),
       ),
     );
@@ -1192,20 +1194,15 @@ function finishCards() {
     );
   });
   defineCard('Gollum, Riddle Master', cardDef => {
-    hooks(cardDef).entering = (game, permanent) =>
-      game.choose(
-        permanent.ctrl,
-        `Choose odd or even for ${cardDef.name}.`,
-        [
-          { id: 'odd', label: 'Odd' },
-          { id: 'even', label: 'Even' },
-        ],
-        1,
-        1,
-        ([parity]: string[]) => {
-          permanent.note = { parity, chosen: [] };
-        },
-      );
+    noteAsEnters(
+      cardDef,
+      `Choose odd or even for ${cardDef.name}.`,
+      () => [
+        { id: 'odd', label: 'Odd' },
+        { id: 'even', label: 'Even' },
+      ],
+      parity => ({ parity, chosen: [] }),
+    );
     const [grow, leech, learn] = bullets(cardDef);
     const effects: Effect[][] = [[{ op: 'counters', n: 1, t: 'self', kind: '+1/+1' }], [drain(2), gain(2)], [drawOne]];
     // A mode is spent once an ability with it has resolved, and while one with it is waiting on the stack.
@@ -1246,17 +1243,17 @@ function finishCards() {
   // paid only when something is left to sacrifice once the mana is.
   const sacWith = (what: string, mana: string, test: (game: G, permanent: any) => boolean) => ({
     can: (game: G, _holder: any, playerIndex: number) =>
-      mine(game, playerIndex, each => test(game, each)).some(
+      mine(game, playerIndex, each => test(game, each) && game.canSacrifice(each)).some(
         (each: any) => !!game.plan(playerIndex, parseCost(mana), 0, [each.id]),
       ),
     pay: (game: G, _holder: any, playerIndex: number, _paid: any, next: () => void) => {
-      const options = mine(game, playerIndex, each => test(game, each));
+      const options = mine(game, playerIndex, each => test(game, each) && game.canSacrifice(each));
       // ponytail: the mana is paid first and automatically; if it used up the only thing that could be
       // sacrificed while another way to pay existed, the ability goes ahead with nothing sacrificed.
       if (!options.length) next();
       else {
         game.pickPerms(playerIndex, `Choose ${what} to sacrifice.`, options, 1, 1, ([chosen]: any[]) => {
-          game.leave(chosen, 'graveyard');
+          game.sacrifice(chosen);
           next();
         });
       }
@@ -1940,7 +1937,9 @@ function finishCards() {
           0,
           top.length,
           (cards: any[]) => {
-            for (const card of cards) if (game.take(card)) game.enter(card, ctx.ctrl, { tapped: true });
+            game.enterAll(
+              cards.filter((card: any) => game.take(card)).map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })),
+            );
             game.shuffle(player.library);
             game.life(ctx.ctrl, 8);
           },
@@ -2520,7 +2519,12 @@ function finishCards() {
             'a basic land card',
             basicLand,
             card => {
-              land = game.enter(card, ctx.ctrl, { tapped: true });
+              game.enter(card, ctx.ctrl, {
+                tapped: true,
+                afterEntering: (entered: any) => {
+                  land = entered;
+                },
+              });
             },
             1,
             () => {
@@ -2755,10 +2759,8 @@ function finishCards() {
               def(record.card.name).types.includes('creature'),
           )
           .map(record => record.card);
-        for (const card of cards) {
-          if (!game.take(card)) continue;
-          game.enter(card, ctx.ctrl, { perma: [{ types: ['artifact'], subs: ['Food'], abilities: [food] }] });
-        }
+        const perma = [{ types: ['artifact'], subs: ['Food'], abilities: [food] }];
+        game.enterAll(cards.filter(card => game.take(card)).map(card => ({ card, ctrl: ctx.ctrl, perma })));
       }),
     );
   });
@@ -3024,7 +3026,7 @@ function finishCards() {
   defineCard('Tom, Bert, and William', cardDef => {
     const line = row(cardDef, 'Sacrifice another creature');
     const others = (game: G, permanent: any, playerIndex: number) =>
-      mine(game, playerIndex, each => each !== permanent && game.isCreature(each));
+      mine(game, playerIndex, each => each !== permanent && game.isCreature(each) && game.canSacrifice(each));
     ability(
       cardDef,
       line,

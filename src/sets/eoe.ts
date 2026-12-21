@@ -478,16 +478,14 @@ function finishCards() {
           const small = game.battlefield.filter(
             (permanent: any) => isType(game, permanent, 'artifact', 'creature') && game.defOf(permanent).mv <= 2,
           );
-          // They are exiled together (CR 610.3), then each card waits to come back.
+          // They are exiled together (CR 610.3), and come back together.
           game.leaveAll(small.map((perm: any) => ({ perm, to: 'exile' })));
-          for (const { card: exiled } of small.filter((permanent: any) => !permanent.token)) {
-            (source.held ??= []).push(exiled);
-            (source.onLeave ??= []).push(() => {
-              if (game.players[exiled.owner].exile.includes(exiled) && game.take(exiled)) {
-                game.enter(exiled, exiled.owner);
-              }
-            });
-          }
+          const cards = small.filter((permanent: any) => !permanent.token).map((permanent: any) => permanent.card);
+          for (const each of cards) game.hold(source, each);
+          (source.onLeave ??= []).push(() => {
+            const back = cards.filter((each: any) => game.stillHeld(source, each) && game.take(each));
+            game.enterAll(back.map((each: any) => ({ card: each, ctrl: each.owner })));
+          });
         }),
       ),
     );
@@ -503,7 +501,7 @@ function finishCards() {
           const source = game.perm(ctx.source);
           let n = 0;
           for (const held of source?.held?.splice(0) ?? []) {
-            if (game.players[held.owner].exile.includes(held)) {
+            if (game.stillHeld(source, held)) {
               game.move(held, 'graveyard');
               n += 1;
             }
@@ -3250,7 +3248,11 @@ function finishCards() {
             0,
             lands.length,
             (cards: any[]) => {
-              for (const each of cards) if (game.take(each)) game.enter(each, ctx.ctrl, { tapped: true });
+              game.enterAll(
+                cards
+                  .filter((each: any) => game.take(each))
+                  .map((each: any) => ({ card: each, ctrl: ctx.ctrl, tapped: true })),
+              );
               game.shuffle(library);
               game.event(`${game.pname(ctx.ctrl)} shuffles their library.`);
             },

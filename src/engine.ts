@@ -179,9 +179,13 @@ export class Game extends Turns {
     const src = this.sources(playerIndex, []);
     const colors: Record<string, number> = {};
     for (const x of src) for (const color of x.colors) colors[color] = (colors[color] ?? 0) + 1;
-    // A permanent with a second mana ability is tapped for one of them, so only the larger one is counted.
-    const two = new Set(src.filter(unit => unit.alt).map(unit => unit.perm));
-    return { total: src.filter(unit => unit.alt || !two.has(unit.perm)).length, sourcesByColor: colors };
+    // A permanent with more than one mana ability is tapped for one of them, so only the largest is counted.
+    const most = new Map<Perm, number>();
+    for (const { perm, alt } of src) {
+      if (perm) most.set(perm, Math.max(most.get(perm) ?? 0, src.filter(x => x.perm === perm && x.alt === alt).length));
+    }
+    const total = src.filter(unit => !unit.perm).length + [...most.values()].reduce((sum, n) => sum + n, 0);
+    return { total, sourcesByColor: colors };
   }
 
   // Says in words what a pass will do right now, because that depends on the stack and on whose turn it is.

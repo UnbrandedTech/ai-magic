@@ -4,7 +4,7 @@
 // permanent turns to its other face and back.
 import { def } from '../cards.ts';
 import type { Mechanic } from '../engine/mechanics.ts';
-import type { Card } from '../engine/types.ts';
+import type { Card, CardRef, Perm } from '../engine/types.ts';
 
 export const faces: Mechanic = {
   name: 'faces',
@@ -58,22 +58,26 @@ export const faces: Mechanic = {
       if (permanent) game.transform(permanent);
     },
     // "Return it to the battlefield transformed": the source if it is still on the battlefield, which is exiled
-    // first, or else the card that was exiled to pay for this or that died to trigger it.
+    // first, or else the card that was exiled to pay for this, whose graveyard ability this is or that died to trigger
+    // it, while it is still the object it was then (CR 400.7).
     returnTransformed(game, effect, ctx) {
       const source = game.perm(ctx.source);
-      const card: Card | undefined = source?.card ?? ctx.paid?.card ?? ctx.ev?.perm?.card;
-      if (!card) return;
+      const ref: CardRef | undefined = ctx.paid?.ref ?? ctx.ev?.ref;
+      if (!source && !game.same(ref)) return;
+      const card: Card = source?.card ?? ref!.card;
       if (source) game.leave(source, 'exile');
       const { back } = def(card.name);
       if (!back || !['exile', 'graveyard'].includes(game.whereIs(card)?.name)) return;
       game.take(card);
-      const made = game.enter(card, effect.yours ? ctx.ctrl : card.owner, {
+      game.enter(card, effect.yours ? ctx.ctrl : card.owner, {
         face: back,
         tapped: effect.tapped,
         ...(effect.counters && { counters: effect.counters }),
+        // The cards exiled to craft it (CR 702.167), which "the exiled cards used to craft it" means.
+        afterEntering: (made: Perm) => {
+          if (ctx.paid?.materials) made.crafted = ctx.paid.materials;
+        },
       });
-      // The cards exiled to craft it (CR 702.167), which "the exiled cards used to craft it" means.
-      if (ctx.paid?.materials && made) made.crafted = ctx.paid.materials;
     },
   },
 };

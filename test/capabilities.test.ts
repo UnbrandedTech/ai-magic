@@ -3226,12 +3226,11 @@ test('no source file puts a token onto the battlefield except through createToke
   const { readdirSync, readFileSync } = await import('node:fs');
   const root = new URL('../src/', import.meta.url);
   const files = readdirSync(root, { recursive: true }).filter((file: any) => String(file).endsWith('.ts'));
-  const direct = /\benter\((?:(?!\);).)*?token: true/gs;
+  const direct = /\benter(?:All)?\((?:(?!\);).)*?token: true/gs;
   for (const file of files) {
     const text = readFileSync(new URL(String(file), root), 'utf8');
     const found = text.match(direct)?.length ?? 0;
-    // makeToken, the one place createTokens enters a token, is in effects.ts.
-    assert.equal(found, String(file).endsWith('engine/effects.ts') ? 1 : 0, `${file} creates a token with enter()`);
+    assert.equal(found, 0, `${file} creates a token with enter()`);
   }
 });
 

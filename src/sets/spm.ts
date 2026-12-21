@@ -996,11 +996,8 @@ function finishCards() {
             lineOf(cardDef, 2),
             [graveyardTarget('a land card in your graveyard', isLand)],
             fn((game, ctx) => {
-              for (const card of [ctx.paid.card, game.gyCard(ctx.targets[0])]) {
-                if (card && game.whereIs(card)?.name === 'graveyard' && game.take(card)) {
-                  game.enter(card, ctx.ctrl, { tapped: true });
-                }
-              }
+              const back = [game.same(ctx.paid.ref) && ctx.paid.card, game.gyCard(ctx.targets[0])].filter(Boolean);
+              game.enterAll(back.map(card => ({ card, ctrl: ctx.ctrl, tapped: true })));
             }),
           ),
         ],
@@ -2170,24 +2167,7 @@ function finishCards() {
         ],
         fn((game, ctx) => {
           const item = game.stack.find((entry: any) => entry.id === ctx.targets[0]);
-          if (!item) return;
-          // CR 707.10: the copy has the original's choices, and its controller may choose new targets for it.
-          const copy = { ...item, id: game.newId('s'), ctrl: ctx.ctrl, hold: false };
-          game.stack.push(copy);
-          game.event(`${game.pname(ctx.ctrl)} copies ${item.name}.`);
-          if (!item.mode.targets.length) return;
-          const [view] = game.modeViews([item.mode], ctx.ctrl, item.source);
-          if (view.targets.some((slot: any) => !slot.optional && !slot.candidates.length)) return;
-          game.pending = {
-            player: ctx.ctrl,
-            kind: 'targets',
-            prompt: `You copied ${item.name}. Choose the copy's targets; send the original's (${item.targets.join(', ')}) to keep them.`,
-            data: { modes: [view] },
-            answer: (answer: any) => {
-              copy.targets = game.checkTargets(item.mode, answer.targets, ctx.ctrl, item.source, { ev: item.ev });
-              game.wardTriggers(copy);
-            },
-          };
+          if (item) game.copyItem(item, ctx.ctrl);
         }),
       ),
     );

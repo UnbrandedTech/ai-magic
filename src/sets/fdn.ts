@@ -329,12 +329,12 @@ function finishCards() {
   // Cost: sacrifice another creature. `record` notes what the ability needs to know about it.
   const sacAnother = (record: (game: G, gone: any, paid: any) => void = () => {}) => ({
     can: (game: G, permanent: any, playerIndex: number) =>
-      creatures(game, playerIndex).some((other: any) => other !== permanent),
+      creatures(game, playerIndex).some((other: any) => other !== permanent && game.canSacrifice(other)),
     pay: (game: G, permanent: any, playerIndex: number, paid: any, next: () => void) =>
       game.pickPerms(
         playerIndex,
         'Choose another creature to sacrifice.',
-        creatures(game, playerIndex).filter((other: any) => other !== permanent),
+        creatures(game, playerIndex).filter((other: any) => other !== permanent && game.canSacrifice(other)),
         1,
         1,
         ([gone]: any[]) => {
@@ -1260,7 +1260,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const opp = 1 - ctx.ctrl;
-          const sacs = permanents(game, opp).filter((permanent: any) => !game.hasType(permanent, 'land'));
+          const sacs = permanents(game, opp).filter(
+            (permanent: any) => !game.hasType(permanent, 'land') && game.canSacrifice(permanent),
+          );
           const { hand } = game.players[opp];
           game.choose(
             opp,
@@ -1725,9 +1727,9 @@ function finishCards() {
         tidy(cardDef),
         [],
         fn((game, ctx) => {
-          for (const card of game.players.flatMap((player: any) => [...player.graveyard])) {
-            if (isCreatureCard(def(card.name)) && game.take(card)) game.enter(card, ctx.ctrl);
-          }
+          const dead = game.players.flatMap((player: any) => [...player.graveyard]);
+          const back = dead.filter((card: any) => isCreatureCard(def(card.name)) && game.take(card));
+          game.enterAll(back.map((card: any) => ({ card, ctrl: ctx.ctrl })));
         }),
       ),
     ),
@@ -2707,7 +2709,7 @@ function finishCards() {
             0,
             5,
             (lands: any[]) => {
-              for (const land of lands) Object.assign(land, { tapped: false });
+              for (const land of lands) game.untap(land);
             },
           );
         }),
@@ -2948,7 +2950,8 @@ function finishCards() {
         [OPP],
         fn((game, ctx) => {
           const opp = playerOf(ctx.targets[0]);
-          game.pickPerms(opp, 'Choose a creature to sacrifice.', creatures(game, opp), 1, 1, ([gone]: any[]) => {
+          const able = creatures(game, opp).filter((x: any) => game.canSacrifice(x));
+          game.pickPerms(opp, 'Choose a creature to sacrifice.', able, 1, 1, ([gone]: any[]) => {
             if (!gone) return;
             const toughness = game.toughness(gone);
             game.sacrifice(gone);
@@ -3735,10 +3738,9 @@ function finishCards() {
         [{ zone: 'player' }],
         fn((game, ctx) => {
           const who = playerOf(ctx.targets[0]);
-          if (!creatures(game, who).length) return;
-          game.pickPerms(who, 'Choose a creature to sacrifice.', creatures(game, who), 1, 1, ([gone]: any[]) =>
-            game.sacrifice(gone),
-          );
+          const able = creatures(game, who).filter((x: any) => game.canSacrifice(x));
+          if (!able.length) return;
+          game.pickPerms(who, 'Choose a creature to sacrifice.', able, 1, 1, ([gone]: any[]) => game.sacrifice(gone));
         }),
       ),
       { when: (_game, source, event) => event.perm === source && !!source.cast?.kicked },
@@ -4195,10 +4197,10 @@ function finishCards() {
           const chosen: any[] = [];
           const ask = (k: number) => {
             if (k === order.length) {
-              for (const permanent of chosen) if (game.here(permanent)) game.sacrifice(permanent);
+              game.sacrificeAll(chosen.filter((each: any) => game.here(each)));
               return;
             }
-            const theirs = creatures(game, order[k]);
+            const theirs = creatures(game, order[k]).filter((x: any) => game.canSacrifice(x));
             const n = Math.min(13, theirs.length);
             if (n === theirs.length) {
               chosen.push(...theirs);

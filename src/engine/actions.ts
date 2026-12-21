@@ -949,7 +949,7 @@ export class Actions extends Effects {
     for (const owner of this.players) {
       for (const card of owner.exile) {
         const x = this.exileAbs.get(card.id);
-        if (x?.by === playerIndex) out.push({ c: card, zone: 'exile', ab: x.ab, ability: 0 });
+        if (x?.by === playerIndex && this.same(x.ref)) out.push({ c: card, zone: 'exile', ab: x.ab, ability: 0 });
       }
       if (!this.gyAbs.size) continue;
       for (const card of owner.graveyard) {

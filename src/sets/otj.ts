@@ -1464,7 +1464,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
-          const landsHeld = mine(game, ctx.ctrl, each => game.hasType(each, 'land'));
+          const landsHeld = mine(game, ctx.ctrl, each => game.hasType(each, 'land') && game.canSacrifice(each));
           const options = [
             ...(player.hand.length ? [{ id: 'discard', label: 'Discard a card' }] : []),
             ...(landsHeld.length ? [{ id: 'sacrifice', label: 'Sacrifice a land' }] : []),
@@ -1950,7 +1950,9 @@ function finishCards() {
             0,
             2,
             (cards: any[]) => {
-              for (const card of cards) if (game.take(card)) game.enter(card, ctx.ctrl);
+              game.enterAll(
+                cards.filter((card: any) => game.take(card)).map((card: any) => ({ card, ctrl: ctx.ctrl })),
+              );
             },
           ),
         ),
@@ -2058,7 +2060,8 @@ function finishCards() {
 
   defineCard('Akul the Unrepentant', cardDef => {
     const line = row(cardDef, 'Sacrifice three other creatures');
-    const others = (game: G, akul: any) => creatures(game, akul.ctrl).filter((each: any) => each !== akul);
+    const others = (game: G, akul: any) =>
+      creatures(game, akul.ctrl).filter((each: any) => each !== akul && game.canSacrifice(each));
     ability(
       cardDef,
       line,
@@ -2073,7 +2076,7 @@ function finishCards() {
               3,
               3,
               (chosen: any[]) => {
-                for (const permanent of chosen) sacrifice(game, permanent);
+                game.sacrificeAll(chosen);
                 next();
               },
             ),
@@ -2243,7 +2246,11 @@ function finishCards() {
                   0,
                   power,
                   (cards: any[]) => {
-                    for (const card of cards) if (game.take(card)) game.enter(card, ctx.ctrl, { tapped: true });
+                    game.enterAll(
+                      cards
+                        .filter((card: any) => game.take(card))
+                        .map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })),
+                    );
                   },
                 ),
               );
@@ -2291,7 +2298,8 @@ function finishCards() {
       true,
     );
     const line = row(cardDef, 'Sacrifice three Treasures');
-    const treasures = (game: G, playerIndex: number) => mine(game, playerIndex, other => sub(game, other, 'Treasure'));
+    const treasures = (game: G, playerIndex: number) =>
+      mine(game, playerIndex, other => sub(game, other, 'Treasure') && game.canSacrifice(other));
     ability(
       cardDef,
       line,
@@ -2306,7 +2314,7 @@ function finishCards() {
               3,
               3,
               (chosen: any[]) => {
-                for (const permanent of chosen) sacrifice(game, permanent);
+                game.sacrificeAll(chosen);
                 next();
               },
             ),
@@ -2830,7 +2838,7 @@ function finishCards() {
       .map(line => line.slice(2));
   // The words a card puts in quotation marks, as printed: the ability it gives a token or another permanent.
   const quoted = (cardDef: CardDef) => cardDef.text.match(/"([^"]+)"/)![1];
-  const equipped = (game: G, ctx: Ctx) => game.perm(game.perm(ctx.source)?.attached);
+  const equipped = (game: G, ctx: Ctx) => game.perm((game.perm(ctx.source) ?? game.lki(ctx.source))?.attached);
   const castBy = (_game: G, holder: any, event: any) => event.player === holder.ctrl;
   // The ids of the cards exiled with a permanent, kept by the game under the permanent's id so that an ability of the
   // permanent still finds them after it has left the battlefield.
@@ -2844,11 +2852,11 @@ function finishCards() {
     game.pickPerms(
       playerIndex,
       `Choose ${n} ${what} to sacrifice.`,
-      mine(game, playerIndex, test),
+      mine(game, playerIndex, permanent => test(permanent) && game.canSacrifice(permanent)),
       n,
       n,
       (list: any[]) => {
-        for (const permanent of list) game.sacrifice(permanent);
+        game.sacrificeAll(list);
       },
     );
   // Copies the spell whose casting triggered the ability, and the copy's controller may choose new targets.
@@ -3557,12 +3565,11 @@ function finishCards() {
               'Treasure',
               ...def(card.name).subtypes.filter(kind => ARTIFACT_KINDS.includes(kind) && kind !== 'Treasure'),
             ];
-            const permanent = game.enter(card, ctx.ctrl, {
+            // It is a Treasure from the moment it enters, which is not an exception of a copy effect.
+            game.enter(card, ctx.ctrl, {
               tapped: true,
-              except: { types: ['artifact'], subs, abilities: [treasureAbility] },
+              perma: [{ types: ['artifact'], subs, abilities: [treasureAbility] }],
             });
-            // It is a Treasure from the moment it enters, but that is not an exception of a copy effect.
-            for (const each of permanent.perma ?? []) delete each.copiable;
           });
         }),
       ],
@@ -4311,11 +4318,11 @@ function finishCards() {
                   game.leave(permanent, 'exile');
                   return token ? undefined : card;
                 });
-                for (const card of cards) {
-                  if (card && game.players[card.owner].exile.includes(card) && game.take(card)) {
-                    game.enter(card, card.owner);
-                  }
-                }
+                game.enterAll(
+                  cards
+                    .filter((card: any) => card && game.players[card.owner].exile.includes(card) && game.take(card))
+                    .map((card: any) => ({ card, ctrl: card.owner })),
+                );
                 round(k + 1);
               },
             );
@@ -4443,11 +4450,11 @@ function finishCards() {
                 game.leave(permanent, 'exile');
                 return token ? undefined : card;
               });
-              for (const card of cards) {
-                if (card && game.players[card.owner].exile.includes(card) && game.take(card)) {
-                  game.enter(card, card.owner);
-                }
-              }
+              game.enterAll(
+                cards
+                  .filter((card: any) => card && game.players[card.owner].exile.includes(card) && game.take(card))
+                  .map((card: any) => ({ card, ctrl: card.owner })),
+              );
             },
           );
         });
@@ -4876,7 +4883,11 @@ function finishCards() {
       );
       // Cost: three artifact tokens with different names, chosen one at a time so that no name is chosen twice.
       const tokens = (game: G, me: number, taken: Set<string>) =>
-        mine(game, me, (x: any) => x.token && game.hasType(x, 'artifact') && !taken.has(game.nameOf(x)));
+        mine(
+          game,
+          me,
+          (x: any) => x.token && game.hasType(x, 'artifact') && !taken.has(game.nameOf(x)) && game.canSacrifice(x),
+        );
       const three = {
         can: (game: G, _permanent: any, me: number) =>
           new Set(tokens(game, me, new Set()).map((x: any) => game.nameOf(x))).size >= 3,
@@ -4885,7 +4896,7 @@ function finishCards() {
           const pick = () => {
             const taken = new Set(picked.map(x => game.nameOf(x)));
             if (picked.length === 3 || !tokens(game, me, taken).length) {
-              for (const x of picked) game.sacrifice(x);
+              game.sacrificeAll(picked);
               next();
               return;
             }

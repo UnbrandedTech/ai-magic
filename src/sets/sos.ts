@@ -500,7 +500,7 @@ function finishCards() {
             line,
             [],
             fn((game, ctx) => {
-              if (game.players[ctx.ctrl].graveyard.includes(ctx.paid.card)) game.move(ctx.paid.card, 'hand');
+              if (game.same(ctx.paid.ref)) game.move(ctx.paid.card, 'hand');
             }),
           ),
         ],
@@ -1541,7 +1541,7 @@ function finishCards() {
             2,
             2,
             (permanents: any[]) => {
-              for (const permanent of permanents) game.sacrifice(permanent);
+              game.sacrificeAll(permanents);
             },
           ),
         ),
@@ -3152,7 +3152,7 @@ function finishCards() {
             const found = def(card.name);
             return (found.types.includes('artifact') || isCreatureCard(found)) && found.mv === x;
           });
-          for (const card of back) if (game.take(card)) game.enter(card, ctx.ctrl);
+          game.enterAll(back.filter((card: any) => game.take(card)).map((card: any) => ({ card, ctrl: ctx.ctrl })));
         }),
       ),
     );

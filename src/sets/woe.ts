@@ -31,6 +31,7 @@ import {
   mine,
   namedToken,
   names,
+  noteAsEnters,
   OPP,
   onStack,
   pairs,
@@ -181,7 +182,7 @@ function finishCards() {
           n,
           n,
           (permanents: any[]) => {
-            for (const x of permanents) game.leave(x, 'graveyard');
+            game.sacrificeAll(permanents);
             next();
           },
         ),
@@ -1123,7 +1124,9 @@ function finishCards() {
               n,
               n,
               (cards: any[]) => {
-                for (const card of cards) if (game.take(card)) game.enter(card, ctx.ctrl);
+                game.enterAll(
+                  cards.filter((card: any) => game.take(card)).map((card: any) => ({ card, ctrl: ctx.ctrl })),
+                );
               },
             );
           },
@@ -1296,7 +1299,7 @@ function finishCards() {
         ...each((game, playerIndex) => {
           const own = creatures(game, playerIndex).filter((creature: any) => game.canSacrifice(creature));
           game.pickPerms(playerIndex, 'Sacrifice two creatures.', own, 2, 2, (chosen: any[]) => {
-            for (const creature of chosen) game.sacrifice(creature);
+            game.sacrificeAll(chosen);
           });
         }),
       ),
@@ -3126,20 +3129,7 @@ function finishCards() {
   });
 
   defineCard('Edgewall Inn', cardDef => {
-    // A land is played and not cast, so the colour is asked for as soon as the land is on the battlefield.
-    hooks(cardDef).entering = (game, permanent) =>
-      game.queue.unshift(() =>
-        game.choose(
-          permanent.ctrl,
-          `Choose a color for ${cardDef.name}.`,
-          ['W', 'U', 'B', 'R', 'G'].map(code => ({ id: code, label: code })),
-          1,
-          1,
-          ([color]: string[]) => {
-            Object.assign(permanent, { note: color });
-          },
-        ),
-      );
+    noteAsEnters(cardDef, `Choose a color for ${cardDef.name}.`, () => ['W', 'U', 'B', 'R', 'G']);
     cardDef.mana.push({ colors: ['chosen'] });
     const line = row(cardDef, 'Sacrifice');
     ability(

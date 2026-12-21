@@ -203,11 +203,16 @@ const searching =
       least,
       max,
       (cards: any[]) => {
-        for (const card of cards) {
-          game.take(card);
-          game.event(`${player.name} searches their library and finds ${reveal ? card.name : 'a card'}.`);
-          callback(card);
-        }
+        const find = () => {
+          for (const card of cards) {
+            game.take(card);
+            game.event(`${player.name} searches their library and finds ${reveal ? card.name : 'a card'}.`);
+            callback(card);
+          }
+        };
+        // Cards that one search puts onto the battlefield enter at the same time.
+        if (cards.length > 1) game.together(find);
+        else find();
         game.shuffle(player.library);
         after?.();
       },
@@ -272,6 +277,29 @@ export const plusToken = (cardDef: CardDef, name: string, test: (game: G, spec: 
   hooks(cardDef).tokens = (game, source, playerIndex, specs) =>
     playerIndex === source.ctrl && specs.some(spec => test(game, spec)) ? [...specs, { name, n: 1 }] : undefined;
 };
+// 'Equipped creature has "Whenever this creature attacks, ..."': the ability is the creature's own (see Boost.gains), so
+// the creature's controller controls it, `ctx.source` is the creature, and `when` is asked about the creature.
+export const bearerAttacks = (cardDef: CardDef, mode: Mode, when?: Trigger['when']) => {
+  const name = namedToken(`"${cardDef.name}"`, { text: mode.text, triggers: [{ on: 'attacks', modes: [mode], when }] });
+  cardDef.attach = { p: 0, t: 0, kws: [], ...cardDef.attach, gains: [name] };
+};
+// The Equipment of that name on the creature whose ability this is, for an ability that names the Equipment.
+// ponytail: one that has been moved to another creature in the meantime is not found; remember which Equipment gave
+// the ability if something can ever attach it at instant speed.
+export const gearOf = (game: G, ctx: Ctx, cardDef: CardDef) =>
+  game.battlefield.find((x: any) => x.attached === ctx.source && game.nameOf(x) === cardDef.name);
+// "If one or more tokens would be created under your control, that many of these tokens are created instead", for the
+// tokens that pass the test. How they would have entered (tapped, attacking, with counters) stays.
+export const insteadTokens = (cardDef: CardDef, name: string, test: (game: G, spec: any) => boolean = () => true) => {
+  hooks(cardDef).tokens = (game, source, playerIndex, specs) =>
+    playerIndex === source.ctrl && specs.some(spec => test(game, spec))
+      ? specs.map(spec => {
+          if (!test(game, spec)) return spec;
+          const opts = { ...spec.opts, attachTo: undefined, perma: undefined };
+          return { name, n: spec.n, tapped: spec.tapped, counters: spec.counters, opts };
+        })
+      : undefined;
+};
 export const ability = (
   cardDef: CardDef,
   text: string,
@@ -286,18 +314,23 @@ export const ability = (
     ...overrides,
   });
 // A choice made as the permanent enters, kept in its note: asked however it comes to enter, before it is on the
-// battlefield, and asked of a permanent entering as a copy of this card too (see Zones.settle).
-export const noteAsEnters = (cardDef: CardDef, prompt: string, options: () => string[]) => {
-  const ask = (game: G, ctrl: number, then: (picked: string) => void) =>
+// battlefield, and asked of a permanent entering as a copy of this card too (see Zones.settle). `note` makes what is
+// kept from the option chosen, which is its id without one.
+export const noteAsEnters = (
+  cardDef: CardDef,
+  prompt: string,
+  options: () => (string | { id: string; label: string })[],
+  note: (picked: string) => any = picked => picked,
+) => {
+  hooks(cardDef).asEnters = (game, ctrl, enter) =>
     game.choose(
       ctrl,
       prompt,
-      options().map(id => ({ id, label: id })),
+      options().map(option => (typeof option === 'string' ? { id: option, label: option } : option)),
       1,
       1,
-      ([picked]: string[]) => then(picked),
+      ([picked]: string[]) => enter({ note: note(picked) }),
     );
-  hooks(cardDef).asEnters = (game, ctrl, enter) => ask(game, ctrl, picked => enter({ note: picked }));
 };
 // "{T}: Add n mana of any one color": the ability a player activates, and the same ability as a ManaUnit so automatic
 // payment can use it too. `only` is what the mana may be spent on, as ManaUnit has it.
@@ -507,7 +540,8 @@ export const exileUntilEnd = (game: G, ctx: Ctx, perms: any[], text: string, tap
   }
   if (!refs.length) return;
   game.later(ctx.ctrl, ctx.name, text, () => {
-    for (const ref of refs) if (game.same(ref) && game.take(ref.card)) game.enter(ref.card, ref.card.owner, { tapped });
+    const back = refs.filter(ref => game.same(ref) && game.take(ref.card));
+    game.enterAll(back.map(({ card }) => ({ card, ctrl: card.owner, tapped })));
   });
 };
 // A mode whose amount its controller divides among the targets; the effects marked `divided` deal out the shares.

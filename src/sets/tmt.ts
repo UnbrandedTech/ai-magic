@@ -1568,9 +1568,11 @@ function finishCards() {
           const chosen = [...new Set(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
           const cards = chosen.filter((permanent: any) => !permanent.token).map((permanent: any) => permanent.card);
           for (const permanent of chosen) game.leave(permanent, 'exile');
-          for (const card of cards) {
-            if (game.players[card.owner].exile.includes(card) && game.take(card)) game.enter(card, card.owner);
-          }
+          game.enterAll(
+            cards
+              .filter((card: any) => game.players[card.owner].exile.includes(card) && game.take(card))
+              .map((card: any) => ({ card, ctrl: card.owner })),
+          );
         }),
       ),
     ),
@@ -2670,7 +2672,7 @@ function finishCards() {
       tail(fight, 'When you do, '),
       [foe],
       fn((game, ctx) => {
-        const wearer = game.perm(game.perm(ctx.source)?.attached);
+        const wearer = game.perm((game.perm(ctx.source) ?? game.lki(ctx.source))?.attached);
         const other = game.perm(ctx.targets[0]);
         if (!wearer || !other) return;
         const [dealt, taken] = [game.power(wearer), game.power(other)];
@@ -2860,7 +2862,7 @@ function finishCards() {
     ),
   );
   defineCard('Armaggon, Future Shark', cardDef =>
-    trig(cardDef, 'etb', makeMode(rest(row(cardDef, 'enters')), upTo(3), ...onEach(3, { op: 'destroy' }))),
+    trig(cardDef, 'etb', makeMode(rest(row(cardDef, 'enters')), upTo(3), { op: 'destroy', ts: [0, 1, 2] })),
   );
   defineCard("April O'Neil, Kunoichi Trainee", cardDef => {
     trig(cardDef, 'etb', makeMode(rest(row(cardDef, 'enters')), [], scryFx(firstNumber(row(cardDef, 'scry')))));

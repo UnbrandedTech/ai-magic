@@ -9,6 +9,7 @@ import {
   after,
   anyNumber,
   battlefield,
+  bearerAttacks,
   blankWhile,
   boost,
   both,
@@ -28,6 +29,7 @@ import {
   flag,
   fn,
   type G,
+  gearOf,
   graveyardTarget,
   hit,
   hooks,
@@ -867,12 +869,12 @@ function finishCards() {
               .sacrificeAll(allCreatures(game).filter((permanent: any) => permanent.id !== ctx.source))
               .map((permanent: any) => permanent.card.id),
           );
-          for (const who of [game.active, 1 - game.active]) {
-            const back = game.players[who].graveyard.filter(
-              (card: any) => creatureCard(def(card.name)) && !gone.has(card.id),
-            );
-            for (const card of back) if (game.take(card)) game.enter(card, who);
-          }
+          const back = [game.active, 1 - game.active].flatMap(who =>
+            game.players[who].graveyard
+              .filter((card: any) => creatureCard(def(card.name)) && !gone.has(card.id))
+              .map((card: any) => ({ card, ctrl: who })),
+          );
+          game.enterAll(back.filter(({ card }) => game.take(card)));
         }),
       ),
       { when: (_game, source, event) => event.perm === source && !!source.cast },
@@ -915,8 +917,9 @@ function finishCards() {
               ([card]: any[]) => {
                 if (!card) return;
                 game.move(card, 'exile');
+                const exiled = game.ref(card);
                 (source.onLeave ??= []).push(() => {
-                  if (game.players[card.owner].exile.includes(card)) game.move(card, 'hand');
+                  if (game.same(exiled)) game.move(card, 'hand');
                 });
               },
             );
@@ -1520,7 +1523,7 @@ function finishCards() {
           0,
           options.length,
           (cards: any[]) => {
-            for (const card of cards) if (game.take(card)) game.enter(card, ctx.ctrl);
+            game.enterAll(cards.filter((card: any) => game.take(card)).map((card: any) => ({ card, ctrl: ctx.ctrl })));
           },
         );
       }),
@@ -1844,8 +1847,8 @@ function finishCards() {
             (cards: any[]) => {
               for (const card of cards) {
                 top.splice(top.indexOf(card), 1);
-                game.enter(card, ctx.ctrl);
               }
+              game.enterAll(cards.map(card => ({ card, ctrl: ctx.ctrl })));
               game.bottomRandom(ctx.ctrl, top);
             },
           );
@@ -1937,7 +1940,7 @@ function finishCards() {
             line,
             [],
             fn((game, ctx) => {
-              reanimate(game, ctx.paid?.card?.id, ctx.ctrl, { counters: { finality: 1 } });
+              if (game.same(ctx.paid?.ref)) reanimate(game, ctx.paid.card.id, ctx.ctrl, { counters: { finality: 1 } });
             }),
           ),
         ],
@@ -2314,23 +2317,20 @@ function finishCards() {
   defineCard('Sunfire Torch', cardDef => {
     cardDef.attach = { p: 1, t: 0, kws: [] };
     const [first, second] = halves(row(cardDef, 'attacks').match(/"(.+)"/)![1]);
-    trig(
+    bearerAttacks(
       cardDef,
-      'equippedAttacks',
       makeMode(
         first,
         [],
         fn((game, ctx) => {
-          const torch = game.perm(ctx.source);
-          const bearer = ctx.ev.perm;
-          if (!torch) return;
+          // Only its own controller can sacrifice the Torch, who may not be the creature's (CR 701.21a).
+          const torch = gearOf(game, ctx, cardDef);
+          if (torch?.ctrl !== ctx.ctrl || !game.canSacrifice(torch)) return;
           game.may(ctx.ctrl, `Sacrifice ${game.label(torch)}?`, () => {
-            if (!game.here(torch)) return;
-            game.leave(torch, 'graveyard');
-            // The damage comes from the creature, so the reflexive trigger carries its keywords.
+            if (!game.here(torch) || !game.sacrifice(torch)) return;
             reflex(
               game,
-              { ...ctx, source: bearer.id, kws: game.kws(bearer) },
+              ctx,
               makeMode(
                 second,
                 [{ zone: 'any' }],
@@ -2458,7 +2458,7 @@ function finishCards() {
             );
           offer('creature', () =>
             offer('land', () => {
-              for (const card of taken) game.enter(card, me);
+              game.enterAll(taken.map((card: any) => ({ card, ctrl: me })));
               game.bottomRandom(me, top);
             }),
           );
@@ -2470,17 +2470,15 @@ function finishCards() {
   defineCard('Dire Blunderbuss', cardDef => {
     cardDef.attach = { p: 3, t: 0, kws: [] };
     const [first, second] = halves(row(cardDef, 'attacks').match(/"(.+)"/)![1]);
-    trig(
+    bearerAttacks(
       cardDef,
-      'equippedAttacks',
       makeMode(
         first,
         [],
         fn((game, ctx) => {
-          // The ability is the creature's: its controller chooses, and the creature deals the damage.
-          const gun = game.perm(ctx.source);
+          const gun = gearOf(game, ctx, cardDef);
           const bearer = ctx.ev.perm;
-          const me = bearer.ctrl;
+          const me = ctx.ctrl;
           const others = () => mine(game, me, x => x !== gun && game.hasType(x, 'artifact') && game.canSacrifice(x));
           if (!others().length) return;
           game.may(me, 'Sacrifice an artifact?', () =>
@@ -2488,7 +2486,7 @@ function finishCards() {
               if (!gone || !game.sacrifice(gone)) return;
               reflex(
                 game,
-                { ...ctx, ctrl: me, source: bearer.id, kws: game.kws(bearer) },
+                ctx,
                 makeMode(
                   second,
                   [battlefield('creature')],
@@ -2916,9 +2914,10 @@ function finishCards() {
           const opp = 1 - ctx.ctrl;
           // Zoyowa deals the damage even once it has left the battlefield, as the card it last was.
           const burn = () => game.damagePlayer(opp, 3, ctx.kws, ctx.ctrl, game.perm(ctx.source) ?? cardDef);
+          const able = mine(game, opp, (x: any) => game.canSacrifice(x));
           const options = [
             ...(game.players[opp].hand.length ? [{ id: 'discard', label: 'Discard a card' }] : []),
-            ...(mine(game, opp).length ? [{ id: 'sacrifice', label: 'Sacrifice a permanent' }] : []),
+            ...(able.length ? [{ id: 'sacrifice', label: 'Sacrifice a permanent' }] : []),
             { id: 'neither', label: 'Do neither and be dealt 3 damage' },
           ];
           game.choose(
@@ -2934,7 +2933,7 @@ function finishCards() {
                   game.discardCards(opp, cards, opp),
                 );
               } else {
-                game.pickPerms(opp, 'Sacrifice a permanent.', mine(game, opp), 1, 1, ([x]: any[]) => game.sacrifice(x));
+                game.pickPerms(opp, 'Sacrifice a permanent.', able, 1, 1, ([x]: any[]) => game.sacrifice(x));
               }
             },
           );
@@ -3312,8 +3311,10 @@ function finishCards() {
           1,
           ([card]: any[]) => {
             if (!card || !game.take(card)) return;
-            const land = game.enter(card, ctx.ctrl);
-            if (game.subtypes(land).includes('Cave')) game.life(ctx.ctrl, 4);
+            const afterEntering = (land: any) => {
+              if (game.subtypes(land).includes('Cave')) game.life(ctx.ctrl, 4);
+            };
+            game.enter(card, ctx.ctrl, { afterEntering });
           },
         ),
       ),
@@ -3918,7 +3919,7 @@ function finishCards() {
           game.pickPerms(
             opp,
             'Sacrifice a nonland permanent.',
-            mine(game, opp, (x: any) => !game.hasType(x, 'land')),
+            mine(game, opp, (x: any) => !game.hasType(x, 'land') && game.canSacrifice(x)),
             1,
             1,
             ([x]: any[]) => x && game.sacrifice(x),

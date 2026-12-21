@@ -10,6 +10,7 @@ import type { SetPlugin } from '../sets.ts';
 import {
   ability,
   battlefield,
+  bearerAttacks,
   both,
   type Ctx,
   createNamed,
@@ -24,6 +25,7 @@ import {
   graveyardTarget,
   hasCounter,
   hooks,
+  insteadTokens,
   isLand,
   isPermanent,
   lookAtHand,
@@ -299,7 +301,8 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.source);
-          game.exec(permanent && game.power(permanent) >= 4 ? { op: 'draw', n: 1 } : { op: 'surveil', n: 1 }, ctx);
+          const power = permanent ? game.power(permanent) : (game.lki(ctx.source)?.power ?? 0);
+          game.exec(power >= 4 ? { op: 'draw', n: 1 } : { op: 'surveil', n: 1 }, ctx);
         }),
       ),
     ),
@@ -842,7 +845,7 @@ function finishCards() {
             me,
             top.filter((card: any) => !stay.includes(card)),
           );
-          for (const card of stay) game.enter(card, me, { tapped: true });
+          game.enterAll(stay.map((card: any) => ({ card, ctrl: me, tapped: true })));
         }),
       ),
     ),
@@ -1157,6 +1160,12 @@ function finishCards() {
       ),
     );
   });
+  // A Mission gets a quest counter, and then asks how many it has, or last had if it has left (CR 608.2h).
+  const quest = (game: G, ctx: Ctx): number => {
+    const mission = game.perm(ctx.source);
+    if (mission) game.putCounters(mission, 'quest', 1);
+    return (mission ?? game.lki(ctx.source))?.counters.quest ?? 0;
+  };
   defineCard('Conquest Mission', cardDef =>
     trig(
       cardDef,
@@ -1165,9 +1174,7 @@ function finishCards() {
         cardDef.text,
         [],
         fn((game, ctx) => {
-          const source = game.perm(ctx.source);
-          if (source) game.putCounters(source, 'quest', 1);
-          make(game, ctx, BORG, (source?.counters.quest ?? 0) >= 6 ? 2 : 1);
+          make(game, ctx, BORG, quest(game, ctx) >= 6 ? 2 : 1);
         }),
       ),
       {
@@ -1606,7 +1613,7 @@ function finishCards() {
               ctx.ctrl,
               cardDef.name,
               `Sacrifice the copy of ${card.name}.`,
-              () => game.here(permanent) && game.leave(permanent, 'graveyard'),
+              () => game.here(permanent) && game.sacrifice(permanent),
             );
           });
         }),
@@ -1806,9 +1813,8 @@ function finishCards() {
         cardDef.text,
         [OPP],
         fn((game, ctx) => {
-          const source = game.perm(ctx.source);
-          if (source) game.putCounters(source, 'quest', 1);
-          if (ctx.targets[0]) game.life(1 - ctx.ctrl, (source?.counters.quest ?? 0) >= 7 ? -2 : -1);
+          const quests = quest(game, ctx);
+          if (ctx.targets[0]) game.life(1 - ctx.ctrl, quests >= 7 ? -2 : -1);
         }),
       ),
     ),
@@ -1925,13 +1931,12 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const me = ctx.ctrl;
-          const source = game.perm(ctx.source);
-          if (source) game.putCounters(source, 'quest', 1);
+          const quests = quest(game, ctx);
           const { hit, rest } = game.digUntil(me, (x: CardDef) => !isLand(x));
           game.players[me].exile.push(...rest);
           exileTopPlayable(game, me, hit, game.turn);
           game.event(`${game.pname(me)} exiles ${names([...rest, ...hit])} and may play ${names(hit)} this turn.`);
-          if ((source?.counters.quest ?? 0) >= 5) game.players[me].pool.push(['R'], ['R']);
+          if (quests >= 5) game.players[me].pool.push(['R'], ['R']);
         }),
       ),
     ),
@@ -2002,6 +2007,7 @@ function finishCards() {
           if (!card) return;
           game.exileAbs.set(card.id, {
             by: me,
+            ref: game.ref(card),
             ab: {
               text: `Exile a card from your hand: Create a copy of ${card.name}. You may cast the copy. Activate only during your turn.`,
               cost: {
@@ -2086,7 +2092,7 @@ function finishCards() {
               ctx.ctrl,
               cardDef.name,
               'Sacrifice the copy of Tasha Yar.',
-              () => game.here(permanent) && game.leave(permanent, 'graveyard'),
+              () => game.here(permanent) && game.sacrifice(permanent),
             ),
           );
         }),
@@ -2108,7 +2114,7 @@ function finishCards() {
             cardDef.name,
             'Sacrifice the lands Will Riker found.',
             () => {
-              for (const permanent of lands) if (game.here(permanent)) game.leave(permanent, 'graveyard');
+              game.sacrificeAll(lands.filter((each: any) => game.here(each)));
             },
             ctx.ctrl,
           );
@@ -2245,12 +2251,12 @@ function finishCards() {
           game.pickPerms(
             me,
             'Sacrifice any number of lands you control.',
-            game.lands(me),
+            game.lands(me).filter((land: any) => game.canSacrifice(land)),
             0,
             99,
             (permanents: any[]) => {
-              for (const permanent of permanents) game.leave(permanent, 'graveyard');
-              search(game, me, 'land cards', isLand, card => game.enter(card, me, { tapped: true }), permanents.length);
+              const n = game.sacrificeAll(permanents).length;
+              search(game, me, 'land cards', isLand, card => game.enter(card, me, { tapped: true }), n);
             },
           );
         }),
@@ -2258,7 +2264,9 @@ function finishCards() {
       { sorcery: true },
     ),
   );
-  defineCard('Holo-Engineer', cardDef => flag(cardDef, 'tokensIllusion'));
+  defineCard('Holo-Engineer', cardDef =>
+    insteadTokens(cardDef, tokenFx('Create a 3/3 colorless Illusion artifact creature token.').token),
+  );
   const leftMine: Partial<Trigger> = { when: yours, once: true };
   defineCard('Hologram Stalker', cardDef =>
     trig(cardDef, 'leftGraveyard', scripted('Create a 3/3 colorless Illusion artifact creature token.'), leftMine),
@@ -2275,9 +2283,10 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const source = game.perm(ctx.source);
-          if (!source) return;
-          game.putCounters(source, '+1/+1', 1);
-          const n = Object.values(source.counters).reduce((total: number, count: any) => total + count, 0);
+          if (source) game.putCounters(source, '+1/+1', 1);
+          // One that has left is asked for the counters it last had (CR 608.2h).
+          const counters = (source ?? game.lki(ctx.source))?.counters ?? {};
+          const n = Object.values(counters).reduce((total: number, count: any) => total + count, 0);
           game.players[ctx.ctrl].pool.push(...Array.from({ length: n }, () => ['G']));
           game.event(`${game.pname(ctx.ctrl)} adds ${n} green mana.`);
         }),
@@ -2342,10 +2351,9 @@ function finishCards() {
         cardDef.text,
         [],
         fn((game, ctx) => {
-          const source = game.perm(ctx.source);
-          if (source) game.putCounters(source, 'quest', 1);
+          const quests = quest(game, ctx);
           if (game.here(ctx.ev.perm)) {
-            game.putCounters(ctx.ev.perm, '+1/+1', (source?.counters.quest ?? 0) >= 5 ? 2 : 1);
+            game.putCounters(ctx.ev.perm, '+1/+1', quests >= 5 ? 2 : 1);
           }
         }),
       ),
@@ -2603,7 +2611,7 @@ function finishCards() {
               ctx.ctrl,
               cardDef.name,
               'Sacrifice the copy.',
-              () => game.here(permanent) && game.leave(permanent, 'graveyard'),
+              () => game.here(permanent) && game.sacrifice(permanent),
             );
           });
         }),
@@ -2812,26 +2820,22 @@ function finishCards() {
   // ------------------------------------------------------------------ artifacts and lands
 
   defineCard('Combadge', cardDef => {
-    trig(
+    bearerAttacks(
       cardDef,
-      'equippedAttacks',
       makeMode(
         "Equipped creature can't be blocked this turn.",
         [],
         fn((game, ctx) => game.here(ctx.ev.perm) && eot(ctx.ev.perm, { kws: ["can't be blocked"] })),
       ),
-      {
-        when: (game, source, event) =>
-          source.attached === event.perm.id &&
-          game.battlefield.some(
-            (other: any) =>
-              other !== source &&
-              game.hasType(other, 'Communicator') &&
-              other.attached &&
-              other.attached !== event.perm.id &&
-              game.perm(other.attached)?.ctrl === source.ctrl,
-          ),
-      },
+      (game, creature, event) =>
+        event.perm === creature &&
+        game.battlefield.some(
+          (other: any) =>
+            game.hasType(other, 'Communicator') &&
+            other.attached &&
+            other.attached !== creature.id &&
+            game.perm(other.attached)?.ctrl === creature.ctrl,
+        ),
     );
   });
   defineCard('Crystalline Entity', cardDef =>
@@ -2876,10 +2880,10 @@ function finishCards() {
         const player = game.players[ctx.ctrl];
         const cards = player.library.splice(0, 4);
         game.event(`${player.name} exiles ${names(cards)}.`);
-        for (const card of cards) {
-          if (isPermanent(def(card.name))) game.enter(card, ctx.ctrl);
-          else player.exile.push(card);
-        }
+        // An Aura with nothing to enchant stays exiled.
+        player.exile.push(...cards);
+        const entering = cards.filter((card: any) => isPermanent(def(card.name)) && game.take(card));
+        game.enterAll(entering.map((card: any) => ({ card, ctrl: ctx.ctrl })));
       }),
     );
     trig(cardDef, 'etb', mode);
@@ -2973,12 +2977,13 @@ function finishCards() {
             1,
             ([code]: string[]) => {
               const n = game.fed(ctx.ctrl);
-              game.players[ctx.ctrl].pool.push(...Array.from({ length: n }, () => [code]));
+              game.exec({ op: 'mana', out: Array.from({ length: n }, () => [code]) }, ctx);
               game.event(`${game.pname(ctx.ctrl)} adds ${n} ${code} mana.`);
             },
           ),
         ),
       ),
+      { mana: true },
     ),
   );
   defineCard('Temporal Anomaly', cardDef =>

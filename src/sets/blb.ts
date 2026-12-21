@@ -36,6 +36,7 @@ import {
   mine,
   namedToken,
   names,
+  noteAsEnters,
   OPP,
   onStack,
   pickOf,
@@ -480,7 +481,7 @@ function finishCards() {
           1,
           1,
           (cards: any[]) => {
-            for (const card of cards) if (game.take(card)) game.enter(card, ctx.ctrl);
+            game.enterAll(cards.filter((card: any) => game.take(card)).map((card: any) => ({ card, ctrl: ctx.ctrl })));
           },
         );
       }),
@@ -582,24 +583,11 @@ function finishCards() {
     game.castFree(playerIndex, card, { exileAfter: true });
   const spellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
   const threshold = (game: G, playerIndex: number) => game.players[playerIndex].graveyard.length >= 7;
-  const otter = () => {
-    const key = tokenName('Otter', 1, 1, ['U', 'R'], ['Otter'], false, ['prowess']);
-    if (!TOKENS[key].triggers.length) {
-      TOKENS[key].triggers.push({ on: 'castNoncreature', modes: [scripted('~ gets +1/+1 until end of turn.')] });
-    }
-    return key;
-  };
+  const otter = () => tokenName('Otter', 1, 1, ['U', 'R'], ['Otter'], false, ['prowess']);
 
   defineCard('Calamitous Tide', cardDef => {
     const creature = battlefield('creature', { optional: true });
-    whole(
-      cardDef,
-      [creature, creature],
-      { op: 'bounce', t: 0 },
-      { op: 'bounce', t: 1 },
-      { op: 'draw', n: 2 },
-      { op: 'discard', n: 1 },
-    );
+    whole(cardDef, [creature, creature], { op: 'bounce', ts: [0, 1] }, { op: 'draw', n: 2 }, { op: 'discard', n: 1 });
     distinct(cardDef);
   });
   defineCard('Daring Waverider', cardDef =>
@@ -1056,7 +1044,8 @@ function finishCards() {
     game.life(me, n);
   };
   // Forage: exile three cards from your graveyard or sacrifice a Food.
-  const foods = (game: G, playerIndex: number) => mine(game, playerIndex, permanent => sub(game, permanent, 'Food'));
+  const foods = (game: G, playerIndex: number) =>
+    mine(game, playerIndex, permanent => sub(game, permanent, 'Food') && game.canSacrifice(permanent));
   const canForage = (game: G, playerIndex: number) =>
     game.players[playerIndex].graveyard.length >= 3 || foods(game, playerIndex).length > 0;
   const forage = (game: G, playerIndex: number, then: () => void) => {
@@ -1094,7 +1083,7 @@ function finishCards() {
   const nonland = (game: G, permanent: any) => game.hasType(permanent, 'permanent') && !game.hasType(permanent, 'land');
   // The player loses life unless they choose to sacrifice a nonland permanent or to discard a card.
   const loseUnless = (game: G, victim: number, n: number) => {
-    const nonlands = mine(game, victim, permanent => nonland(game, permanent));
+    const nonlands = mine(game, victim, permanent => nonland(game, permanent) && game.canSacrifice(permanent));
     const options = [{ id: 'life', label: `Lose ${n} life` }];
     if (nonlands.length) options.push({ id: 'sacrifice', label: 'Sacrifice a nonland permanent' });
     if (game.players[victim].hand.length) options.push({ id: 'discard', label: 'Discard a card' });
@@ -1161,7 +1150,7 @@ function finishCards() {
         game.pickPerms(
           victim,
           'Sacrifice a creature with the greatest power among creatures you control.',
-          theirs.filter((permanent: any) => game.power(permanent) === most),
+          theirs.filter((permanent: any) => game.power(permanent) === most && game.canSacrifice(permanent)),
           1,
           1,
           ([permanent]: any[]) => permanent && game.sacrifice(permanent),
@@ -1357,8 +1346,10 @@ function finishCards() {
               game.may(ctx.ctrl, `Pay {2}{B} to return ${card.name} to the battlefield tapped and attacking?`, () => {
                 game.pay(ctx.ctrl, game.plan(ctx.ctrl, cost));
                 if (!game.take(card)) return;
-                const permanent = game.enter(card, ctx.ctrl, { tapped: true });
-                game.combat?.attackers.push({ id: permanent.id, blockers: [], blocked: false });
+                const afterEntering = (permanent: any) => {
+                  game.combat?.attackers.push({ id: permanent.id, blockers: [], blocked: false });
+                };
+                game.enter(card, ctx.ctrl, { tapped: true, afterEntering });
               });
             }),
           ),
@@ -1543,12 +1534,12 @@ function finishCards() {
       {
         mana: '{U}{B}{R}',
         extra: {
-          can: (game, _permanent, playerIndex) => snails(game, playerIndex).length > 0,
+          can: (game, _permanent, playerIndex) => snails(game, playerIndex).some((x: any) => game.canSacrifice(x)),
           pay: (game, _permanent, playerIndex, paid, next) =>
             game.pickPerms(
               playerIndex,
               'Choose a Snail to sacrifice.',
-              snails(game, playerIndex),
+              snails(game, playerIndex).filter((x: any) => game.canSacrifice(x)),
               1,
               1,
               ([found]: any[]) => {
@@ -2074,7 +2065,7 @@ function finishCards() {
         fn((game, ctx) => {
           const found = game.digUntil(ctx.ctrl, (x: CardDef) => x.types.includes('land'));
           game.event(`${game.pname(ctx.ctrl)} reveals ${names([...found.rest, ...found.hit])}.`);
-          for (const card of found.hit) game.enter(card, ctx.ctrl, { tapped: true });
+          game.enterAll(found.hit.map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })));
           game.bottomRandom(ctx.ctrl, found.rest);
         }),
       ),
@@ -2238,9 +2229,8 @@ function finishCards() {
         { op: 'mill', n: 4 },
         fn((game, ctx) => {
           const me = game.players[ctx.ctrl];
-          for (const card of me.graveyard.filter((x: any) => def(x.name).types.includes('land'))) {
-            if (game.take(card)) game.enter(card, ctx.ctrl, { tapped: true });
-          }
+          const lands = me.graveyard.filter((x: any) => def(x.name).types.includes('land') && game.take(x));
+          game.enterAll(lands.map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })));
         }),
       ),
     );
@@ -3006,7 +2996,7 @@ function finishCards() {
             const plan = game.plan(playerIndex, parseCost('{2}'), 0, [land.id]);
             return (
               !!plan &&
-              mine(game, playerIndex, other => other.token).some(
+              mine(game, playerIndex, other => other.token && game.canSacrifice(other)).some(
                 (other: any) => !plan.some((unit: any) => unit.perm === other && unit.sac),
               )
             );
@@ -3015,7 +3005,7 @@ function finishCards() {
             game.pickPerms(
               playerIndex,
               'Choose a token to sacrifice.',
-              mine(game, playerIndex, other => other.token),
+              mine(game, playerIndex, other => other.token && game.canSacrifice(other)),
               1,
               1,
               ([chosen]: any[]) => {
@@ -3117,15 +3107,12 @@ function finishCards() {
     { id: 'G', label: 'Green' },
   ];
   defineCard('Uncharted Haven', cardDef => {
-    hooks(cardDef).entering = (game, permanent) =>
-      game.choose(permanent.ctrl, `Choose a color for ${cardDef.name}.`, COLORS, 1, 1, ([color]: string[]) => {
-        permanent.note = color;
-      });
+    noteAsEnters(cardDef, `Choose a color for ${cardDef.name}.`, () => COLORS);
     cardDef.entersTapped = true;
     cardDef.mana.push({ colors: ['chosen'] });
   });
   defineCard('Three Tree City', cardDef => {
-    hooks(cardDef).entering = (game, permanent) => {
+    noteAsEnters(cardDef, `Choose a creature type for ${cardDef.name}.`, () => {
       // Every creature type among the loaded cards. Two-faced cards carry both faces' type lines and are passed
       // over, and so are the artifact, enchantment and land types an artifact creature or the like may also have.
       const other = 'Aura Blood Clue Equipment Food Forest Island Map Mountain Plains Saga Swamp Treasure Vehicle';
@@ -3134,17 +3121,8 @@ function finishCards() {
         if (creatureCard(found) && !found.subtypes.includes('//')) for (const type of found.subtypes) types.add(type);
       }
       for (const type of other.split(' ')) types.delete(type);
-      game.choose(
-        permanent.ctrl,
-        `Choose a creature type for ${cardDef.name}.`,
-        [...types].sort().map(type => ({ id: type, label: type })),
-        1,
-        1,
-        ([type]: string[]) => {
-          permanent.note = type;
-        },
-      );
-    };
+      return [...types].sort();
+    });
     const text = row(cardDef, 'Choose a color');
     ability(
       cardDef,
@@ -3742,7 +3720,7 @@ function finishCards() {
         rest(row(cardDef, 'end step')),
         [],
         fn((game, ctx) => {
-          const others = mine(game, ctx.ctrl, x => x.id !== ctx.source && nonland(game, x));
+          const others = mine(game, ctx.ctrl, x => x.id !== ctx.source && nonland(game, x) && game.canSacrifice(x));
           if (others.length < 3) return;
           game.may(ctx.ctrl, 'Sacrifice three other nonland permanents?', () =>
             game.pickPerms(
@@ -3752,7 +3730,7 @@ function finishCards() {
               3,
               3,
               (chosen: any[]) => {
-                for (const permanent of chosen) game.sacrifice(permanent);
+                game.sacrificeAll(chosen);
                 game.pickCards(
                   ctx.ctrl,
                   'Choose a creature card in your graveyard to return to the battlefield with a finality counter.',

@@ -190,6 +190,7 @@ export interface Perm {
   from?: Origin; // the zone its card entered the battlefield from, "stack" when it was cast; a token has none
   attached?: string;
   held?: Card[]; // cards exiled with this permanent
+  heldAs?: CardRef[]; // those cards as the objects they were in exile (see Zones.hold)
   exiled?: CardRef; // the card it last exiled "until it leaves the battlefield", as the object it became in exile
   melded?: Card[]; // CR 712.4: the other cards of a melded permanent, whose own card is the first of them
   token: boolean;
@@ -230,6 +231,7 @@ export interface StackItem {
   kind: 'spell' | 'ability';
   // An ability's kind: activated (by activate and activateCard) or triggered (placeTrigger and ward). A copy keeps it.
   abilityKind?: 'activated' | 'triggered';
+  by?: CardDef; // the card whose ability it is, when that is not a permanent's
   uncopiable?: boolean; // "this ability can't be copied": copyItem refuses it
   card?: Card;
   face?: string; // the face or half of the card this spell was cast as, when that is not the card itself
