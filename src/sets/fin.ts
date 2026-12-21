@@ -2,12 +2,11 @@
 
 import type { CardDef, Effect, Mode, TargetSpec, Trigger } from '../cards.ts';
 import { BASICS, def, parseCost, TOKENS, tokenName } from '../cards.ts';
-import { COMBAT_STEPS } from '../engine/types.ts';
+import { COMBAT_STEPS, ENTER_EVENTS } from '../engine/types.ts';
 import { castCounters, castWithCounters, withCastCounters } from '../mechanics/castCounters.ts';
 import { coin, flipCoins, TWO_HEADED } from '../mechanics/coin.ts';
 import { creatureSpellsCast, creatureSpellTypes, withCreatureSpellTypes } from '../mechanics/creatureSpellTypes.ts';
 import { crew, crewedBy, withCrew } from '../mechanics/crew.ts';
-import { enteringNow, enteringNowMechanic, withEnteringNow } from '../mechanics/enteringNow.ts';
 import { GRANTS, grants } from '../mechanics/grants.ts';
 import { keywordCounters } from '../mechanics/keywordCounters.ts';
 import { meld, meldPair } from '../mechanics/meld.ts';
@@ -239,51 +238,10 @@ function finishCards() {
     if (wasToken || !game.same(event.ref) || !game.take(card)) return;
     game.enter(card, card.owner, { tapped: true });
   };
-  // Puts a card, or a new token's card, onto the battlefield other than by casting or playing it. Any choice the card
-  // makes as it enters is made, and an Aura is attached to a permanent its controller chooses or, when there is none,
-  // stays where it is (CR 303.4f-g). `then` runs afterwards, with the permanent if one entered.
-  const putOnto = (game: G, card: any, ctrl: number, options: any = {}, then: (permanent?: any) => void = () => {}) => {
-    const found = def(card.name);
-    const place = (host?: string) => {
-      const enter = (more: any = {}) => {
-        game.take(card);
-        const permanent = game.enter(card, ctrl, {
-          ...more,
-          ...options,
-          tapped: !!(more.tapped || options.tapped),
-          // Counters it enters with by its own rules and those the effect adds are added together.
-          counters: Object.fromEntries(
-            [...new Set([...Object.keys(more.counters ?? {}), ...Object.keys(options.counters ?? {})])].map(kind => [
-              kind,
-              (more.counters?.[kind] ?? 0) + (options.counters?.[kind] ?? 0),
-            ]),
-          ),
-          attachTo: host,
-          asked: true,
-        });
-        then(permanent);
-        return permanent;
-      };
-      // It asks the "as this enters" question itself, so that `then` sees the permanent once it is answered.
-      if (found.h?.asEnters) found.h.asEnters(game, ctrl, enter, { from: game.whereIs(card)?.name });
-      else enter();
-    };
-    if (!found.enchant) {
-      place();
-      return;
-    }
-    const hosts = game.battlefield.filter(
-      (permanent: any) =>
-        game.matches(found.enchant, permanent, ctrl) && !game.guards(game.kws(permanent), 'protection from ', found),
-    );
-    if (!hosts.length) {
-      then();
-      return;
-    }
-    game.pickPerms(ctrl, `Choose what ${card.name} enchants as it enters.`, hosts, 1, 1, ([host]: any[]) =>
-      place(host.id),
-    );
-  };
+  // Puts a card onto the battlefield other than by casting or playing it. What it asks as it enters, and what an
+  // Aura enchants, are asked as for any permanent (see Zones.enterAll). `then` runs once it has entered.
+  const putOnto = (game: G, card: any, ctrl: number, options: any = {}, then: (permanent: any) => void = () => {}) =>
+    game.enter(card, ctrl, { ...options, afterEntering: then });
   const attacking = (game: G, permanent: any) =>
     !!game.combat?.attackers.some((attack: any) => attack.id === permanent.id);
   // The 2/2 green Bird token that grows for the turn whenever a land enters under its controller's control.
@@ -3347,9 +3305,9 @@ function finishCards() {
   );
   defineCard('Traveling Chocobo', cardDef => {
     topOfLibrary(cardDef, top => top.types.includes('land') || top.subtypes.includes('Bird'));
-    withEnteringNow(cardDef);
-    hooks(cardDef).trigX = (game, source, permanent) => {
-      const arriving = enteringNow(game);
+    // The permanent whose entering the event is; those entering together each raise their own (see enterAll()).
+    hooks(cardDef).trigX = (game, source, permanent, on, event) => {
+      const arriving = ENTER_EVENTS.includes(on) && event.perm;
       return arriving &&
         permanent.ctrl === source.ctrl &&
         arriving.ctrl === source.ctrl &&
@@ -5978,6 +5936,6 @@ export const fin: SetPlugin = {
   name: 'Final Fantasy',
   requires: ['standard'],
   data: false,
-  mechanics: [castCounters, coin, creatureSpellTypes, crew, enteringNowMechanic, grants, keywordCounters, tiered],
+  mechanics: [castCounters, coin, creatureSpellTypes, crew, grants, keywordCounters, tiered],
   cards: finishCards,
 };

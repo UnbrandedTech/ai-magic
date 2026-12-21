@@ -244,23 +244,6 @@ function finishCards() {
     game.damagePerm(second, firstPower, firstKws, first.ctrl, first);
     game.damagePerm(first, secondPower, secondKws, second.ctrl, second);
   };
-  // Puts a card that an effect has already taken out of its zone onto the battlefield. An Aura needs something
-  // to enchant, which its new controller chooses; with nothing to enchant it goes to its owner's graveyard.
-  const putOnto = (game: G, card: any, me: number) => {
-    const want = def(card.name).enchant;
-    if (!want) {
-      game.enter(card, me);
-      return;
-    }
-    const hosts = game.battlefield.filter((permanent: any) => game.matches(want, permanent, me));
-    if (!hosts.length) {
-      game.bury(card);
-      return;
-    }
-    game.pickPerms(me, `Choose what ${card.name} enchants.`, hosts, 1, 1, ([host]: any[]) =>
-      game.enter(card, me, { attachTo: host.id }),
-    );
-  };
 
   const ANY_COLOR = ['W', 'U', 'B', 'R', 'G'];
   // Whether this player may target the permanent, for target lists a card builds itself.
@@ -406,9 +389,7 @@ function finishCards() {
       ANY_COLOR.map(code => ({ id: code, label: code })),
       1,
       1,
-      ([code]: string[]) => {
-        enter().note = code;
-      },
+      ([code]: string[]) => enter({ note: code }),
     );
   const chooseType = (game: G, ctrl: number, then: (type: string) => void) =>
     game.choose(
@@ -514,9 +495,10 @@ function finishCards() {
         tidy(cardDef),
         [],
         fn((game, ctx) => {
-          for (const card of [...game.players[ctx.ctrl].graveyard]) {
-            if (isCreatureCard(def(card.name)) && def(card.name).mv <= 2) comeBack(game, card);
-          }
+          const small = game.players[ctx.ctrl].graveyard.filter(
+            (card: any) => isCreatureCard(def(card.name)) && def(card.name).mv <= 2,
+          );
+          game.enterAll(small.map((card: any) => ({ card, ctrl: card.owner })));
         }),
       ),
     ),
@@ -1371,8 +1353,7 @@ function finishCards() {
   // ------------------------------------------------------------------ artifacts and lands
 
   defineCard('Banner of Kinship', cardDef => {
-    // ponytail: the type is asked for only when the Banner is cast, since that is the one moment the engine asks
-    // "as this enters" questions; the list offered is every creature type among the loaded cards.
+    // ponytail: the list offered is every creature type among the loaded cards.
     hooks(cardDef).asEnters = (game, ctrl, enter) =>
       game.choose(
         ctrl,
@@ -1380,15 +1361,13 @@ function finishCards() {
         creatureTypes().map(type => ({ id: type, label: type })),
         1,
         1,
-        ([type]: string[]) => {
-          const banner = enter();
-          banner.note = type;
-          game.putCounters(
-            banner,
-            'fellowship',
-            creatures(game, ctrl).filter((permanent: any) => sub(game, permanent, type)).length,
-          );
-        },
+        ([type]: string[]) =>
+          enter({
+            note: type,
+            counters: {
+              fellowship: creatures(game, ctrl).filter((permanent: any) => sub(game, permanent, type)).length,
+            },
+          }),
       );
     boost(cardDef, (game, source, permanent) => {
       const n = source.counters.fellowship ?? 0;
@@ -2080,7 +2059,7 @@ function finishCards() {
             fits.length,
             (chosen: any[]) => {
               for (const card of top.filter((other: any) => !chosen.includes(other))) game.bury(card);
-              game.queue.unshift(...chosen.map(card => () => putOnto(game, card, me)));
+              game.enterAll(chosen.map(card => ({ card, ctrl: me })));
             },
           );
         }),
@@ -2415,9 +2394,7 @@ function finishCards() {
         ['W', 'U', 'B', 'R', 'G'].map(code => ({ id: code, label: code })),
         1,
         1,
-        ([code]: string[]) => {
-          enter().note = code;
-        },
+        ([code]: string[]) => enter({ note: code }),
       );
     // A creature's colours are worked out from every static ability, this one included, so it must not ask again.
     let asking = false;

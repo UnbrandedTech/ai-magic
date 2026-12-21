@@ -1302,10 +1302,11 @@ function finishCards() {
         0,
         1,
         ([permanent]: any[]) => {
-          const me = enter(
-            permanent ? { as: permanent.as ?? permanent.card.name, counters: { ...permanent.counters } } : {},
+          enter(
+            permanent
+              ? { as: permanent.as ?? permanent.card.name, counters: { ...permanent.counters }, nonLegend: true }
+              : {},
           );
-          if (permanent) me.nonLegend = true;
         },
       );
   });
@@ -1504,7 +1505,7 @@ function finishCards() {
         1,
         1,
         ([n]: string[]) => {
-          enter().note = +n;
+          enter({ note: +n });
           game.event(`${game.pname(ctrl)} chooses ${n} for Nyota Uhura.`);
         },
       );
@@ -1709,7 +1710,7 @@ function finishCards() {
         1,
         1,
         ([n]: string[]) => {
-          enter().note = n;
+          enter({ note: n });
           game.event(`${game.pname(ctrl)} names ${n} for Kai Winn.`);
         },
       );

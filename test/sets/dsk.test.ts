@@ -1374,3 +1374,24 @@ test('Ghost Vacuum forgets a card that left exile, and returns one that asks a q
   delete spirit.counters.flying;
   assert.equal(game.kws(spirit).has('flying'), false, 'the flying comes from the counter');
 });
+
+test('Awakening Hall returns every creature card together, so each one enters seeing the others', () => {
+  const game = newGame('Swamp');
+  const room = game.enter(makeCard(game, 0, 'Funeral Room // Awakening Hall'), 0, { face: 'Funeral Room' });
+  game.trigQ.length = 0;
+  bury(game, 0, 'Cult Healer', 'Cult Healer', 'Swamp');
+  lands(game, 0, 'Swamp', 8);
+  const seen: number[] = [];
+  const emit = game.emit.bind(game);
+  game.emit = (on: string, event: any, extra: any) => {
+    if (on === 'creatureEnters') seen.push(named(game, 'Cult Healer').length);
+    emit(on, event, extra);
+  };
+  ok(game, 0, { type: 'activate', permanent: room.id, ability: 0 });
+  settle(game);
+  assert.deepEqual(seen, [2, 2]);
+  assert.deepEqual(
+    game.players[0].graveyard.map((card: any) => card.name),
+    ['Swamp'],
+  );
+});

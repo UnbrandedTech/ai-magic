@@ -2468,7 +2468,7 @@ function finishCards() {
           const all = game.players[ctx.ctrl].graveyard.filter(
             (other: any) => other === card || other.name === card.name,
           );
-          for (const each of all) if (game.take(each)) game.enter(each, ctx.ctrl, { tapped: true });
+          game.enterAll(all.map((each: any) => ({ card: each, ctrl: ctx.ctrl, tapped: true })));
         }),
       ),
     );

@@ -4067,3 +4067,159 @@ test('a search for a type finds any card of it, and only "basic" asks for the su
   assert.deepEqual(offered({ what: 'Wizard' }), [sage], 'Wizardcycling finds a Wizard');
   assert.deepEqual(offered({ what: 'basic' }), ['Forest', 'Island'], 'basic landcycling finds any basic land');
 });
+
+// ------------------------------------------------------------------ entering the battlefield
+
+// A permanent that asks its controller for a letter as it enters, and keeps the answer in its note.
+const lettered = (prompt = 'Pick a letter.') =>
+  card({
+    types: ['artifact'],
+    h: {
+      asEnters: (inner: any, ctrl: number, enter: any) =>
+        inner.choose(
+          ctrl,
+          prompt,
+          ['a', 'b'].map(id => ({ id, label: id })),
+          1,
+          1,
+          ([id]: string[]) => enter({ note: id }),
+        ),
+    },
+  });
+const named = (game: any, name: string) => game.battlefield.filter((permanent: any) => permanent.card.name === name);
+
+test('cards one effect returns enter at the same time, so the entering triggers of each see the others', () => {
+  const game = newGame();
+  const watcher = creature({
+    triggers: [
+      {
+        on: 'creatureEnters',
+        when: (_inner, self, event) => event.perm !== self && event.perm.ctrl === self.ctrl,
+        modes: [lifeMode(1)],
+      },
+    ],
+  });
+  const cards = [makeCardIn(game, 0, 'graveyard', watcher), makeCardIn(game, 0, 'graveyard', watcher)];
+  game.exec({ op: 'reanimate', ts: [0, 1] }, { ...ctxOf(0), targets: cards.map(each => each.id) });
+  assert.equal(named(game, watcher).length, 2);
+  assert.equal(game.players[0].graveyard.length, 0);
+  assert.equal(game.trigQ.length, 2, 'each one sees the other enter');
+  assert.deepEqual(
+    game.turnLog.entered.map((entry: any) => entry.batch),
+    [game.enterBatch, game.enterBatch],
+    'they are one batch',
+  );
+});
+
+test('the as-enters questions of cards entering together are asked one after another, and none is lost', () => {
+  const game = newGame();
+  const asking = lettered();
+  const holder = put(game, 0, card({ types: ['artifact'] }));
+  const held = [makeCardIn(game, 0, 'exile', asking), makeCardIn(game, 0, 'exile', asking)];
+  holder.held = [...held];
+  game.exec({ op: 'returnHeld' }, { ...ctxOf(0), source: holder.id });
+  assert.equal(game.pending?.prompt, 'Pick a letter.');
+  ok(game, 0, { type: 'choose', ids: ['b'] });
+  assert.equal(game.pending?.prompt, 'Pick a letter.', 'the second card asks once the first is answered');
+  assert.equal(named(game, asking).length, 0, 'neither enters before both are answered');
+  ok(game, 0, { type: 'choose', ids: ['a'] });
+  assert.deepEqual(
+    named(game, asking).map((permanent: any) => [permanent.card, permanent.note]),
+    [
+      [held[0], 'b'],
+      [held[1], 'a'],
+    ],
+  );
+  assert.equal(game.players[0].exile.length, 0);
+  // Two cards entered one after the other while the first is still asking: the second waits its turn.
+  const later = [makeCardIn(game, 0, 'graveyard', asking), makeCardIn(game, 0, 'graveyard', asking)];
+  for (const each of later) game.enter(each, 0);
+  ok(game, 0, { type: 'choose', ids: ['a'] });
+  assert.equal(game.pending?.prompt, 'Pick a letter.', 'the second question was not lost');
+  ok(game, 0, { type: 'choose', ids: ['b'] });
+  assert.equal(named(game, asking).length, 4);
+});
+
+test('a permanent that an as-enters answer has enter as another card is asked that card’s question too', () => {
+  const game = newGame();
+  const chooser = lettered('Choose a letter for the copy.');
+  const clone = card({ types: ['artifact'], h: { asEnters: (_inner, _ctrl, enter) => enter({ as: chooser }) } });
+  game.enter(game.newCard(clone, 0), 0);
+  assert.equal(game.pending?.prompt, 'Choose a letter for the copy.');
+  ok(game, 0, { type: 'choose', ids: ['b'] });
+  const [copy] = named(game, clone);
+  assert.equal(copy.as, chooser);
+  assert.equal(copy.note, 'b');
+});
+
+test('what an effect has a permanent enter with joins its as-enters answer: lasting boosts as counters do', () => {
+  const game = newGame();
+  const rioter = creature({ flags: ['riot'] });
+  game.enter(game.newCard(rioter, 0), 0, { perma: [{ p: 0, t: 0, kws: ['flying'] }], counters: { '+1/+1': 1 } });
+  ok(game, 0, { type: 'choose', ids: ['haste'] });
+  const [entered] = named(game, rioter);
+  assert.equal(game.kws(entered).has('haste'), true);
+  assert.equal(game.kws(entered).has('flying'), true);
+  assert.equal(entered.counters['+1/+1'], 1);
+});
+
+test('a token copy has its exceptions as it enters, so what hears it enter sees them', () => {
+  const game = newGame();
+  const legend = put(game, 0, creature({ legendary: true }));
+  const seen: boolean[] = [];
+  const emit = game.emit.bind(game);
+  game.emit = (on: string, event: any, extra: any) => {
+    if (on === 'etb') seen.push(game.isLegendary(event.perm), game.kws(event.perm).has('flying'));
+    emit(on, event, extra);
+  };
+  game.createTokens(0, [{ copyOf: legend, n: 1, nonLegend: true, kws: ['flying'] }]);
+  assert.deepEqual(seen, [false, true], 'not legendary, and flying');
+});
+
+test('a rule that stops permanents entering from triggering abilities stops landfall too', () => {
+  const game = newGame();
+  put(game, 0, card({ types: ['artifact'], flags: ['noEtbTriggers'] }));
+  put(game, 0, card({ types: ['enchantment'], triggers: [{ on: 'landfall', modes: [lifeMode(1)] }] }));
+  game.enter(game.newCard(card({ types: ['artifact', 'land'] }), 0), 0);
+  assert.equal(game.trigQ.length, 0, 'an artifact land');
+  game.enter(game.newCard(card({ types: ['land'] }), 0), 0);
+  assert.equal(game.trigQ.length, 1, 'a land that is neither an artifact nor a creature still triggers it');
+});
+
+test('an Aura an effect puts onto the battlefield asks what it enchants, and with nothing to enchant stays put', () => {
+  const game = newGame();
+  const aura = card({ types: ['enchantment'], subtypes: ['Aura'], enchant: parseFilter('creature')! });
+  const returned = makeCardIn(game, 0, 'graveyard', aura);
+  const raise = () => game.exec({ op: 'reanimate', t: 0 }, { ...ctxOf(0), targets: [returned.id] });
+  raise();
+  assert.equal(game.pending, null, 'there is nothing to choose');
+  assert.ok(game.players[0].graveyard.includes(returned), 'it stays in the graveyard');
+  put(game, 0, BEAR);
+  const theirs = put(game, 1, BEAR);
+  raise();
+  assert.equal(game.pending?.kind, 'choose');
+  assert.equal(game.players[0].graveyard.includes(returned), true, 'it is still in the graveyard as it asks');
+  ok(game, 0, { type: 'choose', ids: [theirs.id] });
+  const [entered] = named(game, aura);
+  assert.equal(entered.attached, theirs.id);
+  game.sba();
+  assert.ok(onBf(game, entered), 'attached, it stays on the battlefield');
+  // A token Aura with nothing to enchant is not created.
+  game.destroyAll(game.battlefield.filter((permanent: any) => game.isCreature(permanent)));
+  assert.deepEqual(game.createTokens(0, [{ name: aura, n: 1 }]), []);
+});
+
+test('an Equipment that becomes a creature becomes unattached, and an Aura that becomes one is put into the graveyard', () => {
+  const game = newGame();
+  const bear = put(game, 0, BEAR);
+  const gear = put(game, 0, card({ types: ['artifact'], subtypes: ['Equipment'] }), { attachTo: bear.id });
+  const aura = card({ types: ['enchantment'], subtypes: ['Aura'], enchant: parseFilter('creature')! });
+  const charm = put(game, 0, aura, { attachTo: bear.id });
+  game.sba();
+  assert.equal(gear.attached, bear.id);
+  for (const each of [gear, charm]) each.mods.push({ p: 0, t: 0, kws: [], add: ['creature'], base: [1, 1] });
+  game.sba();
+  assert.equal(gear.attached, undefined);
+  assert.ok(onBf(game, gear), 'the Equipment stays on the battlefield');
+  assert.equal(onBf(game, charm), false);
+});

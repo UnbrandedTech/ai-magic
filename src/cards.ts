@@ -172,8 +172,10 @@ export interface Hooks {
     ctx: { targets: (string | null)[]; from?: string; x: number; kicked: boolean; mode: number },
   ) => { generic?: number; pips?: string[][]; removePips?: string[]; life?: number } | undefined;
   castable?: (game: any, playerIndex: number, card?: any) => string | null; // why this card cannot be cast at all right now
-  // A choice made as this permanent enters (CR 614.12), which Zones.enter asks however it enters: `enter` puts it onto
-  // the battlefield with the options the answer adds. `info` is the spell it was, when it resolved from the stack,
+  // A choice made as this permanent enters (CR 614.12), which Zones.enterAll asks however it enters: `enter` puts it
+  // onto the battlefield with the options the answer adds (see EnterOptions), which is how the answer is in place
+  // before anything sees it enter. It returns the permanent only once that has entered, which for one entering
+  // beside others that are still to answer is later. `info` is the spell it was, when it resolved from the stack,
   // with its X and the mana spent on it, and the zone it came from.
   asEnters?: (
     game: any,

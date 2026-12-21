@@ -260,34 +260,10 @@ function finishCards() {
   // The targets of a resolving ability that are permanents, each once.
   const targetPerms = (game: G, ctx: Ctx) =>
     [...new Set(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
-  // Puts a card onto the battlefield from wherever it is. An Aura needs something to enchant, which its new
-  // controller chooses; with nothing to enchant it stays where it is.
+  // Puts a card onto the battlefield from wherever it is, if it is anywhere (an Aura asks what it enchants and
+  // stays where it is with nothing to enchant; see Zones.enterAll). `then` sees the permanent once it has entered.
   const putOnto = (game: G, card: any, me: number, extra: any = {}, then: (permanent: any) => void = () => {}) => {
-    const want = def(card.name).enchant;
-    const asEnters = def(card.name).h?.asEnters;
-    if (!want) {
-      if (!game.take(card)) return;
-      // A card with a choice to make as it enters makes it here too.
-      // It asks the "as this enters" question itself, so that `then` sees the permanent once it is answered.
-      if (asEnters) {
-        asEnters(
-          game,
-          me,
-          (options: any = {}) => {
-            const permanent = game.enter(card, me, { ...extra, ...options, asked: true });
-            then(permanent);
-            return permanent;
-          },
-          {},
-        );
-      } else then(game.enter(card, me, extra));
-      return;
-    }
-    const hosts = game.battlefield.filter((permanent: any) => game.matches(want, permanent, me));
-    if (!hosts.length) return;
-    game.pickPerms(me, `Choose what ${card.name} enchants.`, hosts, 1, 1, ([host]: any[]) => {
-      if (game.take(card)) game.enter(card, me, { ...extra, attachTo: host.id, then });
-    });
+    if (game.whereIs(card)) game.enter(card, me, { ...extra, afterEntering: then });
   };
 
   // ---- -1/-1 counters
@@ -532,9 +508,8 @@ function finishCards() {
             0,
             fits.length,
             (cards: any[]) => {
-              game.queue.unshift(...cards.map(card => () => putOnto(game, card, ctx.ctrl)), () =>
-                game.shuffle(player.library),
-              );
+              game.enterAll(cards.map(card => ({ card, ctrl: ctx.ctrl })));
+              game.queue.unshift(() => game.shuffle(player.library));
             },
           );
         }),
@@ -1191,10 +1166,7 @@ function finishCards() {
     distinct(cardDef);
   });
   defineCard('Rimefire Torque', cardDef => {
-    hooks(cardDef).asEnters = (game, ctrl, enter) =>
-      chooseType(game, ctrl, type => {
-        enter().note = type;
-      });
+    hooks(cardDef).asEnters = (game, ctrl, enter) => chooseType(game, ctrl, type => enter({ note: type }));
     when(
       cardDef,
       'enters',
@@ -2803,18 +2775,16 @@ function finishCards() {
             fits,
             0,
             fits.length,
-            // The Auras go first, so none can enchant a permanent put onto the battlefield with it.
-            (cards: any[]) =>
-              game.queue.unshift(
-                ...[...cards]
-                  .sort((first, second) => +!def(first.name).enchant - +!def(second.name).enchant)
-                  .map(card => () => putOnto(game, card, ctx.ctrl)),
-                () =>
-                  game.bottomRandom(
-                    ctx.ctrl,
-                    revealed.filter((card: any) => player.library.includes(card)).map((card: any) => game.take(card)),
-                  ),
-              ),
+            // They enter together, so an Aura among them can't enchant one that enters with it (see enterAll()).
+            (cards: any[]) => {
+              game.enterAll(cards.map(card => ({ card, ctrl: ctx.ctrl })));
+              game.queue.unshift(() =>
+                game.bottomRandom(
+                  ctx.ctrl,
+                  revealed.filter((card: any) => player.library.includes(card)).map((card: any) => game.take(card)),
+                ),
+              );
+            },
           );
         }),
       ),
@@ -3638,7 +3608,7 @@ function finishCards() {
         options.map(type => ({ id: type, label: type })),
         1,
         1,
-        ([type]: string[]) => noteType(game, enter(), type),
+        ([type]: string[]) => enter({ note: type, afterEntering: (permanent: any) => noteType(game, permanent, type) }),
       );
   };
   defineCard('Chronicle of Victory', cardDef => {

@@ -469,6 +469,10 @@ export const STEPS = [
 ];
 export const STOPS = ['main1', 'declareAttackers', 'declareBlockers', 'main2', 'end'];
 // The steps of a combat phase, which is what an additional combat phase is made of (see addSteps).
+// The events a permanent's entering raises, in the order it raises them (see Zones.enterAll): `etbUntapped` only if it
+// enters untapped, `landfall` only for a land and `creatureEnters` only for a creature.
+export const ENTER_EVENTS = ['etb', 'etbUntapped', 'landfall', 'creatureEnters', 'enters'];
+
 export const COMBAT_STEPS = ['beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'endCombat'];
 // The steps that end a phase, after which steps added "after this phase" begin.
 const PHASE_ENDS = ['draw', 'main1', 'endCombat', 'main2'];

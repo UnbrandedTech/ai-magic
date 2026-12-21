@@ -1690,7 +1690,7 @@ function finishCards() {
   defineCard('Room of Refuge', cardDef => {
     hooks(cardDef).asEnters = (game, ctrl, enter) =>
       chooseColor(game, ctrl, color => {
-        enter({ tapped: true }).note = color;
+        enter({ tapped: true, note: color });
         game.event(`${game.pname(ctrl)} chooses ${color}.`);
       });
     cardDef.mana.push({ colors: ['chosen'] });

@@ -1171,3 +1171,12 @@ test('Take It Back exiles a flashback spell instead of returning it to hand', ()
   assert.equal(game.players[0].exile.includes(card), true);
   assert.equal(game.players[0].hand.includes(card), false);
 });
+
+test('The Irencrag does not trigger for a token copy of a legendary creature that is made not legendary', () => {
+  const game = newGame('Forest');
+  put(game, 0, 'The Irencrag');
+  const ginger = put(game, 0, 'Syr Ginger, the Meal Ender');
+  game.createTokens(0, [{ copyOf: ginger, n: 1, nonLegend: true }]);
+  game.flushBatches();
+  assert.equal(game.trigQ.length, 0);
+});

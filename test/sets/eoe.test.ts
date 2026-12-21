@@ -1351,3 +1351,24 @@ test('Rescue Skiff returns an Aura card attached to something it can enchant', (
   const [containment] = named(game, 'Hardlight Containment');
   assert.equal(containment?.attached, host.id);
 });
+
+test('Scout for Survivors returns its targets together', () => {
+  const game = newGame('Plains', 'Plains');
+  lands(game, 0, 'Plains', 3);
+  const buried = ['Dockworker Drone', 'Starport Security'].map(name => {
+    const card = game.newCard(name, 0);
+    game.players[0].graveyard.push(card);
+    return card;
+  });
+  const seen: number[] = [];
+  const emit = game.emit.bind(game);
+  game.emit = (on: string, event: any, extra: any) => {
+    if (on === 'creatureEnters') {
+      seen.push(game.battlefield.filter((permanent: any) => buried.includes(permanent.card)).length);
+    }
+    emit(on, event, extra);
+  };
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Scout for Survivors').id, targets: buried.map(card => card.id) });
+  settle(game);
+  assert.deepEqual(seen, [2, 2]);
+});

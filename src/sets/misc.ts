@@ -256,15 +256,9 @@ function finishCards() {
       true,
     );
   };
-  // Puts cards onto the battlefield tapped one after another, so a card with a question to answer as it enters (a
-  // creature type, a colour) is asked once the one before it has been answered and none is lost.
-  // ponytail: they enter one at a time and not together; enter() asks at once even while a question is waiting.
+  // Puts cards onto the battlefield tapped, together.
   const enterTapped = (game: G, ctrl: number, cards: any[]) =>
-    game.queue.unshift(
-      ...cards.map((card: any) => () => {
-        if (game.take(card)) game.enter(card, ctrl, { tapped: true });
-      }),
-    );
+    game.enterAll(cards.map((card: any) => ({ card, ctrl, tapped: true })));
   const scryFx = (n: number) => fn((game, ctx) => scry(game, ctx.ctrl, n));
   const mayDraw = fn((game, ctx) => game.may(ctx.ctrl, `${ctx.name}: draw a card?`, () => game.draw(ctx.ctrl, 1)));
   // "If that creature would die this turn, exile it instead", for the creature in the first target.
@@ -272,10 +266,9 @@ function finishCards() {
     const permanent = game.perm(ctx.targets[0]);
     if (permanent) eot(permanent, { kws: ['exile instead'] });
   });
-  // A choice of creature type made as the permanent enters, kept in its note. Entering without being cast, the
-  // permanent is already on the battlefield when its controller can be asked.
+  // A choice of creature type made as the permanent enters, kept in its note.
   const typeAsEnters = (cardDef: CardDef) => {
-    const ask = (game: G, ctrl: number, then: (type: string) => void) =>
+    hooks(cardDef).asEnters = (game, ctrl, enter) =>
       game.choose(
         ctrl,
         `Choose a creature type for ${cardDef.name}.`,
@@ -284,27 +277,9 @@ function finishCards() {
         1,
         ([type]: string[]) => {
           game.event(`${game.pname(ctrl)} chooses ${type}.`);
-          then(type);
+          enter({ note: type });
         },
       );
-    let ready: string | undefined;
-    hooks(cardDef).asEnters = (game, ctrl, enter) =>
-      ask(game, ctrl, type => {
-        ready = type;
-        enter();
-      });
-    hooks(cardDef).entering = (game, permanent) => {
-      if (ready) {
-        permanent.note = ready;
-        ready = undefined;
-        return;
-      }
-      game.queue.unshift(() =>
-        ask(game, permanent.ctrl, type => {
-          permanent.note = type;
-        }),
-      );
-    };
   };
   // A land that taps for one mana of any of three colours.
   const triLand = (name: string) =>
@@ -493,24 +468,7 @@ function finishCards() {
           then(clan);
         },
       );
-    let ready: string | undefined;
-    hooks(cardDef).asEnters = (game, ctrl, enter) =>
-      ask(game, ctrl, clan => {
-        ready = clan;
-        enter();
-      });
-    hooks(cardDef).entering = (game, permanent) => {
-      if (ready) {
-        permanent.note = ready;
-        ready = undefined;
-        return;
-      }
-      game.queue.unshift(() =>
-        ask(game, permanent.ctrl, clan => {
-          permanent.note = clan;
-        }),
-      );
-    };
+    hooks(cardDef).asEnters = (game, ctrl, enter) => ask(game, ctrl, clan => enter({ note: clan }));
     // The events a creature attacking raises.
     hooks(cardDef).trigX = (_game, source, permanent, on) =>
       source.note === 'Mardu' &&

@@ -1078,9 +1078,8 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const { graveyard } = game.players[ctx.ctrl];
-          for (const card of graveyard.filter((entry: any) => def(entry.name).types.includes('creature'))) {
-            if (game.take(card)) game.enter(card, ctx.ctrl);
-          }
+          const dead = graveyard.filter((entry: any) => def(entry.name).types.includes('creature'));
+          game.enterAll(dead.map((card: any) => ({ card, ctrl: ctx.ctrl })));
         }),
       ),
     ),

@@ -80,13 +80,11 @@ export class Effects extends Zones {
         effect.fn(this, ctx);
         break;
       case 'returnHeld':
-        for (const card of src?.held?.splice(0) ?? []) {
-          const player = this.players[card.owner];
-          const i = player.exile.indexOf(card);
-          if (i < 0) continue;
-          player.exile.splice(i, 1);
-          this.enter(card, card.owner);
-        }
+        this.enterAll(
+          (src?.held?.splice(0) ?? [])
+            .filter(card => this.players[card.owner].exile.includes(card))
+            .map(card => ({ card, ctrl: card.owner })),
+        );
         break;
       case 'exileFromHand': {
         const player = this.players[me];
@@ -103,19 +101,23 @@ export class Effects extends Zones {
         }
         break;
       }
-      case 'reanimate':
+      // { op: 'reanimate', t } returns the target card from a graveyard to the battlefield, and with `ts` (a list of
+      // target positions in place of `t`) every one of those cards, which enter together (see enterAll()).
+      case 'reanimate': {
+        const ids = new Set<string | null | undefined>(effect.ts?.map((i: number) => ctx.targets[i]) ?? [ref]);
+        const cards = [...ids].map(id => this.gyCard(id)).filter(card => card !== undefined);
+        const counters = effect.counter ? { '+1/+1': 1 } : undefined;
+        this.enterAll(cards.map(card => ({ card, ctrl: me, tapped: effect.tapped, counters })));
+        break;
+      }
       case 'gyShuffle':
         for (const player of this.players) {
           const i = player.graveyard.findIndex(card => card.id === ref);
           if (i < 0) continue;
           const [otherCard] = player.graveyard.splice(i, 1);
-          if (effect.op === 'reanimate') {
-            this.enter(otherCard, me, { tapped: effect.tapped, counters: effect.counter ? { '+1/+1': 1 } : undefined });
-          } else {
-            player.library.push(otherCard);
-            this.shuffle(player.library);
-            this.event(`${otherCard.name} is shuffled into ${player.name}'s library.`);
-          }
+          player.library.push(otherCard);
+          this.shuffle(player.library);
+          this.event(`${otherCard.name} is shuffled into ${player.name}'s library.`);
         }
         break;
       case 'bounce':
@@ -607,19 +609,6 @@ export class Effects extends Zones {
     );
   }
 
-  // Removes a card from whichever hand, graveyard, exile or library holds it.
-  take(card: Card): Card | undefined {
-    this.hidden.delete(card);
-    this.gyAbs.delete(card.id);
-    for (const player of this.players) {
-      for (const zone of [player.hand, player.graveyard, player.exile, player.library]) {
-        const i = zone.indexOf(card);
-        if (i >= 0) return zone.splice(i, 1)[0];
-      }
-    }
-    return undefined;
-  }
-
   // Exiles cards face down from wherever they are (CR 406.3): only the `lookers` may see what they are. Playing
   // one still needs a grant, which lasts while the card stays in exile.
   exileFaceDown(cards: Card[], lookers: number[] = []) {
@@ -764,17 +753,19 @@ export class Effects extends Zones {
     // The exceptions a copied permanent entered with are part of what is copied (CR 707.9b).
     const copied = typeof of === 'object' ? (of.perma ?? []).filter(boost => boost.copiable) : [];
     const after = spec.opts?.afterEntering;
+    // A copy's exceptions are part of it as it enters (CR 707.9b), before anything sees it enter.
+    const perma = [
+      ...(spec.opts?.perma ?? []),
+      ...copied,
+      ...(spec.kws?.length ? [{ p: 0, t: 0, kws: spec.kws }] : []),
+    ];
     this.enter(this.newCard(spec.except ? this.copyDef(name, spec.except) : name, ctrl), ctrl, {
       ...spec.opts,
       token: true,
       ...(spec.tapped !== undefined && { tapped: spec.tapped }),
       ...(spec.counters && { counters: spec.counters }),
+      ...(of !== undefined && { perma: perma.length ? perma : undefined, nonLegend: spec.nonLegend }),
       afterEntering: (permanent: Perm) => {
-        if (of !== undefined) {
-          if (spec.kws?.length) permanent.perma = [...copied, { p: 0, t: 0, kws: spec.kws }];
-          else if (copied.length) permanent.perma = copied;
-          permanent.nonLegend = spec.nonLegend;
-        }
         made.push(permanent);
         after?.(permanent);
       },

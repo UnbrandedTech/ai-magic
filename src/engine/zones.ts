@@ -5,6 +5,7 @@ import {
   type Burial,
   CANT_SACRIFICE,
   type Card,
+  ENTER_EVENTS,
   type Extra,
   err,
   type Lki,
@@ -21,6 +22,37 @@ import {
 export type Source = Perm | CardDef | Lki;
 // Where a permanent that leaves the battlefield goes.
 export type Destination = 'graveyard' | 'hand' | 'exile' | 'top' | 'bottom';
+
+// How a card or token enters the battlefield (see Zones.enterAll).
+export interface EnterOptions {
+  tapped?: boolean;
+  attachTo?: string;
+  token?: boolean;
+  counters?: Record<string, number>;
+  as?: string;
+  face?: string; // the face it enters showing, such as the back of a card that returns transformed
+  cast?: Perm['cast'];
+  note?: any; // a choice made as it enters, in place before anything sees it enter
+  // The exceptions of "enter as a copy of ..., except ...": a name, base power and toughness, added types. They are
+  // part of what it copies (CR 707.9b), so a copy of this permanent has them too.
+  except?: Partial<Boost>;
+  // The permanent it enters as a copy of, in place of `as`: its copiable exceptions come too (CR 707.9b).
+  copyOf?: Perm;
+  // What it also is for as long as it stays on the battlefield, which a copy of it does not copy: "it's a Skeleton
+  // in addition to its other types". With `blank` it has no abilities from the moment it enters.
+  perma?: Partial<Boost>[];
+  blank?: boolean;
+  nonLegend?: boolean; // "except it isn't legendary", for a copy (CR 707.9b)
+  // The spell it was as it resolved, for an "as this enters" question that asks what was paid for it.
+  item?: StackItem;
+  // The "as this enters" questions answered so far: true for all of them (what an Aura enchants too), or the name
+  // of the definition whose question was answered, so that entering as another card asks that card's (see settle()).
+  asked?: boolean | string;
+  // What the caller does with the permanent once it and those entering with it have entered, which may be after a
+  // question is answered.
+  afterEntering?: (permanent: Perm) => void;
+}
+export type EnterEntry = EnterOptions & { card: Card; ctrl: number };
 
 export class Zones extends GameState {
   // The colours of the mana the last payment spent, one letter per mana ("C" for colourless), which a spell
@@ -324,68 +356,137 @@ export class Zones extends GameState {
     this.emit('poisoned', { player: playerIndex, n: count });
   }
 
-  enter(
-    card: Card,
-    ctrl: number,
-    given: {
-      tapped?: boolean;
-      attachTo?: string;
-      token?: boolean;
-      counters?: Record<string, number>;
-      as?: string;
-      face?: string; // the face it enters showing, such as the back of a card that returns transformed
-      cast?: Perm['cast'];
-      note?: any; // a choice made as it enters, in place before anything sees it enter
-      // The exceptions of "enter as a copy of ..., except ...": a name, base power and toughness, added types. They
-      // are part of what it copies (CR 707.9b), so a copy of this permanent has them too.
-      except?: Partial<Boost>;
-      // The permanent it enters as a copy of, in place of `as`: its copiable exceptions come too (CR 707.9b).
-      copyOf?: Perm;
-      // What it also is for as long as it stays on the battlefield, which a copy of it does not copy: "it's a
-      // Skeleton in addition to its other types". With `blank` it has no abilities from the moment it enters.
-      perma?: Partial<Boost>[];
-      blank?: boolean;
-      // The spell it was as it resolved, for an "as this enters" question that asks what was paid for it.
-      item?: StackItem;
-      // The "as this enters" question has been answered (or there is none to ask); see below.
-      asked?: boolean;
-      // What the caller does with the permanent once it has entered, which may be after a question is answered.
-      afterEntering?: (permanent: Perm) => void;
-    } = {},
-  ): Perm | undefined {
-    const { copyOf } = given;
-    const options = copyOf ? { ...given, as: copyOf.face ?? copyOf.as ?? copyOf.card.name, copyOf: undefined } : given;
-    // CR 614.12: an "as this enters" choice is made however the permanent comes to enter, so it is asked here, before
-    // the permanent exists. The answer's options join the caller's: the caller's win, though either can tap it. While
-    // the player is still answering this returns undefined, and the permanent enters once they have.
-    const enteringDef = def(options.face ?? options.as ?? card.name);
-    const asEnters = !options.asked && (enteringDef.h?.asEnters ?? this.riot(enteringDef, ctrl));
-    if (asEnters) {
-      let entered: Perm | undefined;
-      const { item } = options;
-      asEnters(
-        this,
-        ctrl,
-        (more: any = {}) => {
-          const merged: any = { ...more };
-          for (const [key, value] of Object.entries(options)) {
-            if (value !== undefined) merged[key] = value;
-          }
-          // Counters it enters with by its own choice and those the caller adds are added together.
-          const counters: Record<string, number> = { ...more.counters };
-          for (const [k, n] of Object.entries(options.counters ?? {})) counters[k] = (counters[k] ?? 0) + n;
-          entered = this.enter(card, ctrl, {
-            ...merged,
-            counters,
-            tapped: !!(options.tapped || more.tapped),
-            asked: true,
-          });
-          return entered;
-        },
-        { item, x: item?.x, spent: item?.spent, from: options.cast?.from ?? this.cameFrom(card) },
-      );
-      return entered;
+  enter(card: Card, ctrl: number, given: EnterOptions = {}): Perm | undefined {
+    return this.enterAll([{ card, ctrl, ...given }])[0];
+  }
+
+  // CR 603.6a and 614.12: cards and tokens that one event puts onto the battlefield enter it at the same time. Each
+  // one's "as this enters" questions are asked first, in turn, each once the one before it has been answered (and
+  // once any question already waiting has been); then every one of them is put onto the battlefield, taken from
+  // wherever it is, and only after that does any of them raise `etb`, `etbUntapped`, `landfall`, `creatureEnters`
+  // and `enters`, so each one's triggers see the others. Returns the permanents, in a list that fills up once the
+  // last question is answered. An Aura with nothing to enchant does not enter (see settle()).
+  enterAll(entries: EnterEntry[]): Perm[] {
+    const entered: Perm[] = [];
+    const ready: EnterEntry[] = [];
+    const settleFrom = (i: number) => {
+      if (i < entries.length) {
+        this.settle(entries[i], settled => {
+          if (settled) ready.push(settled);
+          settleFrom(i + 1);
+        });
+        return;
+      }
+      // What makes another permanent enter differently ("enters with an additional counter") is that of the
+      // permanents already here, not of those entering beside it.
+      const watchers = [...this.holders('h:enters')];
+      const placed = ready.map(entry => ({ entry, ...this.place(entry, watchers) }));
+      entered.push(...placed.map(each => each.permanent));
+      for (const { entry, permanent, land } of placed) {
+        const fires = [true, !permanent.tapped, land, this.isCreature(permanent), true];
+        ENTER_EVENTS.forEach((on, k) => {
+          if (fires[k]) this.emit(on, { perm: permanent });
+        });
+        const host = this.perm(entry.attachTo);
+        if (host) this.emit('attached', { perm: permanent, to: host });
+      }
+      for (const { entry, permanent, cardDef } of placed) {
+        for (const mechanic of this.mechanics) mechanic.entered?.(this, permanent, cardDef);
+        entry.afterEntering?.(permanent);
+      }
+    };
+    settleFrom(0);
+    return entered;
+  }
+
+  // The definition a card enters the battlefield as: the face it shows, or what it enters as a copy of.
+  protected enteringName({ card, face, as, copyOf }: EnterEntry) {
+    return face ?? (copyOf ? (copyOf.face ?? copyOf.as ?? copyOf.card.name) : as) ?? card.name;
+  }
+
+  // Asks what is asked of a permanent as it enters (CR 614.12) and calls `done` with the entry as the answers leave
+  // it, or with nothing when it does not enter. Its definition's own question comes first, riot's in place of one;
+  // an answer that has it enter as another card (a clone's) asks that card's question in turn (CR 707.2). Then an
+  // Aura that is neither cast nor attached by the effect asks its controller what it enchants, and with nothing it
+  // could enchant it stays where it is (CR 303.4f) and a token Aura is not created. Each question waits for one that
+  // is already waiting.
+  protected settle(entry: EnterEntry, done: (settled?: EnterEntry) => void) {
+    const { card, ctrl, item } = entry;
+    const name = this.enteringName(entry);
+    const cardDef = def(name);
+    const asking = (ask: () => void) => {
+      if (this.pending) this.queue.unshift(ask);
+      else ask();
+    };
+    const own =
+      entry.asked === true || entry.asked === name ? undefined : (cardDef.h?.asEnters ?? this.riot(cardDef, ctrl));
+    if (own) {
+      const answer = (more: any = {}) => {
+        // The answer's options join the caller's: the caller's win, though either can tap it, and the counters, the
+        // lasting boosts and what is done once it has entered of both are added together.
+        const merged: any = { ...more };
+        for (const [key, value] of Object.entries(entry)) if (value !== undefined) merged[key] = value;
+        const counters: Record<string, number> = { ...more.counters };
+        for (const [k, n] of Object.entries(entry.counters ?? {})) counters[k] = (counters[k] ?? 0) + n;
+        const perma = [...(more.perma ?? []), ...(entry.perma ?? [])];
+        const answered = { ...merged, counters, tapped: !!(entry.tapped || more.tapped), asked: name };
+        answered.perma = perma.length ? perma : undefined;
+        if (more.afterEntering && entry.afterEntering) {
+          answered.afterEntering = (permanent: Perm) => {
+            more.afterEntering(permanent);
+            entry.afterEntering!(permanent);
+          };
+        }
+        // The permanent, for a hook that wants it, once it has entered; those entering with it may still be asking.
+        let entered: Perm | undefined;
+        this.settle(answered, settled => {
+          done(settled);
+          entered = settled && this.battlefield.find(permanent => permanent.card.id === card.id);
+        });
+        return entered;
+      };
+      const info = { item, x: item?.x, spent: item?.spent, from: entry.cast?.from ?? this.cameFrom(card) };
+      asking(() => own(this, ctrl, answer, info));
+      return;
     }
+    if (!cardDef.enchant || entry.attachTo || entry.cast || entry.asked === true) {
+      done(entry);
+      return;
+    }
+    const hosts = this.battlefield.filter(
+      permanent =>
+        this.matches(cardDef.enchant, permanent, ctrl) &&
+        !this.guards(this.kws(permanent), 'protection from ', cardDef),
+    );
+    if (!hosts.length) {
+      // ponytail: a card the caller has already taken out of its zone goes to its owner's graveyard; leave the card
+      // where it is to have it stay there.
+      const lost = !entry.token && !this.whereIs(card);
+      let outcome = lost ? 'is put into the graveyard' : 'stays where it is';
+      if (entry.token) outcome = 'is not created';
+      this.event(`${name} has nothing it could enchant and ${outcome}.`);
+      if (lost) this.bury(card);
+      done();
+      return;
+    }
+    asking(() =>
+      this.choose(
+        ctrl,
+        `Choose what ${name} enchants as it enters the battlefield.`,
+        hosts.map(permanent => ({ id: permanent.id, label: this.label(permanent) })),
+        1,
+        1,
+        ([id]) => done({ ...entry, attachTo: id }),
+      ),
+    );
+  }
+
+  // Puts the permanent of a settled entry onto the battlefield, with what it enters with, before any of those
+  // entering with it raises an event (see enterAll()). `watchers` are the permanents with an `enters` hook.
+  protected place(options: EnterEntry, watchers: Perm[]) {
+    const { card, ctrl, copyOf } = options;
+    const from = options.cast ? 'stack' : !options.token && this.cameFrom(card);
+    this.take(card);
     let entering = card;
     if (options.token && this.has(ctrl, 'tokensIllusion')) {
       entering = { ...card, name: tokenName('Illusion', 3, 3, [], ['Illusion'], true, []) };
@@ -393,7 +494,8 @@ export class Zones extends GameState {
     if (options.token && def(entering.name).types.includes('artifact') && this.has(ctrl, 'artifactTokensDragons')) {
       entering = { ...entering, name: tokenName('Dragon', 5, 5, ['R'], ['Dragon'], false, ['flying']) };
     }
-    const cardDef = def(options.face ?? options.as ?? entering.name);
+    const copied = copyOf ? (copyOf.face ?? copyOf.as ?? copyOf.card.name) : options.as;
+    const cardDef = def(options.face ?? copied ?? entering.name);
     const land = cardDef.types.includes('land');
     const permanent: Perm = {
       id: this.newId('p'),
@@ -418,12 +520,12 @@ export class Zones extends GameState {
       attached: options.attachTo,
       token: !!options.token,
       used: { entered: this.turn },
-      as: options.as,
+      as: copied,
       cast: options.cast,
     };
     if (options.face) permanent.face = options.face;
     if (options.note !== undefined) permanent.note = options.note;
-    const from = options.cast ? 'stack' : !options.token && this.cameFrom(card);
+    if (options.nonLegend) permanent.nonLegend = true;
     if (from) permanent.from = from;
     const copiable = (copyOf?.perma ?? []).filter(boost => boost.copiable).map(boost => ({ ...boost }));
     if (options.except) copiable.push({ p: 0, t: 0, kws: [], ...options.except, copiable: true });
@@ -440,9 +542,7 @@ export class Zones extends GameState {
     for (const [k, n] of Object.entries(options.counters ?? {})) this.putCounters(permanent, k, n);
     if (cardDef.loyalty) this.putCounters(permanent, 'loyalty', cardDef.loyalty);
     for (const mechanic of this.mechanics) mechanic.entering?.(this, permanent, cardDef);
-    for (const source of [...this.holders('h:enters')]) {
-      if (source !== permanent) this.defOf(source).h?.enters?.(this, source, permanent);
-    }
+    for (const source of watchers) this.defOf(source).h?.enters?.(this, source, permanent);
     (options.blank ? this.defOf(permanent) : cardDef).h?.entering?.(this, permanent);
     if (cardDef.subtypes.includes('Equipment') || cardDef.subtypes.includes('Spacecraft')) this.bump(ctrl, 'gear');
     this.turnLog.entered.push({
@@ -455,16 +555,7 @@ export class Zones extends GameState {
       ...(options.face && { face: options.face }),
     });
     this.enteredNow.push(permanent);
-    this.emit('etb', { perm: permanent });
-    if (!permanent.tapped) this.emit('etbUntapped', { perm: permanent });
-    if (land) this.emit('landfall', { perm: permanent });
-    if (this.isCreature(permanent)) this.emit('creatureEnters', { perm: permanent });
-    this.emit('enters', { perm: permanent });
-    const host = this.perm(options.attachTo);
-    if (host) this.emit('attached', { perm: permanent, to: host });
-    for (const mechanic of this.mechanics) mechanic.entered?.(this, permanent, cardDef);
-    options.afterEntering?.(permanent);
-    return permanent;
+    return { permanent, cardDef, land };
   }
 
   // CR 702.136: riot, the card's own (its "riot" flag) or given by a permanent's `riot` hook. It is an "as this
@@ -487,6 +578,19 @@ export class Zones extends GameState {
         ([id]: string[]) =>
           enter(id === 'counter' ? { counters: { '+1/+1': 1 } } : { perma: [{ p: 0, t: 0, kws: ['haste'] }] }),
       );
+  }
+
+  // Removes a card from whichever hand, graveyard, exile or library holds it.
+  take(card: Card): Card | undefined {
+    this.hidden.delete(card);
+    this.gyAbs.delete(card.id);
+    for (const player of this.players) {
+      for (const zone of [player.hand, player.graveyard, player.exile, player.library]) {
+        const i = zone.indexOf(card);
+        if (i >= 0) return zone.splice(i, 1)[0];
+      }
+    }
+    return undefined;
   }
 
   lands(ctrl: number) {
@@ -1114,7 +1218,7 @@ export class Zones extends GameState {
       if (this.defOf(source).h?.noTrigger?.(this, source, on, event)) return true;
     }
     return (
-      ['etb', 'etbUntapped', 'creatureEnters', 'enters'].includes(on) &&
+      ENTER_EVENTS.includes(on) &&
       (this.isCreature(event.perm) || this.hasType(event.perm, 'artifact')) &&
       this.flagged('noEtbTriggers').length > 0
     );

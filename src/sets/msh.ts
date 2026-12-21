@@ -3668,11 +3668,6 @@ function finishCards() {
             base: [0, 0],
             suit: true,
           });
-          // CR 301.5c: an Equipment that is also a creature can't equip a creature.
-          if (self.attached) {
-            self.attached = undefined;
-            game.event(`${game.label(self)} becomes unattached.`);
-          }
         }),
       ),
     );

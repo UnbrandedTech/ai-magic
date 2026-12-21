@@ -202,23 +202,6 @@ function finishCards() {
     (test: (game: G, self: any, entering: any) => boolean): NonNullable<Trigger['when']> =>
     (game, self, event) =>
       event.perm.ctrl === self.ctrl && test(game, self, event.perm);
-  // Puts a card that an effect has already taken out of its zone onto the battlefield. An Aura needs something
-  // to enchant, which its new controller chooses; with nothing to enchant it stays in its owner's graveyard.
-  const putOnto = (game: G, card: any, me: number, counters?: Record<string, number>) => {
-    const want = def(card.name).enchant;
-    if (!want) {
-      game.enter(card, me, { counters });
-      return;
-    }
-    const hosts = game.battlefield.filter((permanent: any) => game.matches(want, permanent, me));
-    if (!hosts.length) {
-      game.bury(card);
-      return;
-    }
-    game.pickPerms(me, `Choose what ${card.name} enchants.`, hosts, 1, 1, ([host]: any[]) =>
-      game.enter(card, me, { attachTo: host.id, counters }),
-    );
-  };
   // A second ability that triggers from the first one's resolution and takes its own targets then.
   const reflex = (game: G, ctx: Ctx, mode: Mode) =>
     game.queueTrigger(
@@ -291,7 +274,7 @@ function finishCards() {
       [small, small, small],
       fn((game, ctx) => {
         const chosen = [...new Set(ctx.targets.filter(Boolean))].slice(0, ctx.kicked ? 3 : 2);
-        for (const id of chosen) game.exec({ op: 'reanimate', t: ctx.targets.indexOf(id) }, ctx);
+        game.exec({ op: 'reanimate', ts: chosen.map(id => ctx.targets.indexOf(id)) }, ctx);
       }),
     );
     // Two cards without the gift and three with it, and never the same card twice.
@@ -2882,7 +2865,7 @@ function finishCards() {
       ],
       fn((game, ctx) => {
         const card = game.gyCard(ctx.targets[0]);
-        if (card && game.take(card)) putOnto(game, card, ctx.ctrl, { finality: 1 });
+        if (card) game.enter(card, ctx.ctrl, { counters: { finality: 1 } });
       }),
     );
     const mode = makeMode(
@@ -3244,7 +3227,7 @@ function finishCards() {
         ],
         fn((game, ctx) => {
           const card = game.gyCard(ctx.targets[0]);
-          if (card && game.take(card)) putOnto(game, card, ctx.ctrl);
+          if (card) game.enter(card, ctx.ctrl);
         }),
       ),
       { when: reaches(3) },
@@ -3271,9 +3254,8 @@ function finishCards() {
           // ponytail: what an effect lastingly changed about a token is taken to be part of what it is a copy of,
           // which holds for the tokens of this set (a 1/1 offspring copy, a copy that is not legendary). The engine
           // needs to tell copiable values apart before a token that an effect changed afterwards is copied exactly.
-          game.copyToken(original, ctx.ctrl, {}, (copy: any) => {
+          game.copyToken(original, ctx.ctrl, { nonLegend: original.nonLegend }, (copy: any) => {
             if (original.perma) copy.perma = [...original.perma];
-            copy.nonLegend = original.nonLegend;
           });
         }),
       ),

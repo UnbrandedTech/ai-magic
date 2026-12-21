@@ -1849,3 +1849,16 @@ test("Diamond Pick-Axe's Treasure goes to the equipped creature's controller, wh
   assert.equal(treasures.length, 1);
   assert.equal(treasures[0].ctrl, 0);
 });
+
+test('Echoing Deeps entering as a copy of Cavern of Souls chooses a creature type for it', () => {
+  const game = newGame('Island');
+  bury(game, 1, 'Cavern of Souls', 1);
+  const cavern = game.players[1].graveyard.find((card: any) => card.name === 'Cavern of Souls');
+  game.enter(makeCard(game, 0, 'Echoing Deeps'), 0);
+  asked(game);
+  choose(game, cavern.id);
+  assert.equal(game.pending?.prompt, 'Choose a creature type.');
+  choose(game, 'Dinosaur');
+  const deeps = game.battlefield.find((permanent: any) => permanent.card.name === 'Echoing Deeps');
+  assert.deepEqual([deeps.as, deeps.note, deeps.tapped], ['Cavern of Souls', 'Dinosaur', true]);
+});

@@ -1,7 +1,6 @@
 // The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces.
 import type { Activated, CardDef, Mode, TargetSpec, Trigger } from '../cards.ts';
 import { CARDS, def, KEYWORDS, parseCost, script, tokenName } from '../cards.ts';
-import type { Mechanic } from '../engine/mechanics.ts';
 import { COMBAT_STEPS } from '../engine/types.ts';
 import { creatureWhile, whileCreature } from '../mechanics/creatureWhile.ts';
 import { crew, withCrew } from '../mechanics/crew.ts';
@@ -3527,9 +3526,14 @@ function finishCards() {
         Math.min(x, creatureCards.length),
         (cards: any[]) => {
           for (const each of cards) game.move(each, 'exile');
-          const permanent = enter(cards.length ? { counters: { '+1/+1': 3 * cards.length } } : {});
           // Each as the object it became in exile (CardRef), so a card that leaves exile is no longer one of them.
-          permanent.exiledWith = cards.map((each: any) => game.ref(each)).filter(Boolean);
+          const exiled = cards.map((each: any) => game.ref(each)).filter(Boolean);
+          enter({
+            ...(cards.length && { counters: { '+1/+1': 3 * cards.length } }),
+            afterEntering: (permanent: any) => {
+              permanent.exiledWith = exiled;
+            },
+          });
         },
       );
     };
@@ -3680,25 +3684,11 @@ function finishCards() {
   });
 }
 
-// CR 301.5c and 704.5n: an Equipment that is also a creature can't equip a creature, and one that is attached becomes
-// unattached, as Rover Blades does once it is crewed.
-// ponytail: only this set's Equipment Vehicle; the engine's own state-based actions should do this for every one.
-const crewedEquipment: Mechanic = {
-  name: 'crewedEquipment',
-  uses: cardDef => cardDef.name === 'Rover Blades',
-  sba(game, permanent, cardDef) {
-    if (cardDef.name !== 'Rover Blades' || !permanent.attached || !game.isCreature(permanent)) return false;
-    permanent.attached = undefined;
-    game.event(`${game.label(permanent)} becomes unattached.`);
-    return true;
-  },
-};
-
 export const dft: SetPlugin = {
   code: 'dft',
   name: 'Aetherdrift',
   requires: ['standard'],
   data: false,
-  mechanics: [crew, crewedEquipment, saddle, speed, whileCreature],
+  mechanics: [crew, saddle, speed, whileCreature],
   cards: finishCards,
 };

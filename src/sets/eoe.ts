@@ -137,8 +137,8 @@ function finishCards() {
       },
       game.perm(ctx.source),
     );
-  // Puts a card onto the battlefield from wherever it is. An Aura needs something to enchant, chosen here; with
-  // nothing to enchant it stays where it is.
+  // Puts a card onto the battlefield from wherever it is, if it is anywhere (an Aura asks what it enchants and
+  // stays where it is with nothing to enchant; see Zones.enterAll). `then` sees the permanent once it has entered.
   const putOnto = (
     game: G,
     ctrl: number,
@@ -146,16 +146,7 @@ function finishCards() {
     options: any = {},
     then: (permanent: any) => void = () => {},
   ) => {
-    const cardDef = def(entering.name);
-    if (!cardDef.enchant) {
-      if (game.take(entering)) game.enter(entering, ctrl, { ...options, afterEntering: then });
-      return;
-    }
-    const hosts = game.battlefield.filter((permanent: any) => game.matches(cardDef.enchant, permanent, ctrl));
-    if (!hosts.length) return;
-    game.pickPerms(ctrl, `Choose what ${entering.name} enchants.`, hosts, 1, 1, ([host]: any[]) => {
-      if (game.take(entering)) game.enter(entering, ctrl, { ...options, attachTo: host.id, afterEntering: then });
-    });
+    if (game.whereIs(entering)) game.enter(entering, ctrl, { ...options, afterEntering: then });
   };
   // Looks at the top n cards, takes up to `max` that pass the test, and puts the rest on the bottom at random.
   const dig = (
@@ -585,7 +576,7 @@ function finishCards() {
       true,
       true,
     );
-    whole(cardDef, [body, body, body], ...[0, 1, 2].map(i => ({ op: 'reanimate', t: i, counter: true })));
+    whole(cardDef, [body, body, body], { op: 'reanimate', ts: [0, 1, 2], counter: true });
     hooks(cardDef).check = (game, _playerIndex, choice) => {
       const ids = choice.targets.filter(Boolean);
       if (new Set(ids).size !== ids.length) return 'Each target must be a different card.';
@@ -2271,8 +2262,7 @@ function finishCards() {
       [spare, spare, land, land],
       { op: 'raise', t: 0 },
       { op: 'raise', t: 1 },
-      { op: 'reanimate', t: 2, tapped: true },
-      { op: 'reanimate', t: 3, tapped: true },
+      { op: 'reanimate', ts: [2, 3], tapped: true },
     );
     distinct(cardDef);
   });
@@ -3223,15 +3213,6 @@ function finishCards() {
   }
 
   // Compiled cards the compiler read wrongly, corrected here.
-  // An Aura card it returns is attached to something as it enters (CR 303.4f), which the compiled return does not do.
-  card('Rescue Skiff', cardDef => {
-    cardDef.triggers[0].modes[0].effects = [
-      fn((game, ctx) => {
-        const returned = cardIn(game, 'graveyard', ctx.targets[0]);
-        if (returned) putOnto(game, ctx.ctrl, returned);
-      }),
-    ];
-  });
   // "Where X is this creature's power" reads its power as it last existed once it has left (CR 608.2h).
   for (const name of ['Hemosymbic Mite', 'Ouroboroid']) {
     card(name, cardDef => {

@@ -263,8 +263,8 @@ export const ability = (
     modes: [mode].flat(),
     ...overrides,
   });
-// A choice made as the permanent enters, kept in its note: asked as it is cast or played, and asked straight after
-// an effect puts it onto the battlefield, before anyone can tap it for mana.
+// A choice made as the permanent enters, kept in its note: asked however it comes to enter, before it is on the
+// battlefield, and asked of a permanent entering as a copy of this card too (see Zones.settle).
 export const noteAsEnters = (cardDef: CardDef, prompt: string, options: () => string[]) => {
   const ask = (game: G, ctrl: number, then: (picked: string) => void) =>
     game.choose(

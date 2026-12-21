@@ -2836,27 +2836,8 @@ function finishCards() {
     for (const type of other.split(' ')) types.delete(type);
     return [...types].sort();
   };
-  // "As this enters, choose a creature type", kept in its note. Something entering as a copy of it has answered its
-  // own "as enters" question instead, so the copy is asked as soon as it has entered, before anyone can tap it.
-  const chooseCreatureType = (cardDef: CardDef) => {
-    const prompt = 'Choose a creature type.';
-    noteAsEnters(cardDef, prompt, creatureTypes);
-    hooks(cardDef).entering = (game, permanent) => {
-      if (permanent.note !== undefined) return;
-      game.queue.unshift(() =>
-        game.choose(
-          permanent.ctrl,
-          prompt,
-          creatureTypes().map(type => ({ id: type, label: type })),
-          1,
-          1,
-          ([type]: string[]) => {
-            permanent.note = type;
-          },
-        ),
-      );
-    };
-  };
+  // "As this enters, choose a creature type", kept in its note.
+  const chooseCreatureType = (cardDef: CardDef) => noteAsEnters(cardDef, 'Choose a creature type.', creatureTypes);
   defineCard('Cavern of Souls', cardDef => {
     chooseCreatureType(cardDef);
     // Its second mana ability, which it may tap for in place of {C}.

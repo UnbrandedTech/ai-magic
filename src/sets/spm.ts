@@ -1486,8 +1486,6 @@ function finishCards() {
   defineCard('Wraith, Vicious Vigilante', cardDef => {
     cardDef.keywords.push("can't be blocked");
   });
-  // ponytail: the copy is offered as the spell resolves, as for every "enter as a copy" card, so put onto the
-  // battlefield by an effect he enters as himself, and an as-enters choice of the copied card is not asked.
   defineCard('Superior Spider-Man', cardDef => {
     const text = lineOf(cardDef, 0);
     hooks(cardDef).asEnters = (game, ctrl, enter) =>
@@ -1505,25 +1503,26 @@ function finishCards() {
             return;
           }
           // The exceptions are part of the copy (CR 707.9b): his name, a set 4/4 and his creature types added.
-          const permanent = enter({
-            as: card.name,
-            except: { name: cardDef.name, base: [cardDef.power, cardDef.toughness], add: cardDef.subtypes },
-          });
-          // A copy of a card that is not legendary is not either, so the legend rule leaves him and his namesake be.
-          if (!def(card.name).legendary) permanent.nonLegend = true;
           // "That card" is the object it is in the graveyard now (CR 400.7).
           const ref = game.ref(card);
-          reflex(
-            game,
-            { ctrl, source: permanent.id, name: cardDef.name, kws: new Set() },
-            makeMode(
-              text.slice(text.indexOf('When you do')),
-              [],
-              fn(inner => {
-                if (inner.same(ref)) inner.move(card, 'exile');
-              }),
-            ),
-          );
+          enter({
+            as: card.name,
+            except: { name: cardDef.name, base: [cardDef.power, cardDef.toughness], add: cardDef.subtypes },
+            // A copy of a card that is not legendary is not either, so the legend rule leaves him and his namesake be.
+            nonLegend: !def(card.name).legendary,
+            afterEntering: (permanent: any) =>
+              reflex(
+                game,
+                { ctrl, source: permanent.id, name: cardDef.name, kws: new Set() },
+                makeMode(
+                  text.slice(text.indexOf('When you do')),
+                  [],
+                  fn(inner => {
+                    if (inner.same(ref)) inner.move(card, 'exile');
+                  }),
+                ),
+              ),
+          });
         },
       );
   });
@@ -2477,13 +2476,7 @@ function finishCards() {
         ],
         fn((game, ctx) => {
           const card = game.gyCard(ctx.targets[0]);
-          if (!card || !game.take(card)) return;
-          // Given once it has entered, which waits for an "as this enters" question (riot, a clone's choice).
-          game.enter(card, ctx.ctrl, {
-            afterEntering: (permanent: any) => {
-              permanent.perma = [...(permanent.perma ?? []), { p: 0, t: 0, kws: [], gains: [key] }];
-            },
-          });
+          if (card) game.enter(card, ctx.ctrl, { perma: [{ gains: [key] }] });
         }),
       ),
     );

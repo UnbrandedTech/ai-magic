@@ -227,23 +227,6 @@ function finishCards() {
     game.event(`${game.players[me].name} mills ${names(cards)}.`);
     return cards;
   };
-  // Puts a card that an effect has already taken out of its zone onto the battlefield. An Aura needs something
-  // to enchant, which its new controller chooses; with nothing to enchant it goes to its owner's graveyard.
-  const putOnto = (game: G, card: any, me: number, options: any = {}) => {
-    const want = def(card.name).enchant;
-    if (!want) {
-      game.enter(card, me, options);
-      return;
-    }
-    const hosts = game.battlefield.filter((permanent: any) => game.matches(want, permanent, me));
-    if (!hosts.length) {
-      game.bury(card);
-      return;
-    }
-    game.pickPerms(me, `Choose what ${card.name} enchants.`, hosts, 1, 1, ([host]: any[]) =>
-      game.enter(card, me, { ...options, attachTo: host.id }),
-    );
-  };
   // Returns a card to the battlefield from its owner's graveyard, if it is still there.
   const comeBack = (game: G, card: any, ctrl: number, options: any = {}) =>
     game.players[card.owner].graveyard.includes(card) && game.take(card) ? game.enter(card, ctrl, options) : undefined;
@@ -628,14 +611,13 @@ function finishCards() {
       makeMode(
         rest(rowOf(cardDef, 'upkeep')),
         [weak(), weak()],
-        // A creature that asks a question as it enters gets its counter once it has entered.
-        // ponytail: the two enter one after the other, not together; matters only to "enters together" abilities.
+        // They enter together, and a creature that asks a question as it enters gets its counter once it has entered.
         fn((game, ctx) => {
           const counter = (permanent: any) => game.here(permanent) && game.putCounters(permanent, '+1/+1', 1);
           const cards = chosen(ctx)
             .map(id => game.gyCard(id))
             .filter(Boolean);
-          for (const card of cards) comeBack(game, card, ctx.ctrl, { afterEntering: counter });
+          game.enterAll(cards.map(card => ({ card, ctrl: ctx.ctrl, afterEntering: counter })));
         }),
       ),
     );
@@ -729,7 +711,7 @@ function finishCards() {
                 ctx.ctrl,
                 top.filter((card: any) => !cards.includes(card)),
               );
-              game.queue.unshift(...cards.map(card => () => putOnto(game, card, ctx.ctrl)));
+              game.enterAll(cards.map(card => ({ card, ctrl: ctx.ctrl })));
             },
           );
         }),
@@ -2239,7 +2221,7 @@ function finishCards() {
         1,
         1,
         ([clan]: string[]) => {
-          enter().note = clan;
+          enter({ note: clan });
           game.event(`${game.pname(ctrl)} chooses ${clan}.`);
         },
       );
@@ -2974,7 +2956,7 @@ function finishCards() {
         [buried('a permanent card in your graveyard', (_game, _card, found) => isPermanent(found))],
         fn((game, ctx) => {
           const card = game.gyCard(ctx.targets[0]);
-          if (card && game.take(card)) putOnto(game, card, ctx.ctrl, { counters: { hexproof: 1, indestructible: 1 } });
+          if (card) game.enter(card, ctx.ctrl, { counters: { hexproof: 1, indestructible: 1 } });
         }),
       ),
     ),

@@ -1907,20 +1907,6 @@ function finishCards() {
   const human = () => tokenName('Human', 1, 1, ['W'], ['Human'], false, []);
   const isEnchanted = (game: G, permanent: any) =>
     game.battlefield.some((other: any) => other.attached === permanent.id && sub(game, other, 'Aura'));
-  // Puts a card onto the battlefield from wherever it is; an Aura arrives attached to something its controller chooses.
-  const putOnto = (game: G, playerIndex: number, card: any) => {
-    const { enchant } = def(card.name);
-    if (!enchant) {
-      if (game.take(card)) game.enter(card, playerIndex);
-      return;
-    }
-    const hosts = game.battlefield.filter((permanent: any) =>
-      game.matches({ ...enchant, ctrl: undefined }, permanent, playerIndex),
-    );
-    game.pickPerms(playerIndex, `Choose what ${card.name} enters attached to.`, hosts, 1, 1, ([host]: any[]) => {
-      if (host && game.take(card)) game.enter(card, playerIndex, { attachTo: host.id });
-    });
-  };
   // Puts cards on the bottom of a library in an order their owner chooses.
   const bottomOrdered = (game: G, playerIndex: number, cards: any[]) => {
     const { library } = game.players[playerIndex];
@@ -1968,7 +1954,7 @@ function finishCards() {
           fits,
           1,
           1,
-          ([card]: any[]) => card && putOnto(game, ctx.ctrl, card),
+          ([card]: any[]) => card && game.enter(card, ctx.ctrl),
         );
       }),
     ),
@@ -2573,7 +2559,7 @@ function finishCards() {
         1,
         1,
         ([id]: string[]) => {
-          enter().note = +id;
+          enter({ note: +id });
           game.event(`${game.pname(ctrl)} chooses ${id}.`);
         },
       );

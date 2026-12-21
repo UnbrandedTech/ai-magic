@@ -681,15 +681,21 @@ export class Turns extends Combat {
         }
         continue;
       }
+      // CR 704.5n and 303.4d: an Equipment or Fortification that is also a creature becomes unattached, and an Aura
+      // that is also a creature can enchant nothing.
       if (permanent.attached) {
         const host = this.perm(permanent.attached);
         if (
-          cardDef.enchant
+          this.isCreature(permanent) ||
+          (cardDef.enchant
             ? !host || !this.matches({ ...cardDef.enchant, ctrl: undefined }, host, permanent.ctrl)
-            : !host || !this.isCreature(host)
+            : !host || !this.isCreature(host))
         ) {
           if (cardDef.enchant) gone.push(permanent);
-          else permanent.attached = undefined;
+          else {
+            if (this.isCreature(permanent)) this.event(`${this.label(permanent)} becomes unattached.`);
+            permanent.attached = undefined;
+          }
           changed = true;
         }
       } else if (cardDef.enchant) {

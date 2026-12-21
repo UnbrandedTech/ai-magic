@@ -1633,3 +1633,14 @@ test('Elder Auntie makes a black and red Goblin, not the red Goblin of other set
   assert.deepEqual(game.colorsOf(goblins[0]).sort(), ['B', 'R']);
   assert.equal(game.subtypes(goblins[0]).includes('Goblin'), true);
 });
+
+test('Omni-Changeling entering as a copy of a creature with an as-enters choice makes that choice too', () => {
+  const game = newGame('Island');
+  const nyota = put(game, 1, 'Nyota Uhura, Communications');
+  game.enter(makeCard(game, 0, 'Omni-Changeling'), 0);
+  choose(game, nyota.id);
+  assert.match(game.pending?.prompt ?? '', /choose a number/);
+  choose(game, '3');
+  const copy = game.battlefield.find((permanent: any) => permanent.card.name === 'Omni-Changeling');
+  assert.deepEqual([copy.as, copy.note], ['Nyota Uhura, Communications', 3]);
+});

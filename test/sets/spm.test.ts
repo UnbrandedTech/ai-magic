@@ -1261,3 +1261,16 @@ test("Web-Shooters gives the equipped creature an attack trigger that the creatu
   resolveAll(game);
   assert.equal(theirs.tapped, true);
 });
+
+test('Carnage gives its abilities to a creature that chose haste for riot, which keeps haste', () => {
+  const game = newGame('Swamp', 'Swamp');
+  put(game, 0, 'Spider-Punk');
+  const spiderCard = bury(game, 0, 'Radioactive Spider');
+  game.enter(game.newCard('Carnage, Crimson Chaos', 0), 0);
+  chooseTargets(game, [spiderCard.id]);
+  until(game, x => x.pending?.kind === 'choose' && /Riot/.test(x.pending.prompt ?? ''), 'riot');
+  choose(game, 'haste');
+  settle(game);
+  const spider = game.battlefield.find((x: any) => x.card === spiderCard);
+  assert.deepEqual([game.kws(spider).has('must attack'), game.kws(spider).has('haste')], [true, true]);
+});
