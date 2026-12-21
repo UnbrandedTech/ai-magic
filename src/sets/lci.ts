@@ -1,5 +1,5 @@
 // The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces.
-import type { Activated, Boost, CardDef, Effect, Mode, TargetSpec } from '../cards.ts';
+import type { Activated, Boost, CardDef, Effect, Mode } from '../cards.ts';
 import { blank, CARDS, craft, def, parseCost, TOKENS, tokenName } from '../cards.ts';
 import { crew, crewedBy, withCrew } from '../mechanics/crew.ts';
 import { giveRebound, givesRebound, rebound } from '../mechanics/rebound.ts';
@@ -43,9 +43,11 @@ import {
   noteAsEnters,
   OPP,
   onStack,
+  pickOf,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   spell,
   spellMv,
   tapN,
@@ -91,24 +93,6 @@ function finishCards() {
   const caves = (game: G, me: number) =>
     mine(game, me, permanent => game.subtypes(permanent).includes('Cave')).length +
     game.players[me].graveyard.filter((card: any) => isCave(def(card.name))).length;
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (
-    desc: string,
-    test: (game: G, permanent: any, ctrl: number, source?: string) => boolean,
-    optional = false,
-  ) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number, source?: string) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              test(game, permanent, ctrl, source) && (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-          )
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   const yourCreature = () => battlefield('creature you control');
   // Cost: tap n other untapped permanents you control that pass the test (kit's tapN may tap the source itself).
   const tapOthers = (n: number, what: string, test: (game: G, x: any) => boolean) => {
@@ -272,10 +256,7 @@ function finishCards() {
       me,
       `Discover: cast ${card.name} without paying its mana cost? Otherwise it goes to your hand.`,
       () => {
-        if (!game.castFree(me, card)) {
-          keep();
-          return;
-        }
+        game.castFree(me, card, { otherwise: () => game.move(card, 'hand') });
         game.bottomRandom(me, others);
         then(card);
       },
@@ -1982,7 +1963,7 @@ function finishCards() {
       fn((game, ctx) => {
         const player = game.players[ctx.ctrl];
         const taken: any[] = [];
-        search(
+        searchRevealed(
           game,
           ctx.ctrl,
           'a basic land card or Cave card',
@@ -2604,7 +2585,7 @@ function finishCards() {
       3,
       'Search',
       fn((game, ctx) =>
-        search(
+        searchRevealed(
           game,
           ctx.ctrl,
           'a Dinosaur card',
@@ -3839,12 +3820,8 @@ function finishCards() {
         {
           zone: 'bf',
           desc: 'an artifact that player controls',
-          pick: (game: G, ctrl: number, _source?: string, event?: any) =>
-            mine(
-              game,
-              event?.player,
-              (x: any) => game.hasType(x, 'artifact') && (x.ctrl === ctrl || !game.kws(x).has('hexproof')),
-            ).map((x: any) => x.id),
+          pick: (game: G, _ctrl: number, _source?: string, event?: any) =>
+            mine(game, event?.player, (x: any) => game.hasType(x, 'artifact')).map((x: any) => x.id),
         },
       ],
       { op: 'destroy', t: 0 },

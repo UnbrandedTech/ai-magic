@@ -40,9 +40,11 @@ import {
   noteAsEnters,
   OPP,
   oneColorMana,
+  pickOf,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   spell,
   tokenFx,
   trig,
@@ -84,30 +86,6 @@ function finishCards() {
   // A creature or a Vehicle, which is what most of this set's cards mean by a thing that can be hit.
   const body = (game: G, permanent: any) => game.isCreature(permanent) || sub(game, permanent, 'Vehicle');
   const self = (game: G, ctx: Ctx) => game.perm(ctx.source);
-  // Whether a player's spell or ability may target the permanent, by the same test the engine applies to a filter.
-  const mayTarget = (game: G, permanent: any, ctrl: number, source?: string) => {
-    const from = game.perm(source);
-    const kws = game.kws(permanent);
-    // CR 702.11d and 702.16b: hexproof from a quality stops opponents, protection from one stops everybody.
-    if (game.guards(kws, 'protection from ', from)) return false;
-    return (
-      permanent.ctrl === ctrl ||
-      (!kws.has('hexproof') &&
-        !game.guards(kws, 'hexproof from ', from) &&
-        !(from && game.hasType(from, 'artifact') && game.defOf(permanent).flags?.includes('noArtifactAbilities')))
-    );
-  };
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number) => boolean, optional = false) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number, source?: string) =>
-        game.battlefield
-          .filter((permanent: any) => test(game, permanent, ctrl) && mayTarget(game, permanent, ctrl, source))
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   // The player puts cards somewhere "in any order": with two or more, they list them, the first one uppermost.
   const inOrder = (game: G, playerIndex: number, cards: any[], where: string, then: (ordered: any[]) => void) =>
     cards.length < 2
@@ -992,7 +970,7 @@ function finishCards() {
         rest(line('search your library')),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'an artifact card with mana value 4 or 5',
@@ -1195,21 +1173,15 @@ function finishCards() {
       makeMode(
         rest(text).replace(/ Activate only as a sorcery\.$/, ''),
         [],
-        // A search for any card at all cannot fail to find one (CR 701.23b applies only to a stated quality).
-        fn((game, ctx) => {
-          const player = game.players[ctx.ctrl];
-          game.pickCards(
+        fn((game, ctx) =>
+          search(
+            game,
             ctx.ctrl,
-            'Search your library for a card to put into your hand.',
-            [...new Map(player.library.map((held: any) => [held.name, held])).values()],
-            1,
-            1,
-            ([found]: any[]) => {
-              if (found && game.take(found)) player.hand.push(found);
-              game.shuffle(player.library);
-            },
-          );
-        }),
+            'a card',
+            () => true,
+            found => game.players[ctx.ctrl].hand.push(found),
+          ),
+        ),
       ),
       { sorcery: true, only: needMax },
     );
@@ -1797,7 +1769,9 @@ function finishCards() {
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
           const fromLibrary = () =>
-            search(game, ctx.ctrl, 'a creature card with no abilities', vanilla, found => player.hand.push(found));
+            searchRevealed(game, ctx.ctrl, 'a creature card with no abilities', vanilla, found =>
+              player.hand.push(found),
+            );
           game.pickCards(
             ctx.ctrl,
             'You may take a creature card with no abilities from your graveyard. Choose none to search your library instead.',
@@ -2104,7 +2078,7 @@ function finishCards() {
         rest(line('search your library')),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'artifact, creature, and/or enchantment cards with mana value 1 or less',
@@ -2148,7 +2122,7 @@ function finishCards() {
         rest(line('search your library')),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a Mount or Vehicle card',
@@ -2312,7 +2286,7 @@ function finishCards() {
         rest(line('search your library')),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'an artifact card',

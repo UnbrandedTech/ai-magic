@@ -1548,3 +1548,18 @@ test('Merchant of Many Hats returns from the graveyard, but not from exile once 
   settle(game);
   assert.equal(game.players[0].exile.includes(second), true, 'CR 400.7: the card in exile is a new object');
 });
+
+test('Solstice Revelations puts the card into the hand when its free cast is stopped', () => {
+  const game = newGame('Mountain');
+  lands(game, 0, 'Mountain', 4);
+  const lesson = makeCard(game, 0, 'Firebending Lesson');
+  game.players[0].library.unshift(lesson);
+  put(game, 1, 'Savannah Lions');
+  cast(game, 'Solstice Revelations');
+  until(game, x => x.pending?.kind === 'choose', 'the offer to cast it');
+  chooseIds(game, ['yes']);
+  until(game, x => x.pending?.kind === 'targets', 'the cast');
+  ok(game, 0, { type: 'choose_targets', mode: 0, targets: [], cancel: true });
+  settle(game);
+  assert.ok(game.players[0].hand.includes(lesson));
+});

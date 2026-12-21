@@ -39,6 +39,7 @@ import {
   sacOne,
   scripted,
   search,
+  searchRevealed,
   show,
   spell,
   tapN,
@@ -109,7 +110,7 @@ function finishCards() {
           if (!permanent) return;
           const who = permanent.ctrl;
           game.leave(permanent, 'exile');
-          search(
+          searchRevealed(
             game,
             who,
             'a basic land card',
@@ -137,7 +138,7 @@ function finishCards() {
         cardDef.text.slice(0, 111),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             cardDef.text.slice(24, 62),
@@ -1016,7 +1017,7 @@ function finishCards() {
       me,
       `Discover: cast ${card.name} without paying its mana cost? Otherwise it goes to your hand.`,
       () => {
-        if (!game.castFree(me, card)) game.move(card, 'hand');
+        game.castFree(me, card, { otherwise: () => game.move(card, 'hand') });
         finish();
       },
       () => {
@@ -1040,7 +1041,7 @@ function finishCards() {
         'You may search your library for any number of cards named Andromedan Automatons, reveal them, put them into your hand, then shuffle.',
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             cardDef.text.slice(73, 106),
@@ -1382,7 +1383,7 @@ function finishCards() {
         'You may search your library for a Whale card, reveal it, put it into your hand, then shuffle.',
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a Whale card',

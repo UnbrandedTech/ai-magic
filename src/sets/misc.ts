@@ -1930,8 +1930,8 @@ function finishCards() {
       me,
       `Discover: cast ${card.name} without paying its mana cost? Otherwise it goes to your hand.`,
       () => {
-        if (game.castFree(me, card)) game.bottomRandom(me, others);
-        else keep();
+        game.castFree(me, card, { otherwise: () => game.move(card, 'hand') });
+        game.bottomRandom(me, others);
       },
       keep,
     );

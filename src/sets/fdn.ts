@@ -36,9 +36,11 @@ import {
   names,
   notChosen,
   OPP,
+  pickOf,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   show,
   spell,
   targetPerms,
@@ -246,9 +248,6 @@ function finishCards() {
   };
 
   const ANY_COLOR = ['W', 'U', 'B', 'R', 'G'];
-  // Whether this player may target the permanent, for target lists a card builds itself.
-  const canTarget = (game: G, ctrl: number, permanent: any) =>
-    permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof');
   const playerOrWalker: TargetSpec = {
     zone: 'any',
     desc: 'a player (P0 or P1) or a planeswalker',
@@ -257,7 +256,7 @@ function finishCards() {
         (_ref, i) => i === ctrl || (!game.players[i].stats.hexproof && !game.has(i, 'playerHexproof')),
       ),
       ...game.battlefield
-        .filter((permanent: any) => game.hasType(permanent, 'planeswalker') && canTarget(game, ctrl, permanent))
+        .filter((permanent: any) => game.hasType(permanent, 'planeswalker'))
         .map((permanent: any) => permanent.id),
     ],
   };
@@ -316,29 +315,17 @@ function finishCards() {
       true,
     );
   };
-  // Searches a library for any one card, which the player must find, and shuffles.
-  const tutor = (game: G, me: number, to: 'hand' | 'graveyard', then: () => void = () => {}) => {
-    const player = game.players[me];
-    game.pickCards(
+  // Searches a library for any one card and puts it into the hand, unseen, or into the graveyard.
+  const tutor = (game: G, me: number, to: 'hand' | 'graveyard', then?: () => void) =>
+    (to === 'hand' ? search : searchRevealed)(
+      game,
       me,
-      `Search your library for a card and put it into your ${to}.`,
-      [...new Map(player.library.map((card: any) => [card.name, card])).values()] as any[],
+      'a card',
+      () => true,
+      card => (to === 'hand' ? game.players[me].hand.push(card) : game.bury(card)),
       1,
-      1,
-      (cards: any[]) => {
-        for (const card of cards) {
-          if (!game.take(card)) continue;
-          if (to === 'graveyard') game.bury(card);
-          else player.hand.push(card);
-        }
-        game.event(
-          `${player.name} searches their library and puts ${to === 'hand' ? 'a card' : names(cards)} into their ${to}.`,
-        );
-        game.shuffle(player.library);
-        then();
-      },
+      then,
     );
-  };
   // Cost: sacrifice another creature. `record` notes what the ability needs to know about it.
   const sacAnother = (record: (game: G, gone: any, paid: any) => void = () => {}) => ({
     can: (game: G, permanent: any, playerIndex: number) =>
@@ -961,18 +948,11 @@ function finishCards() {
     }),
   );
   defineCard('Fiery Annihilation', cardDef => {
-    const gear: TargetSpec = {
-      zone: 'bf',
-      optional: true,
-      desc: 'an Equipment attached to the first target',
-      pick: (game: G, ctrl: number) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              sub(game, permanent, 'Equipment') && permanent.attached && canTarget(game, ctrl, permanent),
-          )
-          .map((permanent: any) => permanent.id),
-    };
+    const gear = pickOf(
+      'an Equipment attached to the first target',
+      (game, permanent) => sub(game, permanent, 'Equipment') && !!permanent.attached,
+      true,
+    );
     hooks(cardDef).check = (game, _playerIndex, choice) =>
       choice.targets[1] && game.perm(choice.targets[1])?.attached !== choice.targets[0]
         ? 'The Equipment must be attached to the creature this spell targets.'
@@ -1549,7 +1529,7 @@ function finishCards() {
         rest(tidy(cardDef)),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'an instant or sorcery card with mana value 1',
@@ -1759,21 +1739,15 @@ function finishCards() {
       makeMode(
         rest(rowOf(cardDef, 'enters')),
         [],
-        fn((game, ctx) => {
-          const player = game.players[ctx.ctrl];
-          game.pickCards(
+        fn((game, ctx) =>
+          search(
+            game,
             ctx.ctrl,
-            'Search your library for a card and put it into your hand.',
-            [...new Map(player.library.map((card: any) => [card.name, card])).values()] as any[],
-            1,
-            1,
-            (cards: any[]) => {
-              for (const card of cards) if (game.take(card)) player.hand.push(card);
-              game.event(`${player.name} searches their library and puts a card into their hand.`);
-              game.shuffle(player.library);
-            },
-          );
-        }),
+            'a card',
+            () => true,
+            card => game.players[ctx.ctrl].hand.push(card),
+          ),
+        ),
       ),
     ),
   );
@@ -2368,7 +2342,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const found: any[] = [];
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a basic land card',
@@ -2781,7 +2755,7 @@ function finishCards() {
         rowOf(cardDef, 'Search'),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'an instant card or a card with flash',
@@ -3057,7 +3031,7 @@ function finishCards() {
         rest(rowOf(cardDef, 'enters')),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'an artifact card',
@@ -3154,7 +3128,7 @@ function finishCards() {
         rest(tidy(cardDef)),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a creature card with mana value 6 or greater',
@@ -3545,20 +3519,11 @@ function finishCards() {
   });
   defineCard('Demolition Field', cardDef => {
     const row = rowOf(cardDef, 'Sacrifice');
-    const nonbasic: TargetSpec = {
-      zone: 'bf',
-      desc: 'a nonbasic land an opponent controls',
-      pick: (game: G, ctrl: number) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              permanent.ctrl !== ctrl &&
-              game.hasType(permanent, 'land') &&
-              !game.defOf(permanent).basic &&
-              canTarget(game, ctrl, permanent),
-          )
-          .map((permanent: any) => permanent.id),
-    };
+    const nonbasic = pickOf(
+      'a nonbasic land an opponent controls',
+      (game, permanent, ctrl) =>
+        permanent.ctrl !== ctrl && game.hasType(permanent, 'land') && !game.defOf(permanent).basic,
+    );
     const fetch = (game: G, who: number, then: () => void = () => {}) =>
       search(game, who, 'a basic land card', basicLand, card => game.enter(card, who), 1, then);
     ability(
@@ -3654,7 +3619,7 @@ function finishCards() {
         after(tidy(cardDef)),
         [],
         fn((game, ctx) =>
-          search(game, ctx.ctrl, 'a land card', isLand, card => game.players[ctx.ctrl].hand.push(card)),
+          searchRevealed(game, ctx.ctrl, 'a land card', isLand, card => game.players[ctx.ctrl].hand.push(card)),
         ),
       ),
     ),

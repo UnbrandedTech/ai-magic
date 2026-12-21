@@ -47,9 +47,11 @@ import {
   names,
   OPP,
   oneColorMana,
+  pickOf,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   spell,
   thisTurn,
   tokenFx,
@@ -122,20 +124,6 @@ function finishCards() {
   // True when the same ability of this permanent is already waiting to go on the stack, for "one or more" triggers.
   const waiting = (game: G, self: any, on: string) =>
     game.trigQ.some((queued: any) => queued.source === self.id && queued.trig.on === on);
-  // A hand-written list of permanents to target. The engine's own list of every permanent that may be targeted
-  // applies hexproof, hexproof from a quality and protection, and the test narrows it.
-  const pickOf = (
-    desc: string,
-    test: (game: G, permanent: any, ctrl: number, source?: string) => boolean,
-    optional = false,
-  ) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number, source?: string) =>
-        game.candidates({ zone: 'bf' }, ctrl, source).filter((id: string) => test(game, game.perm(id), ctrl, source)),
-    }) as TargetSpec;
   const upTo = (spec: TargetSpec): TargetSpec => ({ ...spec, optional: true });
 
   // ------------------------------------------------------------------ shared effects
@@ -402,9 +390,14 @@ function finishCards() {
       1,
       ([card]: any[]) => {
         if (!card) return;
-        const cast = game.castFree(me, card);
+        let more = left - 1;
+        game.castFree(me, card, {
+          otherwise: () => {
+            more = left;
+          },
+        });
         const others = cards.filter(each => each !== card);
-        game.queue.unshift(() => castUpTo(game, me, others, cast ? left - 1 : left));
+        game.queue.unshift(() => castUpTo(game, me, others, more));
       },
     );
   };
@@ -553,14 +546,11 @@ function finishCards() {
         const sent: (string | null)[] = Array.isArray(answer.targets) ? answer.targets : [];
         const mode = {
           ...item.mode,
-          targets: item.mode.targets.map((spec: TargetSpec, i: number) => {
-            if ((sent[i] ?? null) === was[i] || !was[i]) {
-              return { ...spec, optional: true, pick: () => (was[i] ? [was[i]] : []) };
-            }
-            return { ...spec, optional: false };
-          }),
+          targets: item.mode.targets.map((spec: TargetSpec, i: number) =>
+            was[i] ? { ...spec, optional: false } : { ...spec, optional: true, pick: () => [] },
+          ),
         };
-        const chosen = game.checkTargets(mode, sent, item.ctrl, item.source, aim);
+        const chosen = game.checkTargets(mode, sent, item.ctrl, item.source, aim, was);
         const changed = chosen.filter((id: string | null, i: number) => id && id !== was[i]);
         item.targets = chosen;
         if (!changed.length) return;
@@ -1710,7 +1700,7 @@ function finishCards() {
         rest(text),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a Plan card',
@@ -1962,9 +1952,15 @@ function finishCards() {
         1,
         ([card]: any[]) => {
           if (!card) return;
-          const cast = game.castFree(me, game.newCard(card.name, me), { copy: true });
+          let more = left - 1;
+          game.castFree(me, game.newCard(card.name, me), {
+            copy: true,
+            otherwise: () => {
+              more = left;
+            },
+          });
           const others = cards.filter(each => each !== card);
-          game.queue.unshift(() => castCopies(game, me, others, cast ? left - 1 : left));
+          game.queue.unshift(() => castCopies(game, me, others, more));
         },
       );
     };
@@ -3635,14 +3631,22 @@ function finishCards() {
               0,
               1,
               ([card]: any[]) => {
-                const cast = !!card && game.castFree(me, card);
-                if (card && !cast) {
-                  offer(left.filter((each: any) => each !== card));
-                  return;
+                let settled = true;
+                if (card) {
+                  game.castFree(me, card, {
+                    otherwise: () => {
+                      settled = false;
+                      offer(left.filter((each: any) => each !== card));
+                    },
+                  });
                 }
-                const others = top.filter((each: any) => !(cast && each === card));
-                for (const each of others) library.splice(library.indexOf(each), 1);
-                game.bottomRandom(me, others);
+                // The rest go to the bottom once the card is cast or the player wants none.
+                game.queue.unshift(() => {
+                  if (!settled) return;
+                  const others = top.filter((each: any) => library.includes(each));
+                  for (const each of others) library.splice(library.indexOf(each), 1);
+                  game.bottomRandom(me, others);
+                });
               },
             );
           offer(top.filter((card: any) => notLand(def(card.name)) && def(card.name).mv <= most));

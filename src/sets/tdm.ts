@@ -35,8 +35,10 @@ import {
   moreTokens,
   namedToken,
   names,
+  pickOf,
   scripted,
   search,
+  searchRevealed,
   spell,
   tapN,
   targetPerms,
@@ -101,23 +103,6 @@ function finishCards() {
       .filter((permanent: any) => permanent && (me === undefined || permanent.ctrl === me));
   const attacking = (game: G, permanent: any) => attackers(game).includes(permanent);
   const countered = (game: G, me: number) => creatures(game, me).some(hasCounter);
-  // Whether this player may target the permanent, for target lists a card builds itself.
-  const canTarget = (game: G, ctrl: number, permanent: any) =>
-    permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof');
-  const pickOf = (
-    desc: string,
-    test: (game: G, permanent: any, ctrl: number, source?: string) => boolean,
-    optional = false,
-  ) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number, source?: string) =>
-        game.battlefield
-          .filter((permanent: any) => test(game, permanent, ctrl, source) && canTarget(game, ctrl, permanent))
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   // The power of a creature card that is not on the battlefield, which an ability of the card may define.
   const cardPower = (game: G, card: any): number => {
     const cardDef = def(card.name);
@@ -417,7 +402,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'any number of colorless nonland cards',
@@ -667,7 +652,7 @@ function finishCards() {
         // Declining leaves the library alone: it is searched and shuffled only when the player chooses to search.
         fn((game, ctx) =>
           game.may(ctx.ctrl, `${ctx.name}: search your library for a card named ${cardDef.name}?`, () =>
-            search(
+            searchRevealed(
               game,
               ctx.ctrl,
               `a card named ${cardDef.name}`,
@@ -853,7 +838,7 @@ function finishCards() {
         after(row),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             `a card named ${wanted.join(' or ')}`,
@@ -1460,9 +1445,7 @@ function finishCards() {
           game.may(
             ctx.ctrl,
             `Cast ${card.name} without paying its mana cost? Otherwise it goes to your hand.`,
-            () => {
-              if (!game.castFree(ctx.ctrl, card)) keep();
-            },
+            () => game.castFree(ctx.ctrl, card, { otherwise: keep }),
             keep,
           );
         }),
@@ -1839,7 +1822,7 @@ function finishCards() {
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
           const found: any[] = [];
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'up to two basic Forest cards',
@@ -2245,15 +2228,12 @@ function finishCards() {
         rest(rowOf(cardDef, 'enters')),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             `a basic ${types.join(', ')} card`.replace(/, (\w+) card$/, ', or $1 card'),
             found => basicLand(found) && types.some(type => found.subtypes.includes(type)),
-            card => {
-              game.event(`${game.pname(ctx.ctrl)} reveals ${card.name}.`);
-              game.players[ctx.ctrl].hand.push(card);
-            },
+            card => game.players[ctx.ctrl].hand.push(card),
           ),
         ),
       ),
@@ -2690,10 +2670,10 @@ function finishCards() {
           {
             zone: 'bf',
             desc: 'a spell on the stack or a permanent',
-            pick: (game: G, ctrl: number) => [
+            pick: (game: G) => [
               ...game.stack.filter((item: any) => item.kind === 'spell').map((item: any) => item.id),
               ...game.battlefield
-                .filter((permanent: any) => !game.hasType(permanent, 'emblem') && canTarget(game, ctrl, permanent))
+                .filter((permanent: any) => !game.hasType(permanent, 'emblem'))
                 .map((permanent: any) => permanent.id),
             ],
           },
@@ -2810,7 +2790,7 @@ function finishCards() {
         fn((game, ctx) => {
           const next = (i: number) => {
             if (i === wanted.length) return;
-            search(
+            searchRevealed(
               game,
               ctx.ctrl,
               wanted[i][1],
@@ -3298,7 +3278,7 @@ function finishCards() {
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
           let found: any;
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a basic land card',
@@ -3519,7 +3499,7 @@ function finishCards() {
         after(row),
         [],
         fn((game, ctx) =>
-          search(game, ctx.ctrl, 'a Dragon card', dragonCard, card => {
+          searchRevealed(game, ctx.ctrl, 'a Dragon card', dragonCard, card => {
             game.event(`${game.pname(ctx.ctrl)} reveals ${card.name}.`);
             game.players[ctx.ctrl].hand.push(card);
           }),

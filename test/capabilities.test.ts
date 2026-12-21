@@ -54,6 +54,8 @@ import {
   namedToken,
   notChosen,
   sacOne,
+  search,
+  searchRevealed,
   spentOf,
   tapN,
   thisTurn,
@@ -333,6 +335,25 @@ test('hexproof from a quality, protection and a ward given by a static ability',
   assert.deepEqual(game.ward(shy), [{ n: 2 }]);
   ok(game, 0, { type: 'cast', card: hand(game, 0, green).id, targets: [shy.id] });
   assert.match(game.stack.at(-1).name, /ward trigger/);
+});
+
+test('shroud, a source that has left and a hand-written pick all follow the targeting rules', () => {
+  const game = newGame();
+  const black = instant({ colors: ['B'] });
+  const mine = put(game, 0, creature({ keywords: ['shroud'] }));
+  put(game, 1, creature({ keywords: ['hexproof'] }));
+  const warded = put(game, 1, creature({ keywords: ['protection from black'] }));
+  const plain = put(game, 1, creature());
+  // CR 702.18a: shroud stops its own controller too.
+  assert.equal(game.candidates({ zone: 'bf' }, 0).includes(mine.id), false);
+  // A pick that offers every creature still loses the ones that cannot be targeted.
+  const every = (inner: any) => inner.battlefield.map((permanent: any) => permanent.id);
+  assert.deepEqual(game.candidates({ zone: 'bf', pick: every }, 0, undefined, { by: tokenDef(black) }), [plain.id]);
+  // CR 113.7a: a black source that has died chooses as it last was, so protection from black still counts.
+  const source = put(game, 0, creature({ colors: ['B'] }));
+  game.destroy(source);
+  assert.deepEqual(game.candidates({ zone: 'bf', filter: { ctrl: 'opp' } }, 0, source.id), [plain.id]);
+  assert.equal(game.candidates({ zone: 'bf' }, 0).includes(warded.id), true);
 });
 
 // ------------------------------------------------------------------ replacement and prevention
@@ -2650,18 +2671,112 @@ test('a spell an effect casts pays the same price: X is 0 when free, increases a
   assert.equal(game.turnLog.cast.length, 3, 'each is a spell cast');
 });
 
-test('a spell cast as an effect resolves can be stopped when nothing the player could choose is legal', () => {
+test('a spell cast as an effect resolves can be stopped, and the effect then does what it does otherwise', () => {
   const game = newGame();
   const aimed = instant({ modes: [makeMode('Gain 1.', [{ zone: 'player' }], { op: 'life', n: 1 })] });
   const spell = makeCardIn(game, 0, 'graveyard', aimed);
-  game.castFree(0, spell);
+  let otherwise = 0;
+  const count = () => {
+    otherwise += 1;
+  };
+  assert.equal(game.castFree(0, spell, { otherwise: count }), true);
   const { decision } = game.view(0);
   assert.equal(decision.answerWith, 'choose_targets');
   assert.equal(typeof decision.cancel, 'string');
+  assert.equal(otherwise, 0);
   ok(game, 0, { type: 'choose_targets', mode: 0, targets: [], cancel: true });
   assert.equal(game.pending, null);
-  assert.equal(game.players[0].graveyard.includes(spell), true, 'the card stays where it was');
+  assert.equal(otherwise, 1, 'stopping the cast is not casting it');
+  assert.equal(game.players[0].graveyard.includes(spell), true);
   assert.equal(game.stack.length, 0);
+  // A card that cannot be cast this way at all goes the same way, at once.
+  const land = makeCardIn(game, 0, 'exile', 'Forest');
+  assert.equal(game.castFree(0, land, { otherwise: count }), false);
+  assert.equal(otherwise, 2);
+});
+
+test('casting from among cards counts only the spells that are cast toward the total', () => {
+  const game = newGame();
+  const aimed = instant({ mv: 2, modes: [makeMode('Gain 1.', [{ zone: 'player' }], { op: 'life', n: 1 })] });
+  const stopped = makeCardIn(game, 0, 'exile', aimed);
+  const other = makeCardIn(game, 0, 'exile', instant({ mv: 3 }));
+  game.castAmong(0, [stopped, other], { total: 3 });
+  ok(game, 0, { type: 'choose', ids: [stopped.id] });
+  ok(game, 0, { type: 'choose_targets', cancel: true });
+  assert.deepEqual(
+    game.pending.options.map((option: any) => option.id),
+    [other.id],
+    'the total is still 3',
+  );
+  ok(game, 0, { type: 'choose', ids: [other.id] });
+  assert.equal(game.stack.length, 1);
+});
+
+test('a card whose ability is activated from a graveyard is what chooses its target, then and as it resolves', () => {
+  const game = newGame('Mountain');
+  lands(game, 0, 'Mountain', 2);
+  const buried = card({ types: ['creature'], colors: ['R'] });
+  const hit = makeMode('Hit.', [{ zone: 'bf', filter: { types: ['creature'] } }], { op: 'damage', n: 1, t: 0 });
+  tokenDef(buried).zoneAbs = [
+    { zone: 'graveyard', ab: { cost: { mana: parseCost('{R}'), card: 'exile' }, text: 'hit', modes: [hit] } },
+  ];
+  const dead = makeCardIn(game, 0, 'graveyard', buried);
+  put(game, 1, creature({ keywords: ['protection from red'] }));
+  const plain = put(game, 1, creature({ toughness: 4 }));
+  const [offer] = game.view(0).decision.activate.filter((option: any) => option.permanent === dead.id);
+  assert.deepEqual(offer.modes[0].targets[0].candidates, [plain.id]);
+  ok(game, 0, { type: 'activate', permanent: dead.id, targets: [plain.id] });
+  plain.mods.push({ p: 0, t: 0, kws: ['protection from red'] });
+  settle(game);
+  assert.equal(plain.damage, 0);
+  assert.ok(game.log.some((entry: any) => entry.text?.includes('no legal targets left')));
+});
+
+test('choosing new targets may leave a target that is no longer legal as it was', () => {
+  const game = newGame();
+  const slot = { zone: 'bf' as const, filter: { types: ['creature'] } };
+  const twice = instant({ modes: [makeMode('Tap two.', [slot, slot], { op: 'tap', t: 0 }, { op: 'tap', t: 1 })] });
+  const [first, second, third] = [0, 1, 2].map(() => put(game, 1, creature()));
+  ok(game, 0, { type: 'cast', card: hand(game, 0, twice).id, targets: [first.id, second.id] });
+  first.mods.push({ p: 0, t: 0, kws: ['shroud'] });
+  const item = game.stack.at(-1);
+  game.retarget(item, 0);
+  ok(game, 0, { type: 'choose_targets', targets: [first.id, third.id] });
+  assert.deepEqual(item.targets, [first.id, third.id]);
+  settle(game);
+  assert.deepEqual([first.tapped, second.tapped, third.tapped], [false, false, true]);
+});
+
+test('a search names what it finds only when it reveals it, and a search for "a card" has to find one', () => {
+  const game = newGame();
+  const wanted = makeCardIn(game, 0, 'library', BEAR);
+  const found: any[] = [];
+  search(
+    game,
+    0,
+    'a creature card',
+    cardDef => cardDef.types.includes('creature'),
+    each => found.push(each),
+  );
+  assert.equal(game.pending.min, 0, 'a search for a quality may find nothing');
+  ok(game, 0, { type: 'choose', ids: [wanted.id] });
+  assert.deepEqual(found, [wanted]);
+  assert.match(game.log.at(-1).text, /finds a card\./);
+  assert.equal(
+    game.log.some((entry: any) => entry.text?.includes(BEAR)),
+    false,
+  );
+  const shown = makeCardIn(game, 0, 'library', BEAR);
+  searchRevealed(
+    game,
+    0,
+    'a card',
+    () => true,
+    each => found.push(each),
+  );
+  assert.equal(game.pending.min, 1, 'CR 701.23b: "a card" states no quality');
+  ok(game, 0, { type: 'choose', ids: [shown.id] });
+  assert.ok(game.log.some((entry: any) => entry.text?.endsWith(`finds ${BEAR}.`)));
 });
 
 test('a cost hook changes a spell by its target: more mana, a coloured symbol off, or life', () => {

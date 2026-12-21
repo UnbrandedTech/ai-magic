@@ -41,10 +41,12 @@ import {
   names,
   notChosen,
   onStack,
+  pickOf,
   retargetFx,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   singleTarget,
   spell,
   targetPerms,
@@ -74,20 +76,6 @@ function finishCards() {
   // What a line says after its trigger condition or its cost.
   const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
   const sub = (game: G, permanent: any, type: string) => game.subtypes(permanent).includes(type);
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number) => boolean, optional = false) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              test(game, permanent, ctrl) && (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-          )
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   // The permanents an ability targets, each once however many of its targets name it.
   const targeted = (game: G, ctx: Ctx): any[] =>
     [...new Set(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
@@ -581,7 +569,7 @@ function finishCards() {
           [],
           fn((game, ctx) => {
             const have = openDoors(game, ctx.ctrl);
-            search(
+            searchRevealed(
               game,
               ctx.ctrl,
               'a Room card with a name no Room you control has',
@@ -965,7 +953,7 @@ function finishCards() {
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
           if (!delirium(game, ctx.ctrl)) {
-            search(
+            searchRevealed(
               game,
               ctx.ctrl,
               'a Demon card',
@@ -974,16 +962,14 @@ function finishCards() {
             );
             return;
           }
-          // With delirium the card is not revealed, so the log does not name it (kit's search() does).
-          const unique = [...new Map(player.library.map((card: any) => [card.name, card])).values()];
-          game.emit('searched', { player: ctx.ctrl });
-          game.pickCards(ctx.ctrl, 'Search your library for any card.', unique, 0, 1, (cards: any[]) => {
-            for (const card of cards) game.move(card, 'hand');
-            game.event(
-              `${player.name} searches their library and puts ${cards.length ? 'a card' : 'nothing'} into their hand.`,
-            );
-            game.shuffle(player.library);
-          });
+          // With delirium it is any card, and not revealed.
+          search(
+            game,
+            ctx.ctrl,
+            'a card',
+            () => true,
+            card => player.hand.push(card),
+          );
         }),
       ),
     ),
@@ -2814,7 +2800,7 @@ function finishCards() {
       [],
       [
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a card to put into your graveyard',
@@ -3563,13 +3549,8 @@ function finishCards() {
           {
             zone: 'bf',
             desc: 'creature that player controls',
-            pick: (game: G, ctrl: number, _source?: string, event?: any) =>
-              game.battlefield
-                .filter(
-                  (x: any) =>
-                    game.isCreature(x) && x.ctrl === event?.player && (x.ctrl === ctrl || !game.kws(x).has('hexproof')),
-                )
-                .map((x: any) => x.id),
+            pick: (game: G, _ctrl: number, _source?: string, event?: any) =>
+              game.battlefield.filter((x: any) => game.isCreature(x) && x.ctrl === event?.player).map((x: any) => x.id),
           },
         ],
         // It deals the damage even if it has left the battlefield by then, as it last existed.

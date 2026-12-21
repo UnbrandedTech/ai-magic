@@ -54,9 +54,11 @@ import {
   namedToken,
   names,
   OPP,
+  pickOf,
   retargetFx,
   scripted,
   search,
+  searchRevealed,
   singleTarget,
   spell,
   tapN,
@@ -129,24 +131,6 @@ function finishCards() {
     }
     return found.power ?? 0;
   };
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (
-    desc: string,
-    test: (game: G, permanent: any, ctrl: number, source?: string) => boolean,
-    optional = false,
-  ) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number, source?: string) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              test(game, permanent, ctrl, source) && (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-          )
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   // Target slots that may not share a target, which the view marks as distinct.
   const apart = (targets: TargetSpec[]) => targets.map(spec => ({ ...spec, group: 'apart' }));
   // A spell's targets must all be different objects.
@@ -1815,7 +1799,7 @@ function finishCards() {
         row(cardDef, /^II — /),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a Mountain or Cave card',
@@ -2127,7 +2111,7 @@ function finishCards() {
             game.may(
               ctx.ctrl,
               `Cast ${card.name} without paying its mana cost? If you don't, it goes to your hand.`,
-              () => game.castFree(ctx.ctrl, card) === false && toHand(),
+              () => game.castFree(ctx.ctrl, card, { otherwise: toHand }),
               toHand,
             );
           }
@@ -2445,7 +2429,7 @@ function finishCards() {
       [
         fn((game, ctx) => {
           const found: any[] = [];
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'up to four land cards with different names',
@@ -2872,14 +2856,9 @@ function finishCards() {
             zone: 'bf',
             desc: 'another creature or a spell',
             optional: true,
-            pick: (game: G, ctrl: number, source?: string) => [
+            pick: (game: G, _ctrl: number, source?: string) => [
               ...game.battlefield
-                .filter(
-                  (permanent: any) =>
-                    permanent.id !== source &&
-                    game.isCreature(permanent) &&
-                    (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-                )
+                .filter((permanent: any) => permanent.id !== source && game.isCreature(permanent))
                 .map((permanent: any) => permanent.id),
               ...game.stack.filter((item: any) => item.kind === 'spell').map((item: any) => item.id),
             ],
@@ -3492,7 +3471,13 @@ function finishCards() {
             return;
           }
           game.may(ctx.ctrl, `${seen} Cast it without paying its mana cost?`, () => {
-            if (game.castFree(ctx.ctrl, card) !== false) marks.planetarium = game.turn;
+            const before = marks.planetarium;
+            marks.planetarium = game.turn;
+            game.castFree(ctx.ctrl, card, {
+              otherwise: () => {
+                marks.planetarium = before;
+              },
+            });
           });
         }),
       ),
@@ -4149,7 +4134,7 @@ function finishCards() {
         row(cardDef, 'enter'),
         [],
         fn((game, ctx) =>
-          search(game, ctx.ctrl, 'a Lesson or Noble card', wanted, (card: any) =>
+          searchRevealed(game, ctx.ctrl, 'a Lesson or Noble card', wanted, (card: any) =>
             game.players[ctx.ctrl].hand.push(card),
           ),
         ),

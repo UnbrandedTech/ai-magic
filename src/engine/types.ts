@@ -527,7 +527,7 @@ export function describeTarget(spec: TargetSpec): string {
     return `a spell on the stack${spec.filter?.mvLE !== undefined ? ` with mana value ${spec.filter.mvLE} or less` : ''}`;
   }
   if (spec.zone === 'gy') {
-    return `a ${spec.filter?.types?.join(' or ') ?? ''} card in ${spec.yours ? 'your' : 'a'} graveyard`.replace(
+    return `${spec.filter?.other ? 'another' : 'a'} ${spec.filter?.types?.join(' or ') ?? ''} card in ${spec.yours ? 'your' : 'a'} graveyard`.replace(
       '  ',
       ' ',
     );

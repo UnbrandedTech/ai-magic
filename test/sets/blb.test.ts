@@ -1370,3 +1370,20 @@ test('Hidden Grotto makes coloured mana without using the stack', () => {
   castPaid(game, 0, 'Aegis Turtle');
   assert.equal(grotto.tapped, true, 'the Forest paid {1} and the Grotto made the blue mana');
 });
+
+test('Bonebind Orator returns another creature card, never itself', () => {
+  const game = newGame('Swamp');
+  lands(game, 0, 'Swamp', 4);
+  const orator = makeCard(game, 0, 'Bonebind Orator');
+  game.players[0].graveyard.push(orator);
+  const offered = () => game.view(0).decision.activate.find((entry: any) => entry.permanent === orator.id);
+  assert.equal(offered(), undefined, 'with no other creature card the ability has no target');
+  const stoat = makeCard(game, 0, 'Brightblade Stoat');
+  game.players[0].graveyard.push(stoat);
+  assert.deepEqual(offered().modes[0].targets[0].candidates, [stoat.id]);
+  assert.equal(offered().modes[0].targets[0].needs, 'another creature card in your graveyard');
+  rejected(game, 0, { type: 'activate', permanent: orator.id, targets: [orator.id] }, 'illegal_target');
+  ok(game, 0, { type: 'activate', permanent: orator.id, targets: [stoat.id] });
+  settle(game);
+  assert.ok(game.players[0].hand.includes(stoat));
+});

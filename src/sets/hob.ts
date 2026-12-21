@@ -45,9 +45,11 @@ import {
   noteAsEnters,
   OPP,
   onStack,
+  pickOf,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   spell,
   targetPerms,
   thisTurn,
@@ -91,20 +93,6 @@ function finishCards() {
     spell(cardDef, makeMode(clean(cardDef).replaceAll('\n', ' '), targets, ...effects));
   const sub = (game: G, permanent: any, ...types: string[]) =>
     types.some(type => game.subtypes(permanent).includes(type));
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number) => boolean, optional = false) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              test(game, permanent, ctrl) && (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-          )
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
     trig(cardDef, on, mode, { when: test, once });
   // The event is about a permanent its controller also controls.
@@ -280,7 +268,7 @@ function finishCards() {
         fn((game, ctx) =>
           game.may(ctx.ctrl, 'Search your library for a basic land card to put on top of it?', () => {
             let found: any;
-            search(
+            searchRevealed(
               game,
               ctx.ctrl,
               'a basic land card',
@@ -314,7 +302,7 @@ function finishCards() {
             game.enter(land, ctx.ctrl, { tapped: true });
             for (const other of found) if (other !== land) game.players[ctx.ctrl].hand.push(other);
           };
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'basic land cards',
@@ -541,7 +529,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const self = game.perm(ctx.source);
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'basic Plains cards',
@@ -2345,7 +2333,7 @@ function finishCards() {
         clean(cardDef),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a legendary creature card',

@@ -43,8 +43,9 @@ import {
   names,
   OPP,
   onStack,
+  pickOf,
   scripted,
-  search,
+  searchRevealed,
   show,
   spell,
   tapN,
@@ -89,20 +90,6 @@ function finishCards() {
   };
   const sub = (game: G, permanent: any, ...types: string[]) =>
     types.some(type => game.subtypes(permanent).includes(type));
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number) => boolean, optional = false) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              test(game, permanent, ctrl) && (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-          )
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   // CR 700.9: a creature is modified if it has a counter on it, is equipped, or is enchanted by an Aura its
   // controller controls.
   const modified = (game: G, permanent: any) =>
@@ -982,7 +969,7 @@ function finishCards() {
         lineOf(cardDef, 1),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a Spider Hero card',
@@ -1445,7 +1432,7 @@ function finishCards() {
         lineOf(cardDef, 1),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'an Aura or Equipment card',
@@ -1696,7 +1683,7 @@ function finishCards() {
         fn((game, ctx) => {
           // The card goes on top once the library has been shuffled.
           let found: any;
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a basic land card',

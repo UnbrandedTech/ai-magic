@@ -1695,3 +1695,21 @@ test('Insatiable Avarice does not name the card it puts on top of the library', 
     false,
   );
 });
+
+test('Kaervek costs no life when the cast of the copy is stopped', () => {
+  const game = newGame('Swamp');
+  lands(game, 0, 'Swamp', 4);
+  lands(game, 0, 'Mountain', 1);
+  put(game, 0, 'Kaervek, the Punisher');
+  put(game, 1, 'Savannah Lions');
+  const stab = makeCard(game, 0, 'Stab');
+  game.players[0].graveyard.push(stab);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Shock').id, targets: ['P1'] });
+  until(game, x => x.pending?.kind === 'targets', 'the crime');
+  ok(game, 0, { type: 'choose_targets', targets: [stab.id] });
+  until(game, x => x.pending?.kind === 'choose', 'the offer to cast the copy');
+  ok(game, 0, { type: 'choose', ids: ['yes'] });
+  ok(game, 0, { type: 'choose_targets', cancel: true });
+  settle(game);
+  assert.equal(game.players[0].life, 20);
+});

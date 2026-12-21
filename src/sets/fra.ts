@@ -41,6 +41,7 @@ import {
   sacOne,
   scripted,
   search,
+  searchRevealed,
   spell,
   tapN,
   tokenFx,
@@ -193,7 +194,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           let found: any;
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a planeswalker card',
@@ -870,7 +871,7 @@ function finishCards() {
     prepSpell(
       cardDef,
       [],
-      fn((game, ctx) => search(game, ctx.ctrl, 'a land card', isLand, card => game.bury(card))),
+      fn((game, ctx) => searchRevealed(game, ctx.ctrl, 'a land card', isLand, card => game.bury(card))),
     ),
   );
   const THEIRS = 'creature or planeswalker an opponent controls';
@@ -2245,7 +2246,7 @@ function finishCards() {
         game.may(
           ctx.ctrl,
           `Cast ${card.name}? If you don't, ${cardDef.name} deals 2 damage to each opponent.`,
-          () => game.castFree(ctx.ctrl, card, { pay: true }) || miss(),
+          () => game.castFree(ctx.ctrl, card, { pay: true, otherwise: miss }),
           miss,
         );
       }),
@@ -2472,7 +2473,7 @@ function finishCards() {
             (cards: any[]) => {
               if (!cards.length) return;
               game.discardCards(ctx.ctrl, cards);
-              search(
+              searchRevealed(
                 game,
                 ctx.ctrl,
                 'an enchantment card',

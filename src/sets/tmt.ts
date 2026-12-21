@@ -40,9 +40,11 @@ import {
   notChosen,
   OPP,
   oneColorMana,
+  pickOf,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   spell,
   spellMv,
   trig,
@@ -493,25 +495,15 @@ function finishCards() {
       makeMode(
         row(cardDef, 'Search'),
         [],
-        // Not kit's search, whose log line names the card found: this card is not revealed. A search for "a card"
-        // with no quality asked of it has to find one.
-        fn((game, ctx) => {
-          const player = game.players[ctx.ctrl];
-          const options = [...new Map(player.library.map((card: any) => [card.name, card])).values()];
-          game.emit('searched', { player: ctx.ctrl });
-          game.pickCards(
+        fn((game, ctx) =>
+          search(
+            game,
             ctx.ctrl,
-            'Search your library for a card to put into your hand.',
-            options,
-            Math.min(1, options.length),
-            1,
-            ([card]: any[]) => {
-              if (card && game.take(card)) player.hand.push(card);
-              game.event(`${player.name} searches their library and puts a card into their hand.`);
-              game.shuffle(player.library);
-            },
-          );
-        }),
+            'a card',
+            () => true,
+            card => game.players[ctx.ctrl].hand.push(card),
+          ),
+        ),
       ),
     );
   });
@@ -786,16 +778,6 @@ function finishCards() {
   defineCard('Slithering Cryptid', cardDef => trig(cardDef, 'etb', withMutagen(rest(row(cardDef, 'enters')))));
   // ------------------------------------------------------------------ second pass: shared pieces
 
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number) => boolean, optional = false) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      // The engine's own candidates first, so hexproof, hexproof from and protection apply as they do to any target.
-      pick: (game: G, ctrl: number, source?: string, _ev?: any, aim?: any) =>
-        game.candidates({ zone: 'bf' }, ctrl, source, aim).filter((id: string) => test(game, game.perm(id), ctrl)),
-    }) as TargetSpec;
   // A reflexive trigger ("when you do, ..."): it goes on the stack once the effect that set it up is done.
   const reflex = (game: G, ctx: Ctx, mode: Mode) =>
     game.queueTrigger(
@@ -1387,7 +1369,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           let found = false;
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a Food card',
@@ -2161,17 +2143,14 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
-          // A search for "a card" with no quality asked of it has to find one.
-          game.pickCards(
+          search(
+            game,
             ctx.ctrl,
-            'Search your library for a card to put into your hand.',
-            [...new Map(player.library.map((card: any) => [card.name, card])).values()],
+            'a card',
+            () => true,
+            card => player.hand.push(card),
             1,
-            1,
-            ([card]: any[]) => {
-              if (card && game.take(card)) player.hand.push(card);
-              game.event(`${player.name} searches their library and puts a card into their hand.`);
-              game.shuffle(player.library);
+            () => {
               if (!player.hand.length) return;
               const lost = player.hand[Math.floor(game.rng() * player.hand.length)];
               game.event(`${player.name} discards ${lost.name} at random.`);
@@ -2655,17 +2634,7 @@ function finishCards() {
   });
   defineCard('Pizza Face, Gastromancer', cardDef => {
     const line = tail(row(cardDef, 'Disappear'), 'this turn, ');
-    const other: TargetSpec = {
-      zone: 'bf',
-      optional: true,
-      desc: 'another artifact or creature',
-      // The engine's own candidates, so shroud, hexproof and protection apply as they do to any target.
-      pick: (game, ctrl, source, _ev, aim) =>
-        game.candidates({ zone: 'bf' }, ctrl, source, aim).filter((id: string) => {
-          const permanent = game.perm(id);
-          return id !== source && (game.hasType(permanent, 'artifact') || game.isCreature(permanent));
-        }),
-    };
+    const other = battlefield('another artifact or creature', { optional: true });
     vanishing(cardDef, makeMode(line, [other], upgrade(line)));
   });
 

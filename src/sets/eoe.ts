@@ -34,9 +34,11 @@ import {
   namedToken,
   names,
   OPP,
+  pickOf,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   spell,
   spellMv,
   tapN,
@@ -71,20 +73,6 @@ function finishCards() {
   const sub = (game: G, permanent: any, ...types: string[]) =>
     types.some(type => game.subtypes(permanent).includes(type));
   const isType = (game: G, permanent: any, ...types: string[]) => types.some(type => game.hasType(permanent, type));
-  // A hand-written list of permanents to target, among those the engine lets this player target at all (hexproof,
-  // protection and the like).
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number) => boolean, optional = false) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number, source?: string, _ev?: any, aim?: any) => {
-        const allowed = new Set(game.candidates({ zone: 'bf' }, ctrl, source, aim));
-        return game.battlefield
-          .filter((permanent: any) => allowed.has(permanent.id) && test(game, permanent, ctrl))
-          .map((permanent: any) => permanent.id);
-      },
-    }) as TargetSpec;
   // Finishes a card, and gives it warp when its text has a warp cost.
   const card = (name: string, apply: (cardDef: CardDef) => void = () => {}) => {
     defineCard(name, apply);
@@ -264,7 +252,7 @@ function finishCards() {
       -3,
       [],
       fn((game, ctx) =>
-        search(
+        searchRevealed(
           game,
           ctx.ctrl,
           'an artifact card with mana value 1 or less',
@@ -592,7 +580,7 @@ function finishCards() {
         row(cardDef, 'enters'),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a legendary creature card',
@@ -633,7 +621,7 @@ function finishCards() {
         row(cardDef, 'enters'),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a basic Plains card or a creature card with mana value 1 or less',
@@ -961,7 +949,7 @@ function finishCards() {
       first,
       [],
       fn((game, ctx) =>
-        search(
+        searchRevealed(
           game,
           ctx.ctrl,
           'an artifact card',

@@ -26,6 +26,7 @@ interface FreeCast {
   bottom?: boolean;
   add?: Extra;
   cost?: Cost; // paid in place of its mana cost, as a miracle cost is
+  otherwise?: () => void; // what the effect does when the card is not cast after all: it cannot be, or its player stops
 }
 
 const ABILITY_X = 'send "x" with the value you choose; each {X} in the cost is that much more generic mana';
@@ -673,11 +674,15 @@ export class Actions extends Effects {
   // it leaves the stack, and `add` is a cost that is not mana, paid with it ("by discarding a card rather than paying
   // its mana cost"). The choices the cast needs (mode, targets, x, kicker, sacrifice) are asked as one "targets"
   // decision that lists them as a cast option does. `cost` is paid in place of the mana cost (a miracle cost).
-  // Returns false when the card cannot be cast this way now.
+  // Returns false when the card cannot be cast this way now. `otherwise` runs then, and when the player stops
+  // casting it at the targets question, which comes after castFree has returned.
   castFree(playerIndex: number, card: Card, options: FreeCast = {}) {
     const held = this.freeTerms(card, options);
     const option = this.castOption(playerIndex, card, undefined, undefined, undefined, undefined, held);
-    if (!option) return false;
+    if (!option) {
+      options.otherwise?.();
+      return false;
+    }
     const [only] = option.modes;
     if (option.modes.length === 1 && !only.targets.length && !option.x && !option.kicker && !option.sacrifice) {
       this.castWith(playerIndex, held, { mode: only.mode });
@@ -688,11 +693,14 @@ export class Actions extends Effects {
       kind: 'targets',
       prompt: `Casting ${card.name}${held.free ? ' without paying its mana cost' : ` for ${option.cost}`}. Choose ${option.modes.length > 1 ? 'a mode and ' : ''}targets${option.x ? ', x' : ''}${option.kicker ? ', whether to kick it' : ''}${option.sacrifice ? ' and what to sacrifice' : ''}.`,
       data: { ...option, cancel: 'send "cancel": true to stop casting it, as when no choice you could make is legal' },
-      // CR 601.2: a cast that cannot be completed is undone, and the card stays where it was.
-      // ponytail: the effect that offered the cast has already been told it was cast; none so far minds.
+      // CR 601.2: a cast that cannot be completed is undone, and the effect carries on as if the player had declined.
       answer: answer => {
-        if (answer.cancel) this.event(`${this.pname(playerIndex)} stops casting ${card.name}.`);
-        else this.castWith(playerIndex, held, { ...answer, card: card.id });
+        if (!answer.cancel) {
+          this.castWith(playerIndex, held, { ...answer, card: card.id });
+          return;
+        }
+        this.event(`${this.pname(playerIndex)} stops casting ${card.name}.`);
+        options.otherwise?.();
       },
     };
     return true;
@@ -988,18 +996,18 @@ export class Actions extends Effects {
     const why = this.cardAbilityOk(playerIndex, z);
     if (why) throw err('timing', why);
     const x = this.abilityX(ability, action);
+    // The card is the ability's source, for "another target" and for protection from its qualities.
+    const aim = { x, by: def(card.name) };
     const mode = this.slotted(
       this.modeOf(ability.modes, action.mode),
       undefined,
       playerIndex,
       undefined,
       x,
-      undefined,
-      {
-        x,
-      },
+      card.id,
+      aim,
     );
-    const targets = this.checkTargets(mode, action.targets, playerIndex, undefined, { x });
+    const targets = this.checkTargets(mode, action.targets, playerIndex, card.id, aim);
     if (ability.cost.extra && !ability.cost.extra.can(this, { card }, playerIndex, x)) {
       throw err('cannot_pay', `You cannot pay the cost of that ability: ${ability.text}`);
     }
@@ -1182,7 +1190,7 @@ export class Actions extends Effects {
     const item = this.stack.pop()!;
     const src = this.perm(item.source);
     const cardDef = item.card && this.spellDef(item);
-    const aim = { ev: item.ev, by: cardDef };
+    const aim = this.aimOf(item);
     const legal = item.targets.map((targetId, i) =>
       targetId && this.candidates(item.mode.targets[i], item.ctrl, item.source, aim).includes(targetId)
         ? targetId
@@ -1464,7 +1472,9 @@ export class Actions extends Effects {
       const tags = this.cardAbilityTag(z.c, z.ab.kind);
       if (
         !this.plan(playerIndex, this.cheapestAbility(playerIndex, z.ab, { card: z.c }), 0, [], tags) ||
-        !this.targetable(this.unpickedAll(z.ab.modes, playerIndex, undefined, false), playerIndex)
+        !this.targetable(this.unpickedAll(z.ab.modes, playerIndex, z.c.id, false), playerIndex, z.c.id, {
+          by: def(z.c.name),
+        })
       ) {
         continue;
       }
@@ -1474,7 +1484,9 @@ export class Actions extends Effects {
         from: z.zone,
         ability: z.ability,
         text: z.ab.text,
-        modes: this.modeViews(this.unpickedAll(z.ab.modes, playerIndex, undefined, true), playerIndex),
+        modes: this.modeViews(this.unpickedAll(z.ab.modes, playerIndex, z.c.id, true), playerIndex, z.c.id, {
+          by: def(z.c.name),
+        }),
         ...xOf(z.ab),
       });
     }

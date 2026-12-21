@@ -1064,14 +1064,16 @@ test('North Wind Avatar does not name the card it takes from outside the game', 
   );
 });
 
-test('Pizza Face cannot target a creature with protection from black', () => {
+test('Pizza Face cannot target a creature with protection from black or shroud', () => {
   const game = newGame('Swamp');
   const pizza = put(game, 0, 'Pizza Face, Gastromancer');
   const shielded = put(game, 1, 'Squirrelanoids', { kws: ['protection from black'] });
+  const shrouded = put(game, 1, 'Squirrelanoids', { kws: ['shroud'] });
   const plain = put(game, 1, 'Squirrelanoids');
   const [spec] = game.defOf(pizza).triggers.find((trigger: any) => trigger.on === 'endStep').modes[0].targets;
-  const picks = spec.pick(game, 0, pizza.id);
+  const picks = game.candidates(spec, 0, pizza.id);
   assert.equal(picks.includes(shielded.id), false);
+  assert.equal(picks.includes(shrouded.id), false);
   assert.equal(picks.includes(plain.id), true);
   assert.equal(picks.includes(pizza.id), false);
 });

@@ -38,8 +38,9 @@ import {
   names,
   OPP,
   onStack,
+  pickOf,
   scripted,
-  search,
+  searchRevealed,
   spell,
   tapN,
   topOfLibrary,
@@ -71,28 +72,6 @@ function finishCards() {
     types.some(type => game.subtypes(permanent).includes(type));
   const controls = (game: G, playerIndex: number, ...types: string[]) =>
     mine(game, playerIndex, permanent => sub(game, permanent, ...types)).length > 0;
-  // Whether a permanent can be the target of what `chooser` controls, as the engine rules on its own targets:
-  // protection from a quality stops everybody, and hexproof or hexproof from a quality stops an opponent.
-  const targetable = (game: G, permanent: any, ctrl: number, chooser?: any) => {
-    const kws = game.kws(permanent);
-    return (
-      !game.guards(kws, 'protection from ', chooser) &&
-      (permanent.ctrl === ctrl || (!kws.has('hexproof') && !game.guards(kws, 'hexproof from ', chooser)))
-    );
-  };
-  // A hand-written list of permanents to target, with the usual protection of the permanents.
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number) => boolean, optional = false) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number, source?: string) =>
-        game.battlefield
-          .filter(
-            (permanent: any) => test(game, permanent, ctrl) && targetable(game, permanent, ctrl, game.perm(source)),
-          )
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   const flightless = (optional = false) =>
     pickOf(
       'a creature you control without flying',
@@ -891,7 +870,10 @@ function finishCards() {
             exiled.filter(card => !def(card.name).types.includes('land')),
             0,
             1,
-            ([card]: any[]) => toHand(card && game.castFree(ctx.ctrl, card) ? card : undefined),
+            ([card]: any[]) => {
+              if (card) game.castFree(ctx.ctrl, card, { otherwise: () => toHand() });
+              toHand(card);
+            },
           );
         };
         const ask = (index: number) => {
@@ -2432,7 +2414,7 @@ function finishCards() {
         after(find),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a Squirrel card',
@@ -2981,7 +2963,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const found: any[] = [];
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a basic land card',
@@ -4193,15 +4175,12 @@ function finishCards() {
             zone: 'bf',
             optional: true,
             desc: 'a creature you control with lesser mana value',
-            pick: (game, ctrl, source, event) => {
+            pick: (game, ctrl, _source, event) => {
               const entering = event?.perm;
               if (!entering) return [];
               const most = game.defOf(entering).mv;
               return creatures(game, ctrl)
-                .filter(
-                  (permanent: any) =>
-                    game.defOf(permanent).mv < most && targetable(game, permanent, ctrl, game.perm(source)),
-                )
+                .filter((permanent: any) => game.defOf(permanent).mv < most)
                 .map((permanent: any) => permanent.id);
             },
           },

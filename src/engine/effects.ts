@@ -934,10 +934,9 @@ export class Effects extends Zones {
       this.wardTriggers(copy);
       return copy;
     }
-    // A spell's copy is checked as the card choosing; an ability's as its source with the event it answers.
-    const source = item.card ? undefined : item.source;
-    const aim = item.card ? { by: this.spellDef(item) } : { ev: item.ev, x: item.x };
-    const [view] = this.modeViews([item.mode], playerIndex, source, item.card ? undefined : aim);
+    const { source } = item;
+    const aim = this.aimOf(item);
+    const [view] = this.modeViews([item.mode], playerIndex, source, aim);
     // ponytail: a copy whose targets have all gone keeps the old ones and fizzles, since there is nothing to choose.
     if (view.targets.some(slot => !slot.optional && !slot.candidates.length)) return copy;
     this.pending = {
@@ -960,7 +959,7 @@ export class Effects extends Zones {
   // what becomes a target.
   retarget(item: StackItem, playerIndex: number, options: { single?: boolean } = {}) {
     if (!this.stack.includes(item) || !item.mode.targets.length) return;
-    const aim = { ev: item.ev, x: item.x, ...(item.card && { by: this.spellDef(item) }) };
+    const aim = this.aimOf(item);
     const old = item.targets;
     const slot = options.single ? old.findIndex(Boolean) : -1;
     const [whole] = this.modeViews([item.mode], item.ctrl, item.source, aim);
@@ -985,6 +984,7 @@ export class Effects extends Zones {
           item.ctrl,
           item.source,
           aim,
+          old,
         );
       } catch (error) {
         if (!(error instanceof RuleError)) throw error;
@@ -1044,12 +1044,14 @@ export class Effects extends Zones {
       ([card]) => {
         if (!card) return;
         const rest = cards.filter(x => x !== card);
-        const cast = (this as any).castFree(
-          playerIndex,
-          options.copy ? this.newCard(card.name, playerIndex) : card,
-          options,
-        );
-        const total = options.total === undefined || !cast ? options.total : options.total - def(card.name).mv;
+        // The total goes down by a spell that is cast, and not by one the player stops casting.
+        let total = options.total === undefined ? undefined : options.total - def(card.name).mv;
+        (this as any).castFree(playerIndex, options.copy ? this.newCard(card.name, playerIndex) : card, {
+          ...options,
+          otherwise: () => {
+            total = options.total;
+          },
+        });
         this.queue.unshift(() => this.castAmong(playerIndex, rest, { ...options, total }));
       },
     );

@@ -46,10 +46,12 @@ import {
   OPP,
   onStack,
   pairs,
+  pickOf,
   plusToken,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   show,
   spell,
   thisTurn,
@@ -158,20 +160,6 @@ function finishCards() {
     game.lasting.push({ until: (x: G) => x.active === me && x.turn > from, boost: apply });
   };
   const towns = (game: G, playerIndex: number) => mine(game, playerIndex, permanent => sub(game, permanent, 'Town'));
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number) => boolean, optional = false) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              test(game, permanent, ctrl) && (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-          )
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   // The engine's attach() raises the `attached` event, which "whenever this becomes attached" abilities hear.
   const attachTo = (game: G, worn: any, host: any) => game.attach(worn, host);
   // Counters a spell unless its controller pays n generic mana; it may be exiled instead of going to a graveyard.
@@ -398,7 +386,7 @@ function finishCards() {
         row(cardDef, 'enters'),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'an Equipment card',
@@ -422,19 +410,10 @@ function finishCards() {
       makeMode(
         costless(row(cardDef)),
         [
-          {
-            zone: 'bf',
-            desc: 'a nonenchantment creature',
-            pick: (game, ctrl) =>
-              game.battlefield
-                .filter(
-                  (permanent: any) =>
-                    game.isCreature(permanent) &&
-                    !game.hasType(permanent, 'enchantment') &&
-                    (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-                )
-                .map((permanent: any) => permanent.id),
-          },
+          pickOf(
+            'a nonenchantment creature',
+            (game, permanent) => game.isCreature(permanent) && !game.hasType(permanent, 'enchantment'),
+          ),
         ],
         { op: 'tap', t: 0 },
       ),
@@ -517,7 +496,7 @@ function finishCards() {
       cardDef,
       [],
       fn((game, ctx) =>
-        search(
+        searchRevealed(
           game,
           ctx.ctrl,
           'a Vehicle card',
@@ -1866,7 +1845,7 @@ function finishCards() {
       cardDef,
       [],
       fn((game, ctx) =>
-        search(
+        searchRevealed(
           game,
           ctx.ctrl,
           'a Mountain card',
@@ -2583,7 +2562,7 @@ function finishCards() {
           game.may(
             ctx.ctrl,
             `Cast ${card.name}? If you don't, you create a Treasure token.`,
-            () => game.castFree(ctx.ctrl, card, { pay: true }) || treasure(),
+            () => game.castFree(ctx.ctrl, card, { pay: true, otherwise: treasure }),
             treasure,
           );
         }),
@@ -3029,7 +3008,7 @@ function finishCards() {
         [],
         fn((game, ctx) =>
           game.may(ctx.ctrl, 'Search your library for a Bird or basic land card?', () =>
-            search(
+            searchRevealed(
               game,
               ctx.ctrl,
               'a Bird or basic land card',
@@ -4165,7 +4144,9 @@ function finishCards() {
               0,
               1,
               ([card]: any[]) => {
-                if (card && !game.castFree(ctx.ctrl, card)) offer(fits.filter(other => other !== card));
+                if (card) {
+                  game.castFree(ctx.ctrl, card, { otherwise: () => offer(fits.filter(other => other !== card)) });
+                }
               },
             );
           offer(
@@ -4292,7 +4273,7 @@ function finishCards() {
         after(line),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a land card',

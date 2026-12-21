@@ -40,6 +40,7 @@ import {
   OPP,
   scripted,
   search,
+  searchRevealed,
   spell,
   tapN,
   targetPerms,
@@ -771,23 +772,15 @@ function finishCards() {
     prepSpell(
       cardDef,
       [],
-      // Any card will do, so the search finds one whenever the library has a card.
-      fn((game, ctx) => {
-        const player = game.players[ctx.ctrl];
-        const unique = [...new Map(player.library.map((card: any) => [card.name, card])).values()];
-        game.pickCards(
+      fn((game, ctx) =>
+        search(
+          game,
           ctx.ctrl,
-          'Search your library for a card to put into your hand.',
-          unique,
-          1,
-          1,
-          (cards: any[]) => {
-            for (const card of cards) game.move(card, 'hand');
-            game.event(`${player.name} searches their library and puts a card into their hand.`);
-            game.shuffle(player.library);
-          },
-        );
-      }),
+          'a card',
+          () => true,
+          card => game.players[ctx.ctrl].hand.push(card),
+        ),
+      ),
     );
   });
   defineCard('End of the Hunt', cardDef =>
@@ -1708,7 +1701,15 @@ function finishCards() {
     game.may(
       ctx.ctrl,
       `Cast ${found.name} without paying its mana cost?`,
-      () => bottom(game.castFree(ctx.ctrl, found) ? exiled.filter(card => card !== found) : exiled),
+      () => {
+        let sunk = exiled.filter(card => card !== found);
+        game.castFree(ctx.ctrl, found, {
+          otherwise: () => {
+            sunk = exiled;
+          },
+        });
+        game.queue.unshift(() => bottom(sunk));
+      },
       () => bottom(exiled),
     );
   };
@@ -1863,7 +1864,7 @@ function finishCards() {
         cardDef.text,
         [],
         fn((game, ctx) =>
-          search(game, ctx.ctrl, 'a creature card', isCreatureCard, card => {
+          searchRevealed(game, ctx.ctrl, 'a creature card', isCreatureCard, card => {
             const player = game.players[ctx.ctrl];
             game.event(`${player.name} reveals ${card.name}.`);
             game.choose(
@@ -2289,7 +2290,7 @@ function finishCards() {
       cardDef,
       [],
       fn((game, ctx) =>
-        search(game, ctx.ctrl, 'an instant or sorcery card', isSpellCard, card => {
+        searchRevealed(game, ctx.ctrl, 'an instant or sorcery card', isSpellCard, card => {
           game.event(`${game.pname(ctx.ctrl)} reveals ${card.name}.`);
           game.players[ctx.ctrl].hand.push(card);
         }),
@@ -3404,7 +3405,7 @@ function finishCards() {
         row(cardDef, 'enters'),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a basic land card',

@@ -35,7 +35,7 @@ const tick = (game: any, card: Card) => {
       table(game).delete(card);
       game.may(card.owner, `Cast ${card.name} without paying its mana cost?`, () => {
         castBySuspend.add(card);
-        if (!game.castFree(card.owner, card)) castBySuspend.delete(card);
+        game.castFree(card.owner, card, { otherwise: () => castBySuspend.delete(card) });
       });
     },
   );

@@ -45,11 +45,13 @@ import {
   OPP,
   oneColorMana,
   onStack,
+  pickOf,
   plusToken,
   retargetFx,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   show,
   singleTarget,
   spell,
@@ -87,20 +89,6 @@ function finishCards() {
     types.some(type => game.subtypes(permanent).includes(type));
   const controls = (game: G, playerIndex: number, ...types: string[]) =>
     mine(game, playerIndex, permanent => sub(game, permanent, ...types)).length > 0;
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number) => boolean, optional = false) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              test(game, permanent, ctrl) && (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-          )
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   const PLAYER: TargetSpec = { zone: 'player' };
   // The player a "target player" slot holds.
   const playerAt = (ctx: Ctx, slot = 0) => Number(ctx.targets[slot]?.slice(1));
@@ -1116,35 +1104,26 @@ function finishCards() {
       ],
     );
   });
-  // Searches the library for any one card and does something with it once the library is shuffled. "A card" has no
-  // stated quality, so one must be found if the library has any (CR 701.23b); the log names it only when it goes
-  // somewhere public.
-  const tutor = (place: (game: G, ctx: Ctx, card: any) => void, hidden = false) =>
-    fn((game, ctx) => {
-      const player = game.players[ctx.ctrl];
-      game.emit('searched', { player: ctx.ctrl });
-      game.pickCards(
-        ctx.ctrl,
-        'Search your library for a card.',
-        [...new Map(player.library.map((card: any) => [card.name, card])).values()] as any[],
-        player.library.length ? 1 : 0,
-        1,
-        ([card]: any[]) => {
-          if (card) {
-            game.take(card);
-            game.event(`${player.name} searches their library and finds ${hidden ? 'a card' : card.name}.`);
-          }
-          game.shuffle(player.library);
-          if (card) place(game, ctx, card);
-        },
-      );
-    });
   spreeCard('Insatiable Avarice', (text, i) =>
     i === 0
       ? makeMode(
           text,
           [],
-          tutor((game, ctx, card) => game.players[ctx.ctrl].library.unshift(card), true),
+          // The card goes on top after the shuffle.
+          fn((game, ctx) => {
+            let found: any;
+            search(
+              game,
+              ctx.ctrl,
+              'a card',
+              () => true,
+              card => {
+                found = card;
+              },
+              1,
+              () => found && game.players[ctx.ctrl].library.unshift(found),
+            );
+          }),
         )
       : makeMode(text, [PLAYER], { op: 'draw', n: 3, t: 0 }, { op: 'life', n: -3, t: 0 }),
   );
@@ -1153,7 +1132,15 @@ function finishCards() {
       ? makeMode(
           text,
           [],
-          tutor((game, _ctx, card) => game.bury(card)),
+          fn((game, ctx) =>
+            searchRevealed(
+              game,
+              ctx.ctrl,
+              'a card',
+              () => true,
+              card => game.bury(card),
+            ),
+          ),
         )
       : makeMode(
           text,
@@ -1647,7 +1634,8 @@ function finishCards() {
   // Searches for basic land cards and Desert cards and puts them into the hand or onto the battlefield.
   const fetchLand = (to: 'hand' | 'battlefield' | 'tapped', max = 1, test = basicOrDesert) =>
     fn((game, ctx) =>
-      search(
+      // The ones that put it into the hand reveal it.
+      (to === 'hand' ? searchRevealed : search)(
         game,
         ctx.ctrl,
         max > 1 ? 'land cards' : 'a land card',
@@ -2567,7 +2555,7 @@ function finishCards() {
         fn((game, ctx) =>
           game.may(ctx.ctrl, rest(line), () => {
             const found: any[] = [];
-            search(
+            searchRevealed(
               game,
               ctx.ctrl,
               'a basic land card or a Desert card',
@@ -2863,18 +2851,10 @@ function finishCards() {
         for (const permanent of list) game.sacrifice(permanent);
       },
     );
-  // Copies the spell whose casting triggered the ability, and the copy's controller may choose new targets. The
-  // engine's copySpell lists the copy's target candidates without the spell doing the choosing, so a permanent with
-  // protection from the spell's qualities would be offered and then refused; the list is made again here with the
-  // spell, and a copy left with nothing it may target keeps the original's targets, which are illegal, so it fizzles.
+  // Copies the spell whose casting triggered the ability, and the copy's controller may choose new targets.
   const copyThatSpell = fn((game, ctx) => {
     const item = ctx.ev?.item;
-    if (!item || !game.stack.includes(item)) return;
-    game.copySpell(item, ctx.ctrl);
-    if (!game.pending?.prompt?.startsWith('You copied')) return;
-    const views = game.modeViews([item.mode], ctx.ctrl, undefined, { by: game.spellDef(item) });
-    if (views[0].targets.some((slot: any) => !slot.optional && !slot.candidates.length)) game.pending = null;
-    else game.pending.data.modes = views;
+    if (item && game.stack.includes(item)) game.copySpell(item, ctx.ctrl);
   });
   // Puts a land card that has left its zone onto the battlefield, asking any question it asks as it enters (a colour,
   // paying life to enter untapped), as playing it would.
@@ -3413,7 +3393,8 @@ function finishCards() {
             0,
             1,
             ([card]: any[]) => {
-              if (!card || !game.castFree(ctx.ctrl, card)) land();
+              if (card) game.castFree(ctx.ctrl, card, { otherwise: land });
+              else land();
             },
           );
         }),
@@ -4730,7 +4711,15 @@ function finishCards() {
           const copy = game.newCard(card.name, ctx.ctrl);
           if (!game.canCastNow(ctx.ctrl, copy, { copy: true, pay: true })) return;
           game.may(ctx.ctrl, `Cast a copy of ${card.name}, losing ${loss} life?`, () => {
-            if (game.castFree(ctx.ctrl, copy, { copy: true, pay: true })) game.life(ctx.ctrl, -loss);
+            let due = -loss;
+            game.castFree(ctx.ctrl, copy, {
+              copy: true,
+              pay: true,
+              otherwise: () => {
+                due = 0;
+              },
+            });
+            game.queue.unshift(() => due && game.life(ctx.ctrl, due));
           });
         }),
       ],

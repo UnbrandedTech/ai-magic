@@ -463,16 +463,18 @@ export class GameState {
   // Whether the quality named after "hexproof from" or "protection from" describes a permanent or a card. `ctrl` is
   // who controls it, which a permanent says itself; "player:P<n>" is a quality of everything that player controls,
   // as "protection from each of your opponents" is written.
-  describes(quality: string, what?: Perm | CardDef, ctrl?: number): boolean {
+  // A permanent that has left is described as it last existed (its Lki).
+  describes(quality: string, what?: Perm | Lki | CardDef, ctrl?: number): boolean {
     if (quality === 'everything') return true;
     if (quality.startsWith('player:')) {
       const owner = ctrl ?? (what && 'ctrl' in what ? what.ctrl : undefined);
       return owner !== undefined && quality === `player:P${owner}`;
     }
     if (!what) return false;
-    const permanent = 'ctrl' in what ? what : undefined;
-    const cardDef = permanent ? this.defOf(permanent) : (what as CardDef);
-    const colors = permanent ? this.colorsOf(permanent) : cardDef.colors;
+    const gone = 'lki' in what ? what : undefined;
+    const permanent = !gone && 'ctrl' in what ? (what as Perm) : undefined;
+    const cardDef = what as CardDef;
+    const colors = permanent ? this.colorsOf(permanent) : (gone ?? cardDef).colors;
     if (COLOR_WORDS[quality]) return colors.includes(COLOR_WORDS[quality]);
     if (quality === 'multicolored') return colors.length > 1;
     if (quality === 'monocolored') return colors.length === 1;
@@ -480,12 +482,13 @@ export class GameState {
     // A card type is written in lower case and a subtype with a capital, whichever way the keyword was spelled.
     const names = [one, one[0].toUpperCase() + one.slice(1)];
     if (permanent) return names.some(name => this.hasType(permanent, name));
+    if (gone) return names.some(name => gone.types.includes(name));
     return names.some(name => cardDef.types.includes(name) || cardDef.subtypes.includes(name));
   }
 
   // Whether one of these keywords ("hexproof from red", "protection from creatures") covers the source, which `ctrl`
   // controls when it is a card and not a permanent.
-  guards(kws: Set<string>, prefix: string, what?: Perm | CardDef, ctrl?: number) {
+  guards(kws: Set<string>, prefix: string, what?: Perm | Lki | CardDef, ctrl?: number) {
     for (const keyword of kws) {
       if (keyword.startsWith(prefix) && this.describes(keyword.slice(prefix.length), what, ctrl)) return true;
     }
@@ -837,24 +840,34 @@ export class GameState {
 
   // `aim` says what the targets are for: the event behind a triggered ability, and the spell that is choosing.
   candidates(spec: TargetSpec, ctrl: number, source?: string, aim: Aim = {}): string[] {
-    if (spec.pick) return spec.pick(this, ctrl, source, aim.ev, aim);
     const src = this.perm(source);
-    const chooser = src ?? aim.by;
-    // CR 702.11d and 702.16b: hexproof from a quality stops opponents, protection from one stops everybody.
-    // An `ignoreHexproof` hook lets the chooser target the permanent as though it had no hexproof.
+    // CR 113.7a: an ability whose source has left the battlefield chooses as that source last existed.
+    const gone = src ? undefined : this.lki(source);
+    const chooser = src ?? gone ?? aim.by;
+    const artifact = src ? this.hasType(src, 'artifact') : !!gone?.types.includes('artifact');
+    // CR 702.11d and 702.16b: hexproof from a quality stops opponents, protection from one stops everybody, and
+    // shroud (CR 702.18a) stops everybody too. An `ignoreHexproof` hook lets the chooser target the permanent as
+    // though it had no hexproof.
     const ignores = (permanent: Perm) =>
       [...this.holders('h:ignoreHexproof')].some(holder =>
         this.defOf(holder).h?.ignoreHexproof?.(this, holder, ctrl, permanent),
       );
     const canTarget = (permanent: Perm) => {
       const kws = this.kws(permanent);
-      if (this.guards(kws, 'protection from ', chooser, ctrl)) return false;
+      if (kws.has('shroud') || this.guards(kws, 'protection from ', chooser, ctrl)) return false;
       return (
         permanent.ctrl === ctrl ||
-        (!(src && this.hasType(src, 'artifact') && this.defOf(permanent).flags?.includes('noArtifactAbilities')) &&
+        (!(artifact && this.defOf(permanent).flags?.includes('noArtifactAbilities')) &&
           ((!kws.has('hexproof') && !this.guards(kws, 'hexproof from ', chooser, ctrl)) || ignores(permanent)))
       );
     };
+    // A hand-written pick says what fits the card; the permanents among them must still be targetable.
+    if (spec.pick) {
+      return spec.pick(this, ctrl, source, aim.ev, aim).filter(id => {
+        const permanent = this.perm(id);
+        return !permanent || canTarget(permanent);
+      });
+    }
     const pls = ['P0', 'P1'].filter(
       (_, i) =>
         i === ctrl ||
@@ -890,18 +903,43 @@ export class GameState {
               (!spec.filter?.ctrl || (spec.filter.ctrl === 'you') === (item.ctrl === ctrl)),
           )
           .map(item => item.id);
-      case 'gy':
+      case 'gy': {
+        // "Another target ... card": not the card the ability comes from, whether it is that card or died as it.
+        const self = (src ?? gone)?.card;
         return this.players.flatMap((player, i) =>
           spec.yours && i !== ctrl
             ? []
-            : player.graveyard.filter(card => this.cardMatches(spec.filter, card)).map(card => card.id),
+            : player.graveyard
+                .filter(
+                  card =>
+                    this.cardMatches(spec.filter, card) &&
+                    !(spec.filter?.other && (card.id === source || card === self)),
+                )
+                .map(card => card.id),
         );
+      }
       default:
         throw new Error(`unknown target zone "${spec.zone}"`);
     }
   }
 
-  protected checkTargets(mode: Mode, given: any, ctrl: number, source?: string, aim?: Aim): (string | null)[] {
+  // What an item on the stack brings to the choice of its targets: the event it answers, its X, and the card that is
+  // choosing, which is the spell itself, or the card whose ability was activated from a hand, graveyard or exile.
+  protected aimOf(item: StackItem): Aim {
+    const card: Card | undefined = item.source ? undefined : item.paid?.card;
+    return { ev: item.ev, x: item.x, by: item.card ? this.spellDef(item) : card && def(card.name) };
+  }
+
+  // `keep` is what the slots held before, when new targets are chosen for something on the stack: a target left as it
+  // was does not have to be legal (CR 115.7d).
+  protected checkTargets(
+    mode: Mode,
+    given: any,
+    ctrl: number,
+    source?: string,
+    aim?: Aim,
+    keep: (string | null)[] = [],
+  ): (string | null)[] {
     const targets: (string | null)[] = Array.isArray(given) ? given : [];
     if (targets.length > mode.targets.length) {
       throw err('illegal_target', `This takes ${mode.targets.length} target(s), but ${targets.length} were given.`);
@@ -912,7 +950,7 @@ export class GameState {
         if (spec.optional) return null;
         throw err('missing_target', `Target ${i + 1} is required: ${describeTarget(spec)}.`);
       }
-      if (!this.candidates(spec, ctrl, source, aim).includes(targetId)) {
+      if (targetId !== keep[i] && !this.candidates(spec, ctrl, source, aim).includes(targetId)) {
         throw err('illegal_target', `${targetId} is not a legal choice for target ${i + 1} (${describeTarget(spec)}).`);
       }
       // CR 115.3: the same thing cannot be chosen twice for one instance of the word "target".

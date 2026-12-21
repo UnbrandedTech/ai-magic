@@ -1460,3 +1460,15 @@ test('Whiplash drains for the Equipment that was attached to him when he has lef
   assert.equal(game.players[1].life, 19);
   assert.equal(game.players[0].life, 21);
 });
+
+test('Speedball may leave a target that is no longer legal and still choose another for the rest', () => {
+  const game = newGame('Mountain');
+  lands(game, 0, 'Mountain', 1);
+  const speedball = put(game, 1, 'Speedball, New Warrior');
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Shock').id, targets: [speedball.id] });
+  const item = game.stack.find((entry: any) => entry.kind === 'spell');
+  speedball.mods.push({ p: 0, t: 0, kws: ['shroud'] });
+  until(game, x => x.pending?.kind === 'targets', 'the choice of new targets');
+  ok(game, 1, { type: 'choose_targets', targets: [speedball.id] });
+  assert.deepEqual(item.targets, [speedball.id]);
+});

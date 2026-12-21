@@ -34,9 +34,10 @@ import {
   OPP,
   onStack,
   pairs,
+  pickOf,
   sacOne,
   scripted,
-  search,
+  searchRevealed,
   spell,
   thisTurn,
   trig,
@@ -71,24 +72,6 @@ function finishCards() {
       .join(' ');
   const sub = (game: G, permanent: any, ...types: string[]) =>
     types.some(type => game.subtypes(permanent).includes(type));
-  // A hand-written list of permanents to target, with the usual protection of an opponent's hexproof permanents.
-  const pickOf = (
-    desc: string,
-    test: (game: G, permanent: any, ctrl: number, source?: string) => boolean,
-    optional = false,
-  ) =>
-    ({
-      zone: 'bf',
-      desc,
-      optional,
-      pick: (game: G, ctrl: number, source?: string) =>
-        game.battlefield
-          .filter(
-            (permanent: any) =>
-              test(game, permanent, ctrl, source) && (permanent.ctrl === ctrl || !game.kws(permanent).has('hexproof')),
-          )
-          .map((permanent: any) => permanent.id),
-    }) as TargetSpec;
   const whole = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
     spell(cardDef, makeMode(body(cardDef), targets, ...effects));
   const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
@@ -988,11 +971,7 @@ function finishCards() {
             game.may(
               ctx.ctrl,
               `Cast ${card.name} without paying its mana cost? Otherwise it goes to your hand.`,
-              () => {
-                if (game.castFree(ctx.ctrl, card) === false) keep();
-                // A cast its player gives up on leaves the card in exile; it goes to the hand then too.
-                else game.queue.unshift(() => player.exile.includes(card) && keep());
-              },
+              () => game.castFree(ctx.ctrl, card, { otherwise: keep }),
               keep,
             );
           },
@@ -2189,7 +2168,7 @@ function finishCards() {
             1,
             ([chosen]: any[]) => {
               if (!chosen || !game.sacrifice(chosen)) return;
-              search(
+              searchRevealed(
                 game,
                 ctx.ctrl,
                 'a creature or basic land card',
@@ -2734,7 +2713,7 @@ function finishCards() {
       cardDef,
       [],
       fn((game, ctx) =>
-        search(
+        searchRevealed(
           game,
           ctx.ctrl,
           'an Aura or Equipment card',

@@ -51,6 +51,21 @@ export const graveyardTarget = (
         : player.graveyard.filter((card: any) => test(def(card.name))).map((card: any) => card.id),
     ),
 });
+// Permanents to target that pass a test the filter words cannot express. The engine still leaves out those that
+// cannot be targeted (hexproof, protection, shroud), as it does for every pick.
+export const pickOf = (
+  desc: string,
+  test: (game: G, permanent: any, ctrl: number, source?: string) => boolean,
+  optional = false,
+): TargetSpec => ({
+  zone: 'bf',
+  desc,
+  optional,
+  pick: (game, ctrl, source) =>
+    game.battlefield
+      .filter((permanent: any) => test(game, permanent, ctrl, source))
+      .map((permanent: any) => permanent.id),
+});
 export const onStack = (desc: string, test: (item: any, ctrl: number) => boolean): TargetSpec => ({
   zone: 'stack',
   desc,
@@ -162,37 +177,44 @@ export const notChosen = (key: string, perTurn = false): Pick<Mode, 'ok' | 'pick
   },
 });
 
-// Searches a library for up to `max` cards passing the test, then shuffles.
-export const search = (
-  game: G,
-  playerIndex: number,
-  what: string,
-  test: (cardDef: CardDef) => boolean,
-  callback: (card: any) => void,
-  max = 1,
-  after?: () => void,
-) => {
-  const player = game.players[playerIndex];
-  const found = player.library.filter((card: any) => test(def(card.name)));
-  const opts = max === 1 ? [...new Map(found.map((card: any) => [card.name, card])).values()] : found;
-  game.emit('searched', { player: playerIndex });
-  game.pickCards(
-    playerIndex,
-    `Search your library for ${what}: choose up to ${max}, or nothing.`,
-    opts,
-    0,
-    max,
-    (cards: any[]) => {
-      for (const card of cards) {
-        game.take(card);
-        game.event(`${player.name} searches their library and finds ${card.name}.`);
-        callback(card);
-      }
-      game.shuffle(player.library);
-      after?.();
-    },
-  );
-};
+// Searches a library for up to `max` cards passing the test, then shuffles. The log names what was found only for
+// a search that reveals it (searchRevealed); the opponent sees "a card" otherwise. CR 701.23b: a search for "a card"
+// states no quality, so it has to find one when the library has any.
+const searching =
+  (reveal: boolean) =>
+  (
+    game: G,
+    playerIndex: number,
+    what: string,
+    test: (cardDef: CardDef) => boolean,
+    callback: (card: any) => void,
+    max = 1,
+    after?: () => void,
+  ) => {
+    const player = game.players[playerIndex];
+    const found = player.library.filter((card: any) => test(def(card.name)));
+    const opts = max === 1 ? [...new Map(found.map((card: any) => [card.name, card])).values()] : found;
+    const least = /^a card\b(?! named)/.test(what) ? 1 : 0;
+    game.emit('searched', { player: playerIndex });
+    game.pickCards(
+      playerIndex,
+      `Search your library for ${what}: choose ${least ? 'one' : `up to ${max}, or nothing`}.`,
+      opts,
+      least,
+      max,
+      (cards: any[]) => {
+        for (const card of cards) {
+          game.take(card);
+          game.event(`${player.name} searches their library and finds ${reveal ? card.name : 'a card'}.`);
+          callback(card);
+        }
+        game.shuffle(player.library);
+        after?.();
+      },
+    );
+  };
+export const search = searching(false);
+export const searchRevealed = searching(true);
 // Mills n cards, then lets the player take a permanent card from among them.
 export const millAndTake = (game: G, playerIndex: number, n: number) => {
   const player = game.players[playerIndex];

@@ -51,10 +51,12 @@ import {
   namedToken,
   names,
   OPP,
+  pickOf,
   plusToken,
   sacOne,
   scripted,
   search,
+  searchRevealed,
   solving,
   spell,
   tapN,
@@ -94,15 +96,6 @@ function finishCards() {
   // The creature an Aura enchants, or last enchanted when the Aura has left (CR 608.2h).
   const auraHolder = (game: G, ctx: Ctx) =>
     game.perm(game.perm(ctx.source)?.attached ?? game.lki(ctx.source)?.attached);
-  // A hand-written list of permanents to target, from those the engine lets this player target at all, so hexproof,
-  // hexproof from a quality and protection still apply.
-  const pickOf = (desc: string, test: (game: G, permanent: any, ctrl: number, source?: string) => boolean) =>
-    ({
-      zone: 'bf',
-      desc,
-      pick: (game: G, ctrl: number, source?: string) =>
-        game.candidates({ zone: 'bf' }, ctrl, source).filter((id: string) => test(game, game.perm(id), ctrl, source)),
-    }) as TargetSpec;
   const keep = (permanent: any, change: any) => {
     permanent.perma = [...(permanent.perma ?? []), { p: 0, t: 0, kws: [], ...change }];
   };
@@ -1911,7 +1904,7 @@ function finishCards() {
         row(cardDef, 'Search'),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             ctx.kicked ? 'a creature or land card' : 'a basic land card',
@@ -1936,7 +1929,7 @@ function finishCards() {
         find,
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a creature or land card',
@@ -2121,7 +2114,7 @@ function finishCards() {
               },
             );
           };
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'up to two Forest cards',
@@ -2276,7 +2269,7 @@ function finishCards() {
         rest(row(cardDef, 'turned face up')),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a land card with a basic land type',

@@ -1085,13 +1085,13 @@ export function script(text: string, name?: string): Mode | null {
       });
     }
     hit = piece.match(
-      /^return (up to one )?(?:another )?target ([\w, -]+?) card( with mana value \d+ or less)? from your graveyard to your hand$/i,
+      /^return (up to one )?(another )?target ([\w, -]+?) card( with mana value \d+ or less)? from your graveyard to your hand$/i,
     );
-    if (hit && parseFilter(hit[2] + (hit[3] ?? ''))) {
+    if (hit && parseFilter(hit[3] + (hit[4] ?? ''))) {
       mode.targets.push({
         zone: 'gy',
         yours: true,
-        filter: parseFilter(hit[2] + (hit[3] ?? ''))!,
+        filter: { ...parseFilter(hit[3] + (hit[4] ?? ''))!, ...(hit[2] && { other: true }) },
         optional: !!hit[1],
       });
       return push({ op: 'raise', t: mode.targets.length - 1 });

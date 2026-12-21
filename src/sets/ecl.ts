@@ -46,6 +46,7 @@ import {
   pairs,
   scripted,
   search,
+  searchRevealed,
   spell,
   spentOf,
   tapN,
@@ -1672,16 +1673,13 @@ function finishCards() {
           {
             zone: 'bf',
             desc: 'a creature an opponent controls with power 2 or less',
-            // The engine's own candidates, so that protection and hexproof from a quality count too. The source has
-            // died, so the engine is told what it was.
-            // ponytail: the printed card stands for it, which misses a colour an effect had given it.
-            pick: (game: G, ctrl: number, source?: string, _event?: any, aim?: any) =>
-              game
-                .candidates(battlefield('creature an opponent controls'), ctrl, source, {
-                  ...aim,
-                  by: aim?.by ?? cardDef,
-                })
-                .filter((id: string) => game.power(game.perm(id)) <= 2),
+            pick: (game: G, ctrl: number) =>
+              game.battlefield
+                .filter(
+                  (permanent: any) =>
+                    permanent.ctrl !== ctrl && game.isCreature(permanent) && game.power(permanent) <= 2,
+                )
+                .map((permanent: any) => permanent.id),
           },
         ],
         { op: 'destroy', t: 0 },
@@ -2807,7 +2805,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const type = ctx.item?.reunion;
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             `a creature card with mana value ${ctx.x ?? 0} or less`,
@@ -2838,7 +2836,7 @@ function finishCards() {
             ([card]: any[]) => {
               if (!card) return;
               game.discardCards(ctx.ctrl, [card]);
-              search(game, ctx.ctrl, 'a creature card', isCreatureCard, found =>
+              searchRevealed(game, ctx.ctrl, 'a creature card', isCreatureCard, found =>
                 game.players[ctx.ctrl].hand.push(found),
               );
             },
@@ -2933,7 +2931,7 @@ function finishCards() {
         rest(row(cardDef, 'enters')),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'basic land cards',
@@ -3054,9 +3052,7 @@ function finishCards() {
           game.may(
             ctx.ctrl,
             `Cast ${card.name} without paying its mana cost? Otherwise it goes to your hand.`,
-            () => {
-              if (!game.castFree(ctx.ctrl, card)) toHand();
-            },
+            () => game.castFree(ctx.ctrl, card, { otherwise: toHand }),
             toHand,
           );
         }),
@@ -3542,7 +3538,7 @@ function finishCards() {
         rest(line),
         [],
         fn((game, ctx) =>
-          search(
+          searchRevealed(
             game,
             ctx.ctrl,
             'a land card',
@@ -3920,21 +3916,13 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const { player } = ctx.ev;
-          const { library } = game.players[player];
           game.life(player, -3);
-          // CR 701.23: a search for "a card", with no quality named, must find one when the library has any.
-          game.emit('searched', { player });
-          game.pickCards(
+          search(
+            game,
             player,
-            'Search your library for a card to put into your hand.',
-            [...new Map(library.map((card: any) => [card.name, card])).values()],
-            1,
-            1,
-            (found: any[]) => {
-              for (const card of found) game.move(card, 'hand');
-              game.event(`${game.pname(player)} searches their library and puts a card into their hand.`);
-              game.shuffle(library);
-            },
+            'a card',
+            () => true,
+            card => game.players[player].hand.push(card),
           );
         }),
       ),
