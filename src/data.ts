@@ -34,7 +34,51 @@ async function search(other: string): Promise<any[]> {
 const image = (card: any): string | undefined => (card.image_uris ?? card.card_faces?.[0]?.image_uris)?.normal;
 const FORMATS = ['standard', 'pioneer', 'modern', 'legacy', 'pauper', 'vintage', 'commander'];
 
-// `set` is a Scryfall set code, or "standard" for every card that is legal in Standard, whatever set it is from.
+/**
+ * The tokens of a set's token sheets by token name, with the art and rules of the first printing there (see
+ * TokenData in cards.ts, which compiles a token from them). A name whose printings differ in what they are or do,
+ * as creature tokens' do, is marked `ambiguous`. For Standard, the sheets of the sets it has more than a few cards
+ * of; a handful of reprints from older sets are not worth a request. `node src/data.ts tokens <set>` downloads
+ * these alone, beside the cards already downloaded.
+ */
+export async function fetchTokens(set: string, cards: any[]) {
+  const tokens: Record<string, any> = {};
+  const counts: Record<string, number> = {};
+  for (const card of cards) {
+    counts[card.set] = (counts[card.set] ?? 0) + 1;
+  }
+  // The full sets come first, so that the art of a token they print is theirs.
+  const sheets =
+    set === 'standard'
+      ? [
+          ...Object.keys(counts).filter(text => counts[text] >= 100),
+          ...Object.keys(counts).filter(text => counts[text] >= 20 && counts[text] < 100),
+        ]
+      : [set];
+  const rules = (token: any) => ({
+    type_line: token.type_line,
+    oracle_text: token.oracle_text ?? null,
+    power: token.power ?? null,
+    toughness: token.toughness ?? null,
+    colors: token.colors ?? [],
+  });
+  for (const text of sheets) {
+    for (const token of await search(`set:t${text}`).catch(() => [])) {
+      const known = tokens[token.name];
+      if (!known) {
+        tokens[token.name] = { image: image(token), ...rules(token) };
+      } else if (JSON.stringify(rules(token)) !== JSON.stringify(rules(known))) {
+        known.ambiguous = true;
+      }
+    }
+  }
+  writeFileSync(new URL(`${set}.tokens.json`, DIR), JSON.stringify(tokens));
+  return Object.keys(tokens).length;
+}
+
+/**
+ * `set` is a Scryfall set code, or "standard" for every card that is legal in Standard, whatever set it is from.
+ */
 export async function fetchData(set: string) {
   mkdirSync(DIR, { recursive: true });
   const cards = (await search(set === 'standard' ? 'f:standard' : `set:${set}`)).map(card => ({
@@ -61,32 +105,33 @@ export async function fetchData(set: string) {
     card_faces: card.card_faces ?? null,
   }));
   writeFileSync(new URL(`${set}.json`, DIR), JSON.stringify(cards));
-  // Token art by token name; the first printing on the token sheet is used.
-  const tokens: Record<string, string> = {};
-  // For Standard, the token sheets of its full sets; a handful of reprints from older sets are not worth a request.
-  const counts: Record<string, number> = {};
-  for (const card of cards) counts[card.set] = (counts[card.set] ?? 0) + 1;
-  const sheets = set === 'standard' ? Object.keys(counts).filter(text => counts[text] >= 100) : [set];
-  for (const text of sheets) {
-    for (const token of await search(`set:t${text}`).catch(() => [])) {
-      if (image(token)) tokens[token.name] ??= image(token)!;
-    }
-  }
-  writeFileSync(new URL(`${set}.tokens.json`, DIR), JSON.stringify(tokens));
-  return { cards: cards.length, tokens: Object.keys(tokens).length };
+  return { cards: cards.length, tokens: await fetchTokens(set, cards) };
 }
 
 // The set's cards and token art, downloaded first if this checkout does not have them yet.
-export async function loadData(set: string): Promise<{ cards: any[]; tokens: Record<string, string> }> {
-  const files = [new URL(`${set}.json`, DIR), new URL(`${set}.tokens.json`, DIR)];
-  if (!files.every(fileUrl => existsSync(fileUrl))) {
+const filesOf = (set: string) => [new URL(`${set}.json`, DIR), new URL(`${set}.tokens.json`, DIR)];
+/**
+ * Downloads the set's files if this checkout does not have them yet, without reading them.
+ */
+export async function ensureData(set: string) {
+  if (!filesOf(set).every(fileUrl => existsSync(fileUrl))) {
     console.error(
       `Downloading the ${set} card data from Scryfall into data/ (first run only; Standard takes a few minutes).`,
     );
     await fetchData(set);
   }
-  const [cards, tokens] = files.map(fileUrl => JSON.parse(readFileSync(fileUrl, 'utf8')));
+}
+export async function loadData(set: string): Promise<{ cards: any[]; tokens: Record<string, any> }> {
+  await ensureData(set);
+  const [cards, tokens] = filesOf(set).map(fileUrl => JSON.parse(readFileSync(fileUrl, 'utf8')));
   return { cards, tokens };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) console.log(await fetchData(process.argv[2] ?? 'trk'));
+if (import.meta.url === `file://${process.argv[1]}`) {
+  if (process.argv[2] === 'tokens') {
+    const set = process.argv[3] ?? 'trk';
+    console.log(await fetchTokens(set, JSON.parse(readFileSync(new URL(`${set}.json`, DIR), 'utf8'))));
+  } else {
+    console.log(await fetchData(process.argv[2] ?? 'trk'));
+  }
+}

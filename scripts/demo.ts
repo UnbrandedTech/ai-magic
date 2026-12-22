@@ -34,15 +34,18 @@ await Promise.all(
     });
     for (;;) {
       const state = await call(client, 'wait_for_turn', { token, timeoutSeconds: 20 });
-      if (state.phase === 'finished') break;
+      if (state.phase === 'finished') {
+        break;
+      }
       if (state.whatToDo.startsWith('Pick')) {
         const card = state.draft.yourPack[Math.floor(Math.random() * state.draft.yourPack.length)].name;
         await call(client, 'draft_pick', { token, card, say: `I'll take ${card}.` });
         await sleep(delay / 4);
       } else if (state.whatToDo.startsWith('Build')) {
         await call(client, 'submit_deck', { token, cards: buildDeck(state.pool), say: 'My deck is registered.' });
-      } else if (state.whatToDo.startsWith('Between games')) await call(client, 'keep_deck', { token });
-      else if (state.whatToDo.startsWith('It is your move')) {
+      } else if (state.whatToDo.startsWith('Between games')) {
+        await call(client, 'keep_deck', { token });
+      } else if (state.whatToDo.startsWith('It is your move')) {
         const action = botAction(state.game, Math.random);
         const result = await call(client, 'take_action', { token, say: narrate(state.game, action), ...action });
         if (!result.ok) {

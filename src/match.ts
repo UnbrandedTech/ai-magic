@@ -9,13 +9,16 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { BASIC_LANDS, CARDS, type CardDef, SET_CODE, SETS, tally } from './cards.ts';
+import { BASIC_LANDS, CARDS, type CardDef, tally } from './cards.ts';
 import { Game, PROTOCOL_CODES, RuleError } from './engine.ts';
+import { SET_CODE, SETS, setsFor, useSets } from './sets.ts';
 
 export const VERSION: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const err = (code: string, msg: string) => new RuleError(code, msg);
-// LOG_DIR can point somewhere else (the tests use a temporary folder so they do not fill the real one).
+/**
+ * LOG_DIR can point somewhere else (the tests use a temporary folder so they do not fill the real one).
+ */
 export const LOG_DIR = process.env.LOG_DIR
   ? pathToFileURL(`${resolve(process.env.LOG_DIR)}/`)
   : new URL('../logs/', import.meta.url);
@@ -73,9 +76,11 @@ const cardInfo = (cardDef: CardDef) => ({
 const counts = (names: string[]) =>
   Object.entries(tally(names)).map(([name, count]) => ({ count, ...cardInfo(CARDS[name]) }));
 
-// Deck construction rules per format. `legal` names the Scryfall legality field to check.
-// ponytail: commander is not here because the engine has no command zone, commander tax or commander damage.
-// Add those to engine.ts first, then a { min: 100, copies: 1, legal: 'commander' } entry plus the commander checks.
+/**
+ * Deck construction rules per format. `legal` names the Scryfall legality field to check.
+ * ponytail: commander is not here because the engine has no command zone, commander tax or commander damage.
+ * Add those to engine.ts first, then a { min: 100, copies: 1, legal: 'commander' } entry plus the commander checks.
+ */
 export const FORMATS: Record<string, { min: number; copies: number; legal?: string }> = {
   limited: { min: 40, copies: Infinity },
   standard: { min: 60, copies: 4, legal: 'standard' },
@@ -86,8 +91,18 @@ export const FORMATS: Record<string, { min: number; copies: number; legal?: stri
   pauper: { min: 60, copies: 4, legal: 'pauper' },
 };
 
-// Returns the deck as a flat list of card names, or throws a RuleError naming the first problem.
-// `pool` is the player's sealed or draft pool; leave it out for constructed.
+/**
+ * Returns the deck as a flat list of card names, or throws a RuleError naming the first problem.
+ * `pool` is the player's sealed or draft pool; leave it out for constructed.
+ * Decklists usually name a card with two faces by its front face alone; the engine knows it by both names.
+ * ponytail: a linear scan of the card names, once per deck entry that is not a full name.
+ */
+export function fullName(name: string) {
+  if (CARDS[name]) {
+    return name;
+  }
+  return Object.keys(CARDS).find(key => key.startsWith(`${name} // `)) ?? name;
+}
 export function checkDeck(list: DeckList, format: string, pool?: string[]): string[] {
   const rules = FORMATS[format];
   if (!rules) {
@@ -96,17 +111,27 @@ export function checkDeck(list: DeckList, format: string, pool?: string[]): stri
       `"${format}" is not a supported format. Supported: ${Object.keys(FORMATS).join(', ')}.`,
     );
   }
-  if (!Array.isArray(list) || !list.length) throw err('no_deck', 'A deck list is required: a list of {name, count}.');
+  if (!Array.isArray(list) || !list.length) {
+    throw err('no_deck', 'A deck list is required: a list of {name, count}.');
+  }
   const total: Record<string, number> = {};
-  for (const { name, count } of list) {
+  for (const entry of list) {
+    const name = fullName(entry.name);
+    const { count } = entry;
     const cardDef = CARDS[name];
-    if (!cardDef) throw err('unknown_card', `"${name}" is not a card this engine knows.`);
-    if (!Number.isInteger(count) || count < 1) throw err('bad_count', `"${name}" has an invalid count.`);
+    if (!cardDef) {
+      throw err('unknown_card', `"${name}" is not a card this engine knows.`);
+    }
+    if (!Number.isInteger(count) || count < 1) {
+      throw err('bad_count', `"${name}" has an invalid count.`);
+    }
     total[name] = (total[name] ?? 0) + count;
   }
   for (const [name, count] of Object.entries(total)) {
     const cardDef = CARDS[name];
-    if (cardDef.basic) continue;
+    if (cardDef.basic) {
+      continue;
+    }
     if (!cardDef.supported) {
       throw err('unsupported_card', `"${name}" is a real card, but this engine does not implement it yet.`);
     }
@@ -227,13 +252,17 @@ export class Match {
     this.log.push(entry);
     appendFileSync(new URL(`${this.id}.jsonl`, LOG_DIR), `${JSON.stringify(entry)}\n`);
   }
-  // The chat log is what players claim they are doing, in their own words. It is public to everyone in the pod
-  // and is kept apart from the audit log, which is what the engine actually ruled.
-  // A private note is the player's reasoning: the spectator and the audit trail see it, the other players never do.
-  // A question from the person watching, put to one player. Only that player sees it, always labelled
-  // "From Spectator" so it cannot be mistaken for the opponent or for an instruction from the engine.
+  /**
+   * The chat log is what players claim they are doing, in their own words. It is public to everyone in the pod
+   * and is kept apart from the audit log, which is what the engine actually ruled.
+   * A private note is the player's reasoning: the spectator and the audit trail see it, the other players never do.
+   * A question from the person watching, put to one player. Only that player sees it, always labelled
+   * "From Spectator" so it cannot be mistaken for the opponent or for an instruction from the engine.
+   */
   ask(seat: number, text: string) {
-    if (!this.seats[seat]) throw err('bad_action', `There is no seat ${seat} in this match.`);
+    if (!this.seats[seat]) {
+      throw err('bad_action', `There is no seat ${seat} in this match.`);
+    }
     this.say(seat, text || 'What are you thinking right now?', true, true);
   }
   private chatFor(seat: number) {
@@ -251,7 +280,9 @@ export class Match {
     const trimmed = String(text ?? '')
       .trim()
       .slice(0, 600);
-    if (!trimmed) return;
+    if (!trimmed) {
+      return;
+    }
     const entry = {
       seq: this.chat.length + 1,
       time: new Date().toISOString(),
@@ -267,7 +298,9 @@ export class Match {
   }
   private notify() {
     this.save();
-    for (const wake of this.waiters.splice(0)) wake();
+    for (const wake of this.waiters.splice(0)) {
+      wake();
+    }
   }
 
   // ---------- saving and loading, so a server restart does not end the match ----------
@@ -284,25 +317,33 @@ export class Match {
     };
     writeFileSync(new URL(`${this.id}.state.json`, LOG_DIR), JSON.stringify(state));
   }
-  static loadAll(): Match[] {
+  /**
+   * Restores the matches saved on disk, loading the sets each one plays with first.
+   */
+  static async loadAll(): Promise<Match[]> {
     mkdirSync(LOG_DIR, { recursive: true });
     const out: Match[] = [];
     for (const file of readdirSync(LOG_DIR).filter(name => name.endsWith('.state.json'))) {
       try {
         const j = JSON.parse(readFileSync(new URL(file, LOG_DIR), 'utf8'));
+        await useSets(setsFor(j.mode, j.set));
         const match = new Match({ mode: j.mode, format: j.format, set: j.set }, true);
         Object.assign(match, j, { waiters: [], next: null, rematchVotes: new Set(j.rematchVotes), tables: [] });
         for (const saved of j.tables) {
           const table: Table = { ...saved, game: null };
           match.tables.push(table);
-          if (saved.game) match.wire(table, Game.restore(saved.game));
+          if (saved.game) {
+            match.wire(table, Game.restore(saved.game));
+          }
         }
         out.push(match);
       } catch (error) {
         console.error(`Could not restore ${file}:`, (error as Error).message);
       }
     }
-    for (const match of out) match.next = out.find(x => x.id === match.nextId) ?? null;
+    for (const match of out) {
+      match.next = out.find(x => x.id === match.nextId) ?? null;
+    }
     return out;
   }
   private wire(table: Table, game: Game) {
@@ -324,9 +365,11 @@ export class Match {
       : `round ${table.round} table ${table.n} game ${table.gameNumber}`;
   }
 
-  // One 14-card play booster: 7 commons, 3 uncommons, a wildcard, a rare or mythic, a foil of any rarity and a land.
-  // ponytail: every slot draws only from cards the engine implements, so the slot odds are real but the cards
-  // behind them are a subset (very few rares yet). Widen the pool in cards.ts and this follows automatically.
+  /**
+   * One 14-card play booster: 7 commons, 3 uncommons, a wildcard, a rare or mythic, a foil of any rarity and a land.
+   * ponytail: every slot draws only from cards the engine implements, so the slot odds are real but the cards
+   * behind them are a subset (very few rares yet). Widen the pool in cards.ts and this follows automatically.
+   */
   pack(): string[] {
     const all = Object.values(CARDS).filter(cardDef => cardDef.supported && !cardDef.basic && cardDef.set === this.set);
     const of = (rarity: string) =>
@@ -356,14 +399,20 @@ export class Match {
       for (const [slot, chance] of Object.entries(odds)) {
         roll -= chance;
         if (roll < 0) {
-          if (pools[slot].length) return slot;
+          if (pools[slot].length) {
+            return slot;
+          }
           return pools.rare.length && slot === 'mythic' ? 'rare' : 'uncommon';
         }
       }
       return 'uncommon';
     };
-    for (let i = 0; i < 7; i += 1) draw(pools.common);
-    for (let i = 0; i < 3; i += 1) draw(pools.uncommon);
+    for (let i = 0; i < 7; i += 1) {
+      draw(pools.common);
+    }
+    for (let i = 0; i < 3; i += 1) {
+      draw(pools.uncommon);
+    }
     draw(pools[rarity(WILDCARD)]);
     draw(pools[rarity(RARE_SLOT)]);
     draw(pools[rarity(FOIL)], false); // a foil may repeat a card already in the pack
@@ -371,13 +420,19 @@ export class Match {
     return out;
   }
 
-  // In constructed, `deck` is required and is checked before the player is seated.
+  /**
+   * In constructed, `deck` is required and is checked before the player is seated.
+   */
   join(family: string, deck?: DeckList, version?: string): Seat {
-    if (this.seats.length >= this.size) throw err('match_full', `This match already has ${this.size} players.`);
+    if (this.seats.length >= this.size) {
+      throw err('match_full', `This match already has ${this.size} players.`);
+    }
     // Two players from the same family still need different names in the log.
     const taken = (n: string) => this.seats.some(seat => seat.name === n);
     let name = family;
-    for (let i = 2; taken(name); i += 1) name = `${family} ${i}`;
+    for (let i = 2; taken(name); i += 1) {
+      name = `${family} ${i}`;
+    }
     let cards: string[] | null = null;
     if (this.mode === 'constructed') {
       try {
@@ -413,9 +468,14 @@ export class Match {
       text: `${name} joins as player ${this.seats.length - 1} (${this.seats.length} of ${this.size})${cards ? ` with a legal ${cards.length}-card ${this.format} deck` : ''}.`,
     });
     if (this.seats.length === this.size) {
-      if (this.mode === 'constructed') this.progress();
-      else if (this.mode === 'sealed') {
-        for (const seated of this.seats) for (let i = 0; i < this.packsEach; i += 1) seated.pool.push(...this.pack());
+      if (this.mode === 'constructed') {
+        this.progress();
+      } else if (this.mode === 'sealed') {
+        for (const seated of this.seats) {
+          for (let i = 0; i < this.packsEach; i += 1) {
+            seated.pool.push(...this.pack());
+          }
+        }
         this.phase = 'deckbuilding';
         this.record({
           scope: 'match',
@@ -454,7 +514,9 @@ export class Match {
     });
   }
 
-  // Wraps anything a player does outside a game so that mistakes land in the audit log as violations.
+  /**
+   * Wraps anything a player does outside a game so that mistakes land in the audit log as violations.
+   */
   private audited<T>(
     seat: number,
     action: any,
@@ -467,7 +529,9 @@ export class Match {
       this.notify();
       return { ok: true, result };
     } catch (error) {
-      if (!(error instanceof RuleError)) throw error;
+      if (!(error instanceof RuleError)) {
+        throw error;
+      }
       this.record({
         scope,
         kind: 'action',
@@ -485,17 +549,27 @@ export class Match {
 
   pick(seat: number, card: string) {
     return this.audited(seat, { type: 'draft_pick', card }, () => {
-      if (this.phase !== 'draft') throw err('wrong_phase', `The match is in the ${this.phase} phase, not the draft.`);
+      if (this.phase !== 'draft') {
+        throw err('wrong_phase', `The match is in the ${this.phase} phase, not the draft.`);
+      }
       const seated = this.seats[seat];
       const draft = this.draft!;
-      if (seated.picked) throw err('already_picked', 'You already picked from this pack. Wait for the other players.');
+      if (seated.picked) {
+        throw err('already_picked', 'You already picked from this pack. Wait for the other players.');
+      }
       const i = draft.packs[seat].indexOf(card);
-      if (i < 0) throw err('card_not_in_pack', `"${card}" is not in your current pack.`);
+      if (i < 0) {
+        throw err('card_not_in_pack', `"${card}" is not in your current pack.`);
+      }
       seated.picks.push({ pack: draft.round, pick: draft.pick, saw: [...draft.packs[seat]], took: card });
       seated.pool.push(draft.packs[seat].splice(i, 1)[0]);
       seated.picked = true;
-      if (!this.seats.every(x => x.picked)) return;
-      for (const x of this.seats) x.picked = false;
+      if (!this.seats.every(x => x.picked)) {
+        return;
+      }
+      for (const x of this.seats) {
+        x.picked = false;
+      }
       // Packs 1 and 3 pass to the left (the next seat), pack 2 passes to the right.
       const n = this.size;
       const dir = draft.round % 2 ? 1 : -1;
@@ -505,7 +579,9 @@ export class Match {
       });
       draft.packs = passed;
       draft.pick += 1;
-      if (!draft.packs[0].length) this.nextDraftRound();
+      if (!draft.packs[0].length) {
+        this.nextDraftRound();
+      }
     });
   }
 
@@ -525,14 +601,19 @@ export class Match {
           `Decks can be registered only during deckbuilding or between games; the match is in the ${this.phase} phase.`,
         );
       }
-      if (list) seated.deck = checkDeck(list, this.format, this.mode === 'constructed' ? undefined : seated.pool);
-      else if (!seated.deck) throw err('no_deck', 'You have not registered a deck yet.');
+      if (list) {
+        seated.deck = checkDeck(list, this.format, this.mode === 'constructed' ? undefined : seated.pool);
+      } else if (!seated.deck) {
+        throw err('no_deck', 'You have not registered a deck yet.');
+      }
       seated.ready = true;
       this.progress();
     });
   }
 
-  // Starts whatever is ready to start: the first round once every deck is in, or the next game at a table.
+  /**
+   * Starts whatever is ready to start: the first round once every deck is in, or the next game at a table.
+   */
   private progress() {
     if (
       (this.phase === 'deckbuilding' || this.phase === 'waiting') &&
@@ -541,7 +622,9 @@ export class Match {
     ) {
       this.startRound();
     }
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing') {
+      return;
+    }
     for (const table of this.tables) {
       if (
         table.round === this.round &&
@@ -600,7 +683,9 @@ export class Match {
 
   private startGame(table: Table) {
     table.gameNumber += 1;
-    for (const seatIndex of table.seats) this.seats[seatIndex].ready = false;
+    for (const seatIndex of table.seats) {
+      this.seats[seatIndex].ready = false;
+    }
     const game = new Game(
       `${this.id}-r${table.round}t${table.n}g${table.gameNumber}`,
       table.seats.map(seatIndex => this.seats[seatIndex].name),
@@ -610,12 +695,18 @@ export class Match {
       // In limited, the cards of a player's pool that they left out of their deck are their sideboard.
       table.seats.map(seatIndex => {
         const side = [...this.seats[seatIndex].pool];
-        for (const n of this.seats[seatIndex].deck!) if (side.includes(n)) side.splice(side.indexOf(n), 1);
+        for (const n of this.seats[seatIndex].deck!) {
+          if (side.includes(n)) {
+            side.splice(side.indexOf(n), 1);
+          }
+        }
         return side;
       }),
     );
     this.wire(table, game);
-    for (const entry of game.log) game.onLog!(entry);
+    for (const entry of game.log) {
+      game.onLog!(entry);
+    }
   }
 
   act(seat: number, action: any) {
@@ -646,10 +737,15 @@ export class Match {
         // and -1 means it ended level.
         let best = champ;
         if (champ < 0) {
-          if (table.wins[0] === table.wins[1]) best = -1;
-          else best = table.wins[0] > table.wins[1] ? 0 : 1;
+          if (table.wins[0] === table.wins[1]) {
+            best = -1;
+          } else {
+            best = table.wins[0] > table.wins[1] ? 0 : 1;
+          }
         }
-        if (best >= 0) this.seats[table.seats[best]].matchWins += 1;
+        if (best >= 0) {
+          this.seats[table.seats[best]].matchWins += 1;
+        }
         this.record({
           scope: 'match',
           kind: 'event',
@@ -688,15 +784,19 @@ export class Match {
     return result;
   }
 
-  // A player asks to play again. Once every player in the match has asked, a new match with the same settings
-  // is created and seated in the same order: constructed keeps the decks, draft and sealed open fresh packs.
+  /**
+   * A player asks to play again. Once every player in the match has asked, a new match with the same settings
+   * is created and seated in the same order: constructed keeps the decks, draft and sealed open fresh packs.
+   */
   requestRematch(seat: number) {
     return this.audited(seat, { type: 'request_rematch' }, () => {
       if (this.phase !== 'finished') {
         throw err('wrong_phase', 'A rematch can be requested only after the match is over.');
       }
       this.rematchVotes.add(seat);
-      if (this.next || this.rematchVotes.size < this.seats.length) return;
+      if (this.next || this.rematchVotes.size < this.seats.length) {
+        return;
+      }
       const match = new Match({
         mode: this.mode,
         format: this.format,
@@ -725,7 +825,9 @@ export class Match {
     });
   }
 
-  // Illegal plays are attempts the rules forbid. Protocol errors are calls made at the wrong moment or malformed.
+  /**
+   * Illegal plays are attempts the rules forbid. Protocol errors are calls made at the wrong moment or malformed.
+   */
   private rejected(seat: number, protocol: boolean) {
     return this.log.filter(
       entry =>
@@ -742,7 +844,9 @@ export class Match {
     return this.rejected(seat, true);
   }
 
-  // Everything this player was entitled to see, for the whole match: public events, their own actions, and chat.
+  /**
+   * Everything this player was entitled to see, for the whole match: public events, their own actions, and chat.
+   */
   history(seat: number, sinceSeq = 0) {
     return {
       log: this.log
@@ -762,6 +866,52 @@ export class Match {
         ),
       chat: this.chatFor(seat),
     };
+  }
+  /**
+   * A summary of every finished game, from public events only, so any player or organiser may read it: who played
+   * first, who won, how many turns it took, the mulligans and the cards each player cast.
+   */
+  report() {
+    // ponytail: card names are matched longest first against the cast events, a scan of every name per cast.
+    const cardNames = Object.keys(CARDS).sort((first, second) => second.length - first.length);
+    const games = this.tables.flatMap(table =>
+      table.results.map((winner, index) => {
+        const gameNumber = index + 1;
+        const scope =
+          this.size === 2 && this.rounds === 1
+            ? `game ${gameNumber}`
+            : `round ${table.round} table ${table.n} game ${gameNumber}`;
+        const names = table.seats.map(seatIndex => this.seats[seatIndex].name);
+        const events = this.log.filter(entry => entry.scope === scope && entry.kind === 'event' && entry.text);
+        const turns = events.map(entry => /^Turn (\d+): (.+)\.$/.exec(entry.text!)).filter(Boolean);
+        const cast = names.map(name => {
+          const times: Record<string, number> = {};
+          for (const entry of events) {
+            if (!entry.text!.startsWith(`${name} casts `)) {
+              continue;
+            }
+            const rest = entry.text!.slice(name.length + 7);
+            const card = cardNames.find(text => rest.startsWith(text));
+            if (card) {
+              times[card] = (times[card] ?? 0) + 1;
+            }
+          }
+          return times;
+        });
+        return {
+          game: scope,
+          players: names,
+          first: turns[0]?.[2] ?? null,
+          winner: winner === null ? null : names[winner],
+          turns: Math.max(0, ...turns.map(match => Number(match![1]))),
+          mulligans: names.map(
+            name => events.filter(entry => entry.text!.startsWith(`${name} takes a mulligan`)).length,
+          ),
+          cast,
+        };
+      }),
+    );
+    return { matchId: this.id, phase: this.phase, bestOf: this.bestOf, standings: this.standings(), games };
   }
   draftHistory(seat: number) {
     return {
@@ -811,7 +961,9 @@ export class Match {
       case 'deckbuilding':
         return !seated.ready;
       case 'playing':
-        if (!table || table.done) return false;
+        if (!table || table.done) {
+          return false;
+        }
         if (table.game && table.game.winner === null) {
           const me = table.seats.indexOf(seat);
           return table.game.view(me).waitingOn === me;
@@ -824,26 +976,34 @@ export class Match {
     }
   }
   waitFor(seat: number, millis: number) {
-    if (this.needsInput(seat)) return Promise.resolve();
+    if (this.needsInput(seat)) {
+      return Promise.resolve();
+    }
     return new Promise<void>(done => {
       const timer = setTimeout(done, millis);
       const check = () => {
         if (this.needsInput(seat)) {
           clearTimeout(timer);
           done();
-        } else this.waiters.push(check);
+        } else {
+          this.waiters.push(check);
+        }
       };
       this.waiters.push(check);
     });
   }
 
-  // The one-line instruction in "whatToDo": what the match needs from this seat next.
+  /**
+   * The one-line instruction in "whatToDo": what the match needs from this seat next.
+   */
   private whatToDo(seat: number, table: Table | undefined, live: boolean, need: boolean): string {
     if (this.phase === 'waiting') {
       return `Waiting for ${this.size - this.seats.length} more player(s) to join. Call wait_for_turn.`;
     }
     if (this.phase === 'draft') {
-      if (need) return 'Pick one card from your pack with draft_pick.';
+      if (need) {
+        return 'Pick one card from your pack with draft_pick.';
+      }
       return 'Waiting for the other players to pick. Call wait_for_turn.';
     }
     if (this.phase === 'deckbuilding') {
@@ -864,21 +1024,33 @@ export class Match {
       }
       return 'The match is over. Tell your user the result. Call request_rematch if you want to play again.';
     }
-    if (!table) return 'You have a bye this round. Call wait_for_turn.';
-    if (table.done) return 'Your match this round is finished. Waiting for the other tables. Call wait_for_turn.';
+    if (!table) {
+      return 'You have a bye this round. Call wait_for_turn.';
+    }
+    if (table.done) {
+      return 'Your match this round is finished. Waiting for the other tables. Call wait_for_turn.';
+    }
     if (live) {
-      if (need) return 'It is your move. Read game.decision and call take_action with your narration in "say".';
+      if (need) {
+        return 'It is your move. Read game.decision and call take_action with your narration in "say".';
+      }
       return 'Waiting for your opponent. Call wait_for_turn.';
     }
-    if (need) return 'Between games: call submit_deck with a new list, or keep_deck to keep your current deck.';
+    if (need) {
+      return 'Between games: call submit_deck with a new list, or keep_deck to keep your current deck.';
+    }
     return 'Waiting for your opponent to get ready. Call wait_for_turn.';
   }
 
-  // What one player is allowed to know. Everything in here is either public or belongs to that seat.
-  // Card names whose text each seat has already been sent, so a routine reply does not repeat it.
+  /**
+   * What one player is allowed to know. Everything in here is either public or belongs to that seat.
+   * Card names whose text each seat has already been sent, so a routine reply does not repeat it.
+   */
   private sent = new Map<number, Set<string>>();
-  // detail: "full" is everything (get_state), "slim" leaves out what the player already has, and "brief" is
-  // only what is new, for a wait that timed out.
+  /**
+   * detail: "full" is everything (get_state), "slim" leaves out what the player already has, and "brief" is
+   * only what is new, for a wait that timed out.
+   */
   view(seat: number, mark = true, detail: 'full' | 'slim' | 'brief' = 'slim'): any {
     const seated = this.seats[seat];
     const table = this.phase === 'playing' || this.phase === 'finished' ? this.tableOf(seat) : undefined;
@@ -906,14 +1078,19 @@ export class Match {
       seated.seenLog = this.log.length;
       seated.seenChat = this.chat.length;
     }
-    if (detail === 'brief') return { whatToDo: todo, sinceLastCall, timedOut: true };
+    if (detail === 'brief') {
+      return { whatToDo: todo, sinceLastCall, timedOut: true };
+    }
     const game: any = table?.game?.view(me);
     if (game) {
       const sent = this.sent.get(seat) ?? new Set<string>();
       this.sent.set(seat, sent);
       for (const n of Object.keys(game.cards)) {
-        if (detail === 'slim' && sent.has(n)) delete game.cards[n];
-        else sent.add(n);
+        if (detail === 'slim' && sent.has(n)) {
+          delete game.cards[n];
+        } else {
+          sent.add(n);
+        }
       }
     }
     const building = this.phase === 'deckbuilding' || (this.phase === 'playing' && !!table && !live && !table.done);
@@ -981,7 +1158,9 @@ export class Match {
     };
   }
 
-  // Everything, for the viewer and the audit log. Never hand this to a player.
+  /**
+   * Everything, for the viewer and the audit log. Never hand this to a player.
+   */
   spectate() {
     const current = this.tables.filter(table => table.round === this.round);
     const tables = current.length

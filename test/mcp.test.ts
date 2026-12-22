@@ -1,5 +1,6 @@
 // Plays a whole best-of-three sealed match with two separate MCP clients over HTTP, the way two LLMs would.
 
+import './allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -51,7 +52,9 @@ test('two MCP clients play a full sealed match and only see their own hidden inf
       const states = await Promise.all(
         [0, 1].map(seatIndex => call(clients[seatIndex], 'get_state', { token: tokens[seatIndex] })),
       );
-      if (states[0].phase === 'finished') break;
+      if (states[0].phase === 'finished') {
+        break;
+      }
       for (const seatIndex of [0, 1]) {
         const state = states[seatIndex];
         if (state.game) {

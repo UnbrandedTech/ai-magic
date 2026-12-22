@@ -1,0 +1,27 @@
+# Dimir Reanimator
+# The sample list for this Standard archetype on MTGGoldfish's metagame page, taken on 2026-12-20.
+# https://www.mtggoldfish.com/archetype/standard-dimir-reanimator-woe
+
+3 Seasoned Cryomancer
+4 Superior Spider-Man
+1 Emeritus of Ideation
+1 Harvester of Misery
+2 Overlord of the Balemurk
+4 Deceit
+2 Uldaros Theorix
+3 Duress
+1 Strategic Betrayal
+2 Winternight Stories
+1 Deadly Cover-Up
+4 Requiting Hex
+3 Bitter Triumph
+2 Theorix Charm
+2 The Theorist, Jace Beleren
+2 Cavern of Souls
+4 Gloomlake Verge
+1 Island
+4 Restless Reef
+4 Shipwreck Marsh
+4 Swamp
+2 Undercity Sewers
+4 Watery Grave

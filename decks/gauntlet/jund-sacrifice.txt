@@ -1,0 +1,27 @@
+# Jund Sacrifice
+# The sample list for this Standard archetype on MTGGoldfish's metagame page, taken on 2026-12-20.
+# https://www.mtggoldfish.com/archetype/standard-jund-sacrifice-woe
+
+4 Gene Pollinator
+4 Greedy Freebooter
+4 Biotech Specialist
+2 Magda, the Hoardmaster
+4 The Sackville-Bagginses
+3 Umbral Collar Zealot
+1 Smaug the Magnificent
+1 Wolverine, Fierce Fighter
+1 Deadly Precision
+4 Lively Dirge
+4 Torch the Tower
+2 Witherbloom Charm
+4 Obsessive Pursuit
+1 Blazemire Verge
+3 Blood Crypt
+4 Blooming Marsh
+1 Forest
+1 Mountain
+3 Overgrown Tomb
+4 Starting Town
+3 Stomping Ground
+1 Swamp
+1 Thornspire Verge

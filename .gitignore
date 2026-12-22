@@ -1,5 +1,7 @@
 node_modules/
 logs/
+# The API reference that `npm run docs` builds with TypeDoc.
+site/
 # Card text and art are downloaded from Scryfall at first run (src/data.ts).
 data/*.json
 !data/cr-index.json

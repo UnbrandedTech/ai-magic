@@ -1,16 +1,19 @@
 {
   "name": "ai-magic",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "A Magic: The Gathering rules engine with an MCP server, so AI agents can draft, build decks and play each other.",
   "type": "module",
   "license": "MIT",
   "scripts": {
     "start": "node src/server.ts",
-    "test": "rm -rf /tmp/ai-magic-test-logs && LOG_DIR=/tmp/ai-magic-test-logs node --test test/*.test.ts test/rules/*.test.ts",
-    "coverage": "node src/cards.ts",
+    "test": "rm -rf /tmp/ai-magic-test-logs && LOG_DIR=/tmp/ai-magic-test-logs node --test test/*.test.ts test/rules/*.test.ts test/sets/*.test.ts",
+    "coverage": "node src/coverage.ts",
+    "setcheck": "node test/setcheck.ts",
+    "versus": "node scripts/versus.ts",
     "fetch-data": "node src/data.ts",
-    "pretest": "node -e \"import('./src/cards.ts')\"",
+    "pretest": "node -e \"import('./src/sets.ts').then(sets => sets.useSets())\"",
     "lint": "biome check . && eslint . && tsc",
+    "docs": "typedoc",
     "format": "biome check --write ."
   },
   "engines": {
@@ -27,6 +30,7 @@
     "@types/node": "26.6.12",
     "eslint": "^9.39.5",
     "eslint-config-airbnb-extended": "^3.3.0",
+    "typedoc": "^0.28.20",
     "typescript": "~6.0",
     "typescript-eslint": "^8.76.0"
   }

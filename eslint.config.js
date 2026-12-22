@@ -7,7 +7,7 @@ const layoutOff = Object.fromEntries(
 );
 
 export default [
-  { ignores: ['node_modules/**', 'data/**', 'logs/**', 'eslint.config.js'] },
+  { ignores: ['node_modules/**', 'data/**', 'logs/**', 'site/**', 'docs/**', 'eslint.config.js'] },
   plugins.stylistic,
   plugins.importX,
   plugins.node,
@@ -20,9 +20,14 @@ export default [
       ...layoutOff,
       // The sources are run by Node directly, which needs the .ts extension on every import.
       'import-x/extensions': ['error', 'ignorePackages', { ts: 'always' }],
+      // For the same reason a directory cannot be imported, so its index file is named in full.
+      'import-x/no-useless-path-segments': ['error', { noUselessIndex: false }],
       // Deliberate departures from Airbnb, each for a reason that holds across this codebase:
       // for...of is the clearest loop for rules code that returns, continues or awaits part-way through.
       'no-restricted-syntax': ['error', 'ForInStatement', 'LabeledStatement', 'WithStatement'],
+      // Every branch of an if and every body of a loop is a block on lines of its own, which is easier to read than
+      // a statement after the condition. Biome lays the block out.
+      curly: ['error', 'all'],
       'no-continue': 'off',
       // The Scryfall download is sequential on purpose, because the service is rate limited.
       'no-await-in-loop': 'off',

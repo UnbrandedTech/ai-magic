@@ -1,5 +1,6 @@
 // Tests keyed by Comprehensive Rules number (rules dated 2026-11-06). Each one builds a small position and
 // checks the engine's ruling. coverage.test.ts accounts for every rule in the book, tested or not.
+import '../allSets.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -7,16 +8,19 @@ import { CARDS } from '../../src/cards.ts';
 import { CITE } from '../../src/engine.ts';
 import { checkDeck, Match } from '../../src/match.ts';
 import {
+  chooseTargets,
   combat,
   covered,
   hand,
   inZone,
   lands,
+  makeCard,
   newGame,
   ok,
   onBf,
   put,
   rejected,
+  resolveAll,
   rule,
   step,
   until,
@@ -421,9 +425,14 @@ rule(
     until(game, x => x.turn === 3 && x.prio === 0 && !x.pending);
     const seen: string[] = [];
     while (game.turn === 3) {
-      if (!game.pending && game.prio === 0 && seen.at(-1) !== game.step) seen.push(game.step);
-      if (game.pending?.kind === 'attackers') ok(game, 0, { type: 'declare_attackers', attackers: [permanent.id] });
-      else step(game);
+      if (!game.pending && game.prio === 0 && seen.at(-1) !== game.step) {
+        seen.push(game.step);
+      }
+      if (game.pending?.kind === 'attackers') {
+        ok(game, 0, { type: 'declare_attackers', attackers: [permanent.id] });
+      } else {
+        step(game);
+      }
     }
     assert.deepEqual(seen, [
       'upkeep',
@@ -441,7 +450,9 @@ rule(
 );
 rule('514.1', 'the active player discards down to seven cards in the cleanup step', () => {
   const game = newGame();
-  for (let i = 0; i < 3; i += 1) hand(game, 0, 'Moopsy');
+  for (let i = 0; i < 3; i += 1) {
+    hand(game, 0, 'Moopsy');
+  }
   until(game, x => x.pending?.prompt.startsWith('Discard'), 'the discard');
   assert.equal(game.pending.min, 3);
   until(game, x => x.turn === 2);
@@ -1102,6 +1113,7 @@ rule(
     lands(game, 0, 'Island', 3);
     const permanent = put(game, 0, 'Moopsy');
     const card = { id: 'c996', name: 'Open Communications', owner: 0 };
+    game.enable(CARDS[card.name]); // the card was not in a deck, so nothing has switched beam me up on yet
     game.players[0].graveyard.push(card);
     rejected(game, 0, { type: 'cast', card: card.id, beam: 'nothing' }, 'beam_cost', '601.2h');
     const before = game.players[0].hand.length;
@@ -1121,6 +1133,366 @@ rule('702.21a', "ward does not trigger for its controller's own spells", () => {
   ship.counters.charge = 6;
   ok(game, 0, { type: 'cast', card: 'Perils of the Past', mode: 0, targets: [ship.id] });
   assert.equal(game.stack.length, 1);
+});
+rule(['724.1', '724.3', '724.5'], 'a player who controls another decides for them and sees their hand', () => {
+  const game = newGame();
+  game.controlPlayer(0, 1);
+  until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1 && !x.pending, "the other player's turn");
+  assert.deepEqual(game.puppet, { of: 1, by: 0 });
+  const mine = game.view(0);
+  assert.equal(mine.waitingOn, 0);
+  assert.equal(mine.decision.decidingFor, 1);
+  assert.equal(mine.players[1].hand.length, game.players[1].hand.length);
+  assert.equal(game.view(1).decision, null);
+  assert.equal(game.view(1).waitingOn, 0);
+  rejected(game, 1, { type: 'pass' }, 'not_your_decision');
+  // The land is theirs: it comes from their hand and they control it.
+  const [land] = game.players[1].hand;
+  ok(game, 0, { type: 'play_land', card: land.id });
+  assert.equal(game.battlefield.find((permanent: any) => permanent.card === land)?.ctrl, 1);
+  until(game, x => x.active === 0, 'the turn after');
+  assert.equal(game.puppet, null);
+  assert.equal(game.view(0).players[1].hand, undefined);
+});
+rule('724.1', 'control during a combat phase begins and ends with that phase', () => {
+  const game = newGame();
+  game.controlPlayer(0, 1, 'combat');
+  put(game, 1, 'Bear Cub'); // a creature, so that they are asked for attackers
+  until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1, "the other player's first main phase");
+  assert.equal(game.puppet, null);
+  until(game, x => x.active === 1 && x.pending?.kind === 'attackers', 'their attackers');
+  assert.equal(game.puppet?.by, 0);
+  assert.equal(game.view(0).decision.decidingFor, 1);
+  until(game, x => x.step === 'main2', 'their second main phase');
+  assert.equal(game.puppet, null);
+});
+rule('724.6', 'a player who controls another cannot make them concede', () => {
+  const game = newGame();
+  game.controlPlayer(0, 1);
+  until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1, "the other player's turn");
+  ok(game, 0, { type: 'concede' });
+  assert.equal(game.winner, 1, 'the player who sent it is the one who conceded');
+});
+// CR 613: the layers. An effect is put on a permanent as the cards' own code does, and gets its timestamp there.
+const effect = (change: object) => ({ p: 0, t: 0, kws: [], ...change });
+const size = (game: any, permanent: any) => [game.power(permanent), game.toughness(permanent)];
+
+rule(
+  ['613.4b', '613.7'],
+  'effects that set base power and toughness apply in timestamp order, whether a spell or a static ability made them',
+  () => {
+    const game = newGame();
+    const bear = put(game, 0, 'Bear Cub');
+    bear.mods.push(effect({ base: [4, 4] }));
+    assert.deepEqual(size(game, bear), [4, 4]);
+    put(game, 0, 'March of the World Ooze');
+    assert.deepEqual(size(game, bear), [6, 6], 'the enchantment is the later of the two');
+    bear.mods.push(effect({ base: [1, 1] }));
+    assert.deepEqual(size(game, bear), [1, 1], 'and an effect made after it entered is later still');
+  },
+);
+rule(
+  ['613.4c', '613.4a'],
+  'counters and effects that change power and toughness apply after the ones that set them',
+  () => {
+    const game = newGame();
+    const bear = put(game, 0, 'Bear Cub');
+    game.putCounters(bear, '+1/+1', 1);
+    bear.mods.push(effect({ p: 2, t: 2 }));
+    bear.mods.push(effect({ base: [0, 1] }));
+    assert.deepEqual(size(game, bear), [3, 4]);
+  },
+);
+rule(
+  ['613.1f', '613.1'],
+  'a creature that loses all abilities loses the ones it was given before, and keeps the ones it is given after',
+  () => {
+    const game = newGame();
+    const angel = put(game, 0, 'Serra Angel');
+    put(game, 0, 'Abigale, Eloquent First-Year'); // a card that names keyword counters, so that they count
+    angel.mods.push(effect({ kws: ['trample', "can't block"] }));
+    game.putCounters(angel, 'lifelink', 1);
+    assert.deepEqual([...game.kws(angel)].sort(), ["can't block", 'flying', 'lifelink', 'trample', 'vigilance']);
+    angel.mods.push(effect({ blank: true }));
+    assert.deepEqual([...game.kws(angel)], ["can't block"], 'which an effect says of it, and is no ability of its own');
+    angel.mods.push(effect({ kws: ['haste'] }));
+    game.putCounters(angel, 'reach', 1);
+    assert.deepEqual([...game.kws(angel)].sort(), ["can't block", 'haste', 'reach']);
+  },
+);
+rule('613.7', 'an effect that takes one ability away and an effect that gives it apply in the order they began', () => {
+  const game = newGame();
+  const angel = put(game, 0, 'Serra Angel');
+  angel.mods.push(effect({ lose: ['flying'] }));
+  assert.equal(game.kws(angel).has('flying'), false);
+  angel.mods.push(effect({ kws: ['flying'] }));
+  assert.equal(game.kws(angel).has('flying'), true);
+  angel.mods.push(effect({ lose: ['flying'] }));
+  assert.equal(game.kws(angel).has('flying'), false);
+});
+rule(
+  '613.1d',
+  'an effect that sets card types replaces what earlier effects added, and a later one adds to it again',
+  () => {
+    const game = newGame();
+    const land = put(game, 0, 'Forest');
+    land.mods.push(effect({ add: ['creature', 'Elemental'], base: [3, 3] }));
+    assert.ok(game.isCreature(land) && game.hasType(land, 'land') && game.hasType(land, 'Elemental'));
+    land.mods.push(effect({ types: ['artifact'] }));
+    assert.ok(!game.isCreature(land) && !game.hasType(land, 'land') && game.hasType(land, 'artifact'));
+    assert.ok(game.hasType(land, 'Elemental'), 'the subtypes were not set');
+    land.mods.push(effect({ add: ['creature'] }));
+    assert.ok(game.isCreature(land) && game.hasType(land, 'artifact'));
+  },
+);
+rule(
+  '613.6',
+  'a creature that loses its abilities still changes types with the ability it had, since types come first',
+  () => {
+    const game = newGame();
+    const zhao = put(game, 0, 'Zhao, the Moon Slayer');
+    zhao.counters.conqueror = 1;
+    const land = put(game, 1, 'Crossroads Village');
+    assert.ok(game.hasType(land, 'Mountain'));
+    zhao.mods.push(effect({ blank: true }));
+    assert.equal(game.defOf(zhao).h, undefined);
+    // The effect began in the layer of types, so all of it goes on, the mana ability of CR 305.7 included.
+    assert.ok(game.hasType(land, 'Mountain'));
+    assert.deepEqual(
+      game.defOf(land).mana.map((unit: any) => unit.colors),
+      [['R']],
+    );
+  },
+);
+rule(['613.8', '613.8a'], 'an effect waits for a later effect of its layer that changes what it applies to', () => {
+  const game = newGame();
+  put(game, 0, 'March of the World Ooze');
+  // A spell makes one land a creature, and a static ability makes another one.
+  const [byEffect, byStatic] = [put(game, 0, 'Forest'), put(game, 0, 'Forest')];
+  byEffect.mods.push(effect({ add: ['creature'], base: [1, 1] }));
+  game.addRule(
+    0,
+    'Living Lands',
+    { h: { types: (_game: any, _source: any, each: any) => each === byStatic && { add: ['creature'] } } },
+    () => false,
+  );
+  for (const land of [byEffect, byStatic]) {
+    assert.ok(game.hasType(land, 'Ooze'), 'the creature is an Ooze as well');
+  }
+  assert.deepEqual(size(game, byStatic), [6, 6]);
+  assert.deepEqual(size(game, byEffect), [1, 1], 'whose base power and toughness the later effect sets');
+});
+rule(
+  '613.8',
+  'a static ability of a permanent that has lost its abilities gives nothing in the same layer or a later one',
+  () => {
+    const game = newGame();
+    const giver = put(game, 0, 'Command Subadjunct');
+    const other = put(game, 0, 'Data, New Life');
+    assert.equal(game.kws(other).has('vigilance'), true);
+    giver.mods.push(effect({ blank: true }));
+    assert.equal(game.kws(other).has('vigilance'), false);
+  },
+);
+rule('613.7', 'an Equipment takes a new timestamp as it becomes attached', () => {
+  const game = newGame();
+  const sword = put(game, 0, 'Aettir and Priwen');
+  const bear = put(game, 0, 'Bear Cub');
+  bear.mods.push(effect({ base: [1, 1] }));
+  game.attach(sword, bear);
+  assert.deepEqual(size(game, bear), [20, 20], 'it was attached after the other effect began');
+  bear.mods.push(effect({ base: [1, 1] }));
+  assert.deepEqual(size(game, bear), [1, 1]);
+});
+rule('613.1e', 'the latest effect to set a colour has the last word', () => {
+  const game = newGame();
+  const bear = put(game, 0, 'Bear Cub');
+  bear.perma = [effect({ colors: ['U'] })];
+  assert.deepEqual(game.colorsOf(bear), ['U']);
+  bear.mods.push(effect({ colors: ['B'] }));
+  assert.deepEqual(game.colorsOf(bear), ['B']);
+  bear.perma.push(effect({ colors: ['R'] }));
+  assert.deepEqual(game.colorsOf(bear), ['R'], 'though the effect that lasts is listed before the one for the turn');
+});
+
+// Nothing is left to resolve and nobody is being asked anything.
+const settled = (game: any) => !game.stack.length && !game.trigQ.length && !game.pending;
+
+rule('701.10', 'doubling a life total gains that much life', () => {
+  const game = newGame('Plains');
+  lands(game, 0, 'Plains', 5);
+  lands(game, 0, 'Island', 2);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Live Long and Prosper').id });
+  until(game, x => x.players[0].life !== 20 || settled(x), 'the spell to resolve');
+  assert.equal(game.players[0].life, 40);
+});
+rule(
+  ['701.14', '715.2', '715.3'],
+  'a Saga gets a lore counter as it enters, and its first chapter has two creatures fight',
+  () => {
+    const game = newGame();
+    lands(game, 0, 'Forest', 3);
+    const mine = put(game, 0, 'Mugato');
+    const theirs = put(game, 1, 'Command Subadjunct');
+    ok(game, 0, { type: 'cast', card: hand(game, 0, 'Amok Time').id });
+    chooseTargets(game, [mine.id, theirs.id]);
+    until(game, settled, 'the chapter to resolve');
+    const saga = game.battlefield.find((permanent: any) => game.defOf(permanent).name === 'Amok Time');
+    assert.equal(saga.counters.lore, 1);
+    assert.equal(mine.damage, 2);
+    assert.ok(!onBf(game, theirs));
+  },
+);
+rule(
+  ['701.16', '715.4', '607.2a'],
+  'a Saga is sacrificed after its last chapter, which returns the card its first chapter exiled',
+  () => {
+    const game = newGame('Plains');
+    lands(game, 0, 'Plains', 3);
+    const theirs = put(game, 1, 'Command Subadjunct');
+    ok(game, 0, { type: 'cast', card: hand(game, 0, 'The Measure of a Man').id });
+    chooseTargets(game, [theirs.id]);
+    until(game, settled, 'chapter I');
+    assert.ok(!onBf(game, theirs));
+    const clues = () => game.battlefield.filter((permanent: any) => game.defOf(permanent).name === 'Clue').length;
+    until(game, x => x.turn === 3 && x.step === 'main1' && settled(x), 'chapter II');
+    assert.equal(clues(), 1);
+    until(game, x => x.turn === 5 && x.step === 'main1' && settled(x), 'chapter III');
+    assert.ok(game.battlefield.some((permanent: any) => permanent.card === theirs.card && permanent.ctrl === 1));
+    assert.ok(!game.battlefield.some((permanent: any) => game.defOf(permanent).name === 'The Measure of a Man'));
+  },
+);
+rule('701.17', 'milling puts cards from the top of the library into the graveyard', () => {
+  const game = newGame();
+  lands(game, 0, 'Forest', 3);
+  const before = game.players[0].library.length;
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Temporal Conqueror').id });
+  until(game, x => x.players[0].library.length < before, 'the mill');
+  assert.equal(game.players[0].library.length, before - 3);
+});
+rule(
+  '701.44',
+  "a creature that explores a land card puts it into its controller's hand, and otherwise gets a counter",
+  () => {
+    const game = newGame();
+    put(game, 0, 'Captain Kathryn Janeway');
+    const cards = game.players[0].hand.length;
+    const first = game.enter(makeCard(game, 0, 'Command Subadjunct'), 0);
+    game.advance();
+    until(game, settled, 'the first to explore');
+    assert.equal(game.players[0].hand.length, cards + 1);
+    assert.equal(first.counters['+1/+1'] ?? 0, 0);
+    game.players[0].library.unshift(makeCard(game, 0, 'Mugato'));
+    const second = game.enter(makeCard(game, 0, 'Command Subadjunct'), 0);
+    game.advance();
+    until(game, settled, 'the second to explore');
+    assert.equal(second.counters['+1/+1'], 1);
+  },
+);
+rule('701.57', 'discover exiles down to a nonland card that is cheap enough, which is cast or taken', () => {
+  const game = newGame();
+  const { library } = game.players[0];
+  const found = makeCard(game, 0, 'Command Subadjunct');
+  library.unshift(makeCard(game, 0, 'Forest'), found);
+  game.enter(makeCard(game, 0, 'U.S.S. Discovery, at Black Alert'), 0);
+  game.advance();
+  until(game, settled, 'the discovery');
+  assert.equal(library.includes(found), false);
+  assert.ok(
+    game.players[0].hand.includes(found) || game.battlefield.some((permanent: any) => permanent.card === found),
+  );
+});
+rule(['701.69', '614.1a'], 'a creature that would be destroyed is healed instead when a replacement says so', () => {
+  const game = newGame('Plains');
+  put(game, 0, 'Dr. McCoy, Surly Surgeon');
+  const hurt = put(game, 0, 'Mugato');
+  hurt.counters['+1/+1'] = 1;
+  hurt.damage = 7;
+  game.advance();
+  assert.ok(onBf(game, hurt));
+  assert.equal(hurt.damage, 0);
+  assert.equal(hurt.counters['+1/+1'] ?? 0, 0);
+});
+rule('701.72', 'an assimilated card enters under your control as a Borg artifact creature with a counter', () => {
+  const game = newGame('Swamp');
+  put(game, 0, 'Death Is Irrelevant');
+  const dead = makeCard(game, 1, 'Mugato');
+  game.players[1].graveyard.push(dead);
+  until(game, x => x.pending?.kind === 'targets', 'the end step trigger');
+  ok(game, 0, { type: 'choose_targets', mode: 0, targets: [dead.id] });
+  until(game, settled, 'the trigger');
+  const borg = game.battlefield.find((permanent: any) => permanent.card === dead);
+  assert.equal(borg.ctrl, 0);
+  assert.equal(borg.counters['+1/+1'], 1);
+  assert.ok(game.hasType(borg, 'Borg') && game.hasType(borg, 'artifact') && !game.hasType(borg, 'Ape'));
+});
+rule('702.33', 'a kicked spell does what it says it does if it was kicked', () => {
+  for (const kicked of [false, true]) {
+    const game = newGame('Swamp');
+    lands(game, 0, 'Swamp', 2);
+    const fodder = put(game, 0, 'Command Subadjunct');
+    const big = put(game, 1, 'Mugato');
+    ok(game, 0, {
+      type: 'cast',
+      card: hand(game, 0, 'Eject the Warp Core').id,
+      targets: [big.id],
+      ...(kicked && { kicked, sacrifice: fodder.id }),
+    });
+    resolveAll(game);
+    assert.equal(onBf(game, fodder), !kicked);
+    assert.equal(onBf(game, big), !kicked);
+  }
+});
+rule('702.41', 'affinity makes a spell cost one less for each permanent of that kind', () => {
+  const game = newGame('Plains');
+  lands(game, 0, 'Plains', 4);
+  lands(game, 0, 'Swamp', 1);
+  const cube = hand(game, 0, 'Borg Cube');
+  rejected(game, 0, { type: 'cast', card: cube.id }, 'insufficient_mana');
+  put(game, 0, 'Mugato'); // a creature that is not an artifact
+  put(game, 0, 'Command Subadjunct');
+  rejected(game, 0, { type: 'cast', card: cube.id }, 'insufficient_mana');
+  put(game, 0, 'Command Subadjunct');
+  ok(game, 0, { type: 'cast', card: cube.id });
+  assert.equal(game.stack.length, 1);
+});
+rule('702.44', 'sunburst counts the colors of mana spent to cast the permanent', () => {
+  const game = newGame('Plains');
+  lands(game, 0, 'Plains', 1);
+  lands(game, 0, 'Island', 1);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Engineered Explosives').id, x: 2 });
+  until(game, settled, 'it to enter');
+  const bomb = game.battlefield.find((permanent: any) => game.defOf(permanent).name === 'Engineered Explosives');
+  assert.equal(bomb.counters.charge, 2);
+});
+rule(
+  ['615.1', '615.6'],
+  'damage that is prevented is not dealt, and what a prevention effect does instead happens',
+  () => {
+    const game = newGame('Mountain');
+    put(game, 0, 'The Mindskinner');
+    lands(game, 0, 'Mountain', 1);
+    ok(game, 0, { type: 'cast', card: hand(game, 0, 'Shock').id, targets: ['P1'] });
+    resolveAll(game);
+    assert.equal(game.players[1].life, 20);
+    assert.equal(game.players[1].graveyard.length, 2);
+  },
+);
+rule('707.10', 'a copy of a spell is put onto the stack and resolves as the spell does', () => {
+  const game = newGame('Mountain');
+  lands(game, 0, 'Mountain', 1);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Shock').id, targets: ['P1'] });
+  game.copyItem(game.stack.at(-1), 0, { newTargets: false });
+  game.advance();
+  until(game, x => settled(x) && x.stack.length === 0, 'both to resolve');
+  assert.equal(game.players[1].life, 16);
+});
+rule('106.4', 'mana a player has not spent empties from their pool as the step ends', () => {
+  const game = newGame();
+  game.exec({ op: 'mana', out: [['G']] }, { ctrl: 0, targets: [], kws: new Set(), name: 'a mana ability', x: 0 });
+  assert.equal(game.players[0].pool.length, 1);
+  until(game, x => x.step !== 'main1', 'the next step');
+  assert.equal(game.players[0].pool.length, 0);
 });
 rule(['704.5g', '120.3e'], 'damage from separate sources in one turn adds up to lethal', () => {
   const game = newGame('Mountain');
@@ -1161,8 +1533,12 @@ test('every one of the three-digit rules is accounted for', testContext => {
   const stale: string[] = [];
   for (const ruleId of Object.keys(index.rules)) {
     const listed = DEFINITIONS.includes(ruleId) || ruleId in GAPS || ruleId in OUT_OF_SCOPE;
-    if (!testedRules.has(ruleId) && !listed) unaccounted.push(`${ruleId} ${index.rules[ruleId].title}`);
-    if (testedRules.has(ruleId) && (ruleId in GAPS || ruleId in OUT_OF_SCOPE)) stale.push(ruleId);
+    if (!testedRules.has(ruleId) && !listed) {
+      unaccounted.push(`${ruleId} ${index.rules[ruleId].title}`);
+    }
+    if (testedRules.has(ruleId) && (ruleId in GAPS || ruleId in OUT_OF_SCOPE)) {
+      stale.push(ruleId);
+    }
   }
   assert.deepEqual(unaccounted, [], 'rules with neither a test nor an entry in scope.ts');
   assert.deepEqual(stale, [], 'rules listed as untested in scope.ts that now have a test');
@@ -1184,7 +1560,9 @@ for (const cardDef of read('trk.json')) {
   for (const k of cardDef.keywords ?? []) {
     const counts = inSet.get(k.toLowerCase()) ?? { cards: 0, supported: 0 };
     counts.cards += 1;
-    if (CARDS[cardDef.name]?.supported) counts.supported += 1;
+    if (CARDS[cardDef.name]?.supported) {
+      counts.supported += 1;
+    }
     inSet.set(k.toLowerCase(), counts);
   }
 }
@@ -1204,5 +1582,9 @@ test('keyword entries the set never uses are counted, not tested', testContext =
   testContext.diagnostic(
     `${notInSet} of ${Object.keys(index.keywords).length} keyword actions and abilities appear on no card in the set`,
   ));
-for (const [ruleId, why] of Object.entries(GAPS)) test.todo(`CR ${ruleId} ${index.rules[ruleId].title}: ${why}`);
-for (const [ruleId, why] of Object.entries(KNOWN_DEVIATIONS)) test.todo(`CR ${ruleId} deviates: ${why}`);
+for (const [ruleId, why] of Object.entries(GAPS)) {
+  test.todo(`CR ${ruleId} ${index.rules[ruleId].title}: ${why}`);
+}
+for (const [ruleId, why] of Object.entries(KNOWN_DEVIATIONS)) {
+  test.todo(`CR ${ruleId} deviates: ${why}`);
+}
