@@ -1,4 +1,4 @@
-// The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces.
+// The hand-written cards of this set and the plugin that describes it. The pieces that more than one set uses are in shared/.
 
 import type { CardDef, Mode, Trigger } from '../cards.ts';
 import { BASIC_LANDS, CARDS, def, parseCost, TOKENS, tokenName } from '../cards.ts';
@@ -53,7 +53,7 @@ import {
   tapN,
   trig,
   untilStep,
-} from './kit.ts';
+} from './shared/index.ts';
 
 // Counts the Merfolk each player attacked with this turn. An attacker is counted at the first check of state-based
 // actions after it was declared, which comes before any player could act, so one that dies later still counts.

@@ -61,7 +61,7 @@ import {
   thisTurn,
   topOfLibrary,
   untilStep,
-} from '../src/sets/kit.ts';
+} from '../src/sets/shared/index.ts';
 import { botAction, fallbackAction } from './bot.ts';
 import { combat, hand, inZone, lands, newGame, ok, onBf, put, rejected, step, until } from './rules/harness.ts';
 

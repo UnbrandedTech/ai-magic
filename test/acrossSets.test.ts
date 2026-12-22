@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { type CardDef, def, TOKENS } from '../src/cards.ts';
 import { CANT_SACRIFICE } from '../src/engine/types.ts';
 import { isPlotted, plotCard } from '../src/mechanics/plot.ts';
-import { makeMode, namedToken } from '../src/sets/kit.ts';
+import { makeMode, namedToken } from '../src/sets/shared/index.ts';
 import {
   chooseIds,
   chooseTargets,

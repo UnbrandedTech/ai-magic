@@ -1,4 +1,4 @@
-// The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces.
+// The hand-written cards of this set and the plugin that describes it. The pieces that more than one set uses are in shared/.
 import type { Boost, CardDef, Effect, Mode, TargetSpec } from '../cards.ts';
 import { CARDS, def, parseCost, TOKENS, tokenName } from '../cards.ts';
 import { COMBAT_STEPS } from '../engine/types.ts';
@@ -54,7 +54,7 @@ import {
   thisTurn,
   trig,
   untilStep,
-} from './kit.ts';
+} from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
@@ -170,7 +170,7 @@ function finishCards() {
     mine(game, playerIndex).flatMap((permanent: any) => doorNames(permanent));
 
   // An additional cost that is not a sacrifice.
-  // ponytail: it is paid right after the spell goes on the stack, before anyone can respond, as kit's cards do.
+  // ponytail: it is paid right after the spell goes on the stack, before anyone can respond, as the shared costs are.
   const extraCost = (
     cardDef: CardDef,
     can: (game: G, playerIndex: number) => boolean,

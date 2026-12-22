@@ -987,7 +987,7 @@ export class Effects extends Zones {
 
   // CR 611.2b and 613.1b: a control-changing effect with a duration. The player controls the permanent until
   // `until(game)` is true, as long as no later control effect says otherwise; then the one before it applies again.
-  // An effect that lasts while its controller keeps some permanent passes kit's lostControl(game, permanent), and one
+  // An effect that lasts while its controller keeps some permanent passes lostControl(game, permanent) from src/sets/shared, and one
   // that lasts while an Aura stays attached passes a test of the Aura's `attached`. A permanent's `control` hook is
   // the static kind, as an Aura that steals its creature has, whose timestamp is when its source entered.
   controlFor(permanent: Perm, playerIndex: number, until: (game: any) => boolean) {

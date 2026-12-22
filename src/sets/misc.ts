@@ -1,4 +1,4 @@
-// The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces. These are the Standard cards whose printing is outside the main sets.
+// The hand-written cards of this set and the plugin that describes it. The pieces that more than one set uses are in shared/. These are the Standard cards whose printing is outside the main sets.
 import type { Boost, CardDef, Effect, Mode, TargetSpec } from '../cards.ts';
 import { CARDS, def, parseCost, SET_NAMES, TOKENS } from '../cards.ts';
 import type { Mechanic } from '../engine/mechanics.ts';
@@ -39,7 +39,7 @@ import {
   trig,
   yours,
   zoneAb,
-} from './kit.ts';
+} from './shared/index.ts';
 
 // Statistics of the turn that two cards read: the creatures and the lands that entered under a player's control,
 // wherever those are now.

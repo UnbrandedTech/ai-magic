@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { def } from '../../src/cards.ts';
 import { CANT_SACRIFICE } from '../../src/engine/types.ts';
 import { voidActive } from '../../src/mechanics/void.ts';
-import { namedToken } from '../../src/sets/kit.ts';
+import { namedToken } from '../../src/sets/shared/index.ts';
 import {
   chooseTargets,
   combat,

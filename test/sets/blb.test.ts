@@ -2,7 +2,7 @@ import '../allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CARDS, tokenName } from '../../src/cards.ts';
-import { namedToken } from '../../src/sets/kit.ts';
+import { namedToken } from '../../src/sets/shared/index.ts';
 import {
   castPaid,
   chooseIds,

@@ -198,7 +198,7 @@ define(
 
 export const isRole = (game: any, permanent: any) => !!game.defOf(permanent).flags?.includes(FLAG);
 // Creates a Role token attached to the creature. Returns the token, or nothing when the creature has gone or while a
-// player answers a question about token replacements first (see createNamed in src/sets/kit.ts).
+// player answers a question about token replacements first (see createNamed in src/sets/shared/tokens.ts).
 export const createRole = (game: any, playerIndex: number, name: RoleName, host: any) => {
   if (!host || !game.here(host) || !game.isCreature(host)) {
     return undefined;

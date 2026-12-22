@@ -20,6 +20,8 @@ export default [
       ...layoutOff,
       // The sources are run by Node directly, which needs the .ts extension on every import.
       'import-x/extensions': ['error', 'ignorePackages', { ts: 'always' }],
+      // For the same reason a directory cannot be imported, so its index file is named in full.
+      'import-x/no-useless-path-segments': ['error', { noUselessIndex: false }],
       // Deliberate departures from Airbnb, each for a reason that holds across this codebase:
       // for...of is the clearest loop for rules code that returns, continues or awaits part-way through.
       'no-restricted-syntax': ['error', 'ForInStatement', 'LabeledStatement', 'WithStatement'],

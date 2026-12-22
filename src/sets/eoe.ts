@@ -1,4 +1,4 @@
-// The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces.
+// The hand-written cards of this set and the plugin that describes it. The pieces that more than one set uses are in shared/.
 import type { Activated, CardDef, Effect, Mode, TargetSpec, Trigger } from '../cards.ts';
 import { def, parseCost } from '../cards.ts';
 import { faces } from '../mechanics/faces.ts';
@@ -46,7 +46,7 @@ import {
   tokenFx,
   topOfLibrary,
   trig,
-} from './kit.ts';
+} from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces

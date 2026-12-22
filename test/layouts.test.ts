@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CARDS, def, script, TOKENS } from '../src/cards.ts';
 import { Game } from '../src/engine.ts';
-import { creatures, defineCard, fn, makeMode, solving, trig } from '../src/sets/kit.ts';
+import { creatures, defineCard, fn, makeMode, solving, trig } from '../src/sets/shared/index.ts';
 import { botAction, fallbackAction } from './bot.ts';
 import { hand, inZone, lands, makeCard, newGame, ok, put, rejected, until } from './rules/harness.ts';
 

@@ -2,7 +2,7 @@ import '../allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { timeCounters } from '../../src/mechanics/suspend.ts';
-import { eot } from '../../src/sets/kit.ts';
+import { eot } from '../../src/sets/shared/index.ts';
 import {
   combat,
   grant,

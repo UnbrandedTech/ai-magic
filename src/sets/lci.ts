@@ -1,4 +1,4 @@
-// The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces.
+// The hand-written cards of this set and the plugin that describes it. The pieces that more than one set uses are in shared/.
 import type { Activated, Boost, CardDef, Effect, Mode } from '../cards.ts';
 import { blank, CARDS, craft, def, parseCost, TOKENS, tokenName } from '../cards.ts';
 import { crew, crewedBy, withCrew } from '../mechanics/crew.ts';
@@ -57,7 +57,7 @@ import {
   trig,
   untilStep,
   zoneAb,
-} from './kit.ts';
+} from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ reading a card's own wording
@@ -98,7 +98,7 @@ function finishCards() {
     mine(game, me, permanent => game.subtypes(permanent).includes('Cave')).length +
     game.players[me].graveyard.filter((card: any) => isCave(def(card.name))).length;
   const yourCreature = () => battlefield('creature you control');
-  // Cost: tap n other untapped permanents you control that pass the test (kit's tapN may tap the source itself).
+  // Cost: tap n other untapped permanents you control that pass the test (the shared tapN may tap the source itself).
   const tapOthers = (n: number, what: string, test: (game: G, x: any) => boolean) => {
     const options = (game: G, permanent: any, me: number) =>
       mine(game, me, x => x !== permanent && !x.tapped && test(game, x));

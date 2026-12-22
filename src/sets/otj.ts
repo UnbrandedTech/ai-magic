@@ -1,4 +1,4 @@
-// The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces. The Big Score cards are here too.
+// The hand-written cards of this set and the plugin that describes it. The pieces that more than one set uses are in shared/. The Big Score cards are here too.
 import type { Boost, CardDef, Effect, Mode, TargetSpec } from '../cards.ts';
 import { def, parseCost, TOKENS, tokenName } from '../cards.ts';
 import { COMBAT_STEPS } from '../engine/types.ts';
@@ -60,7 +60,7 @@ import {
   trig,
   untilStep,
   zoneAb,
-} from './kit.ts';
+} from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ reading a card's own wording
