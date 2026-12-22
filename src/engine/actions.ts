@@ -1,5 +1,8 @@
-// What a player with priority can do: play a land, cast, activate, cycle, pass. Also resolving the stack.
-
+/**
+ * What a player with priority can do: play a land, cast, activate, cycle, pass. Also resolving the stack.
+ *
+ * @module
+ */
 import type { Activated, AltCost, CardDef, Cost, Mode, TargetSpec } from '../cards.ts';
 import { def, lifeCost, stackMv } from '../cards.ts';
 import { Effects } from './effects.ts';
@@ -17,8 +20,10 @@ import {
   type StackItem,
 } from './types.ts';
 
-// The terms of a spell an effect casts as it resolves (see castFree).
-interface FreeCast {
+/**
+ * The terms of a spell an effect casts as it resolves (see castFree).
+ */
+export interface FreeCast {
   copy?: boolean;
   pay?: boolean;
   any?: boolean;
@@ -52,9 +57,11 @@ export class Actions extends Effects {
     return card;
   }
 
-  // Every card this player may play from somewhere other than their hand, or from their hand on other terms than
-  // the ordinary ones, and on what terms. The permissions come from three places: effects that handed one out, what
-  // the card itself says, and permanents in play (`permit` for their controller, `permitAll` for every player).
+  /**
+   * Every card this player may play from somewhere other than their hand, or from their hand on other terms than
+   * the ordinary ones, and on what terms. The permissions come from three places: effects that handed one out, what
+   * the card itself says, and permanents in play (`permit` for their controller, `permitAll` for every player).
+   */
   protected permits(playerIndex: number): Permit[] {
     const player = this.players[playerIndex];
     const out: Permit[] = [];
@@ -97,10 +104,12 @@ export class Actions extends Effects {
     return out.filter(each => !each.ends?.(this) && (!each.while || each.while(this, playerIndex)));
   }
 
-  // Finds a card the player may play: in their hand, or elsewhere while an effect allows it. A card with more than
-  // one permission (its own flashback and one an effect gave it), or a card in hand with a permission to cast it on
-  // other terms (without paying its mana cost), is played under the one numbered `which`; a card in hand with no
-  // number is played the ordinary way.
+  /**
+   * Finds a card the player may play: in their hand, or elsewhere while an effect allows it. A card with more than
+   * one permission (its own flashback and one an effect gave it), or a card in hand with a permission to cast it on
+   * other terms (without paying its mana cost), is played under the one numbered `which`; a card in hand with no
+   * number is played the ordinary way.
+   */
   protected holding(playerIndex: number, id: any, which?: any): Permit {
     const all = this.permits(playerIndex).filter(each => each.c.id === id || each.c.name === id);
     if (which !== undefined) {
@@ -114,10 +123,12 @@ export class Actions extends Effects {
     return own ? { c: own, zone: hand } : (all[0] ?? { c: this.inHand(playerIndex, id), zone: hand });
   }
 
-  // The cards this player may cast or play from where they are now: each card in their hand, then each other card a
-  // permission covers, with the zone it is in and that permission. A mechanic's own way of casting (disguise, plot,
-  // sneak) looks for its cards here, so whatever lets a card be cast from exile or the top of a library lets it be
-  // cast that way too. A permission for lands only is left out.
+  /**
+   * The cards this player may cast or play from where they are now: each card in their hand, then each other card a
+   * permission covers, with the zone it is in and that permission. A mechanic's own way of casting (disguise, plot,
+   * sneak) looks for its cards here, so whatever lets a card be cast from exile or the top of a library lets it be
+   * cast that way too. A permission for lands only is left out.
+   */
   castableCards(playerIndex: number): { card: Card; zone: Card[]; held?: Permit }[] {
     const { hand } = this.players[playerIndex];
     const out: { card: Card; zone: Card[]; held?: Permit }[] = hand.map(card => ({ card, zone: hand }));
@@ -129,7 +140,9 @@ export class Actions extends Effects {
     return out;
   }
 
-  // Whether a permission's terms let the card be cast as this definition (see Terms' `spellIs`).
+  /**
+   * Whether a permission's terms let the card be cast as this definition (see Terms' `spellIs`).
+   */
   protected permitsSpell(held: Permit | undefined, cardDef: CardDef) {
     return !held?.spellIs || held.spellIs(cardDef);
   }
@@ -197,7 +210,9 @@ export class Actions extends Effects {
     ];
   }
 
-  // Effects that stop every spell and every ability that is not a mana ability.
+  /**
+   * Effects that stop every spell and every ability that is not a mana ability.
+   */
   protected locked() {
     const spell = this.stack.find(
       item =>
@@ -215,9 +230,11 @@ export class Actions extends Effects {
     return null;
   }
 
-  // `face` is the face or half the card is being cast as, when a mechanic's way of casting names one. A card cast
-  // while an effect resolves (`resolving`) ignores timing (CR 608.2g) and split second, and one cast under a
-  // permission (`held`) with `flash` may be cast as though it had flash.
+  /**
+   * `face` is the face or half the card is being cast as, when a mechanic's way of casting names one. A card cast
+   * while an effect resolves (`resolving`) ignores timing (CR 608.2g) and split second, and one cast under a
+   * permission (`held`) with `flash` may be cast as though it had flash.
+   */
   protected castCheck(playerIndex: number, card: Card, face?: string, resolving = false, held?: Permit) {
     const cardDef = def(face ?? card.name);
     const lock =
@@ -247,13 +264,17 @@ export class Actions extends Effects {
     return { d: this.typed(cardDef, playerIndex), cost: cardDef.cost, modes: this.spellModes(cardDef) };
   }
 
-  // The modes of a spell its caster may choose right now: a mode's `ok` is asked as the spell is cast, as "if there are
-  // eight or more permanent cards in your graveyard as you cast this spell, choose one or more instead" needs.
+  /**
+   * The modes of a spell its caster may choose right now: a mode's `ok` is asked as the spell is cast, as "if there are
+   * eight or more permanent cards in your graveyard as you cast this spell, choose one or more instead" needs.
+   */
   protected castableModes(modes: Mode[], playerIndex: number) {
     return modes.filter(mode => !mode.ok || mode.ok(this, undefined, playerIndex));
   }
 
-  // The record of which printed modes a modal spell or ability was given (see StackItem's `chosen`).
+  /**
+   * The record of which printed modes a modal spell or ability was given (see StackItem's `chosen`).
+   */
   protected chosenOf(modes: Mode[], mode: Mode) {
     if (mode.chosen) {
       return { chosen: mode.chosen };
@@ -262,7 +283,9 @@ export class Actions extends Effects {
     return modes.length > 1 && index >= 0 ? { chosen: [index] } : {};
   }
 
-  // Why a permanent's `cantCast` hook or a restriction stops this player casting the card from where it is.
+  /**
+   * Why a permanent's `cantCast` hook or a restriction stops this player casting the card from where it is.
+   */
   protected castBan(playerIndex: number, cardDef: CardDef, card: Card) {
     if (!this.holders('h:cantCast').size && !this.restrictions.some(rule => rule.cast || rule.play)) {
       return null;
@@ -272,7 +295,9 @@ export class Actions extends Effects {
     );
   }
 
-  // Why a restriction stops this player playing the card (casting it or playing it as a land) from where it is.
+  /**
+   * Why a restriction stops this player playing the card (casting it or playing it as a land) from where it is.
+   */
   protected playBan(playerIndex: number, card: Card) {
     if (!this.restrictions.some(rule => rule.play)) {
       return null;
@@ -280,8 +305,10 @@ export class Actions extends Effects {
     return this.barred('cantPlay', 'play', playerIndex, card, this.whereIs(card)?.name);
   }
 
-  // Whether something lets this player cast the spell as though it had flash: the card itself, a permanent's
-  // static ability, or an effect that set the `flash` count for the turn.
+  /**
+   * Whether something lets this player cast the spell as though it had flash: the card itself, a permanent's
+   * static ability, or an effect that set the `flash` count for the turn.
+   */
   protected flashed(playerIndex: number, cardDef: CardDef) {
     return (
       !!this.players[playerIndex].stats.flash ||
@@ -290,10 +317,12 @@ export class Actions extends Effects {
     );
   }
 
-  // What the mana for a spell may be spent on, as the tags a restricted mana source asks about: "spell", "hand" and
-  // "from:<zone>" for where it is cast from, "convoke", "improvise", "delve", "faceDown", its card types and subtypes, "x" and "mv<N>", its mana value
-  // on the stack with the X chosen (CR 202.3e; a cast option, made before X is chosen, has the printed one).
-  // A spell has convoke, improvise or delve when its card does or a permanent's hook of that name gives it.
+  /**
+   * What the mana for a spell may be spent on, as the tags a restricted mana source asks about: "spell", "hand" and
+   * "from:<zone>" for where it is cast from, "convoke", "improvise", "delve", "faceDown", its card types and subtypes, "x" and "mv<N>", its mana value
+   * on the stack with the X chosen (CR 202.3e; a cast option, made before X is chosen, has the printed one).
+   * A spell has convoke, improvise or delve when its card does or a permanent's hook of that name gives it.
+   */
   protected spendTags(cardDef: CardDef, held?: Permit, from?: string, playerIndex = 0, x = 0) {
     const given = (kind: 'convoke' | 'improvise' | 'delve') =>
       cardDef.flags?.includes(kind) ||
@@ -318,9 +347,11 @@ export class Actions extends Effects {
       .join(' ');
   }
 
-  // The alternative costs (CR 118.9) this player may pay rather than the mana cost of the card cast on these terms:
-  // the card's own, and those permanents and rules offer (Hooks.altCost), in that order; "alt" picks one by its place.
-  // None when the permission sets the cost itself or the spell is cast as an effect resolves.
+  /**
+   * The alternative costs (CR 118.9) this player may pay rather than the mana cost of the card cast on these terms:
+   * the card's own, and those permanents and rules offer (Hooks.altCost), in that order; "alt" picks one by its place.
+   * None when the permission sets the cost itself or the spell is cast as an effect resolves.
+   */
   protected alternatives(playerIndex: number, card: Card, held: Permit | undefined, cardDef: CardDef): AltCost[] {
     if (held?.free || held?.cost || held?.resolving) {
       return [];
@@ -335,17 +366,21 @@ export class Actions extends Effects {
     return out.filter(alt => !alt.ok || alt.ok(this, playerIndex));
   }
 
-  // The costs of a spell that are not mana and are paid by answering a question: the card's own, then the
-  // permission's or the alternative cost's.
+  /**
+   * The costs of a spell that are not mana and are paid by answering a question: the card's own, then the
+   * permission's or the alternative cost's.
+   */
   protected extras(cardDef: CardDef, held?: Permit, alt?: CardDef['alt']): Extra[] {
     return [cardDef.addCost, held?.add, alt?.add].filter((extra): extra is Extra => !!extra);
   }
 
-  // The full price of a spell (CR 601.2f): its mana cost or what is paid instead, then every increase (kicker, X, a
-  // permission's or a mechanic's extra cost, `tax` and `cost` hooks that add), then every reduction, generic mana
-  // never below zero; and what must be sacrificed, and the life paid. A spell cast without paying its mana cost
-  // starts from nothing but still pays the increases and its additional costs, and its X is 0 (CR 107.3b).
-  // `mode` is the position of the chosen mode among the card's modes.
+  /**
+   * The full price of a spell (CR 601.2f): its mana cost or what is paid instead, then every increase (kicker, X, a
+   * permission's or a mechanic's extra cost, `tax` and `cost` hooks that add), then every reduction, generic mana
+   * never below zero; and what must be sacrificed, and the life paid. A spell cast without paying its mana cost
+   * starts from nothing but still pays the increases and its additional costs, and its X is 0 (CR 107.3b).
+   * `mode` is the position of the chosen mode among the card's modes.
+   */
   protected price(
     playerIndex: number,
     cardDef: CardDef,
@@ -452,8 +487,10 @@ export class Actions extends Effects {
     return { x, kicked, sacs: [...(sac ? [sac] : []), ...(sacs as Perm[])], cost, life };
   }
 
-  // The X a cast action chose for a spell: what it sent as "x" when the spell has an X it pays for, in its mana cost
-  // or in an additional cost, and 0 otherwise (CR 107.3b for a spell cast without paying its mana cost).
+  /**
+   * The X a cast action chose for a spell: what it sent as "x" when the spell has an X it pays for, in its mana cost
+   * or in an additional cost, and 0 otherwise (CR 107.3b for a spell cast without paying its mana cost).
+   */
   protected spellX(cardDef: CardDef, held: Permit | undefined, action: any): number {
     const free = !!held?.free || !!held?.noX;
     if (free && cardDef.cost.x && action.x) {
@@ -492,9 +529,11 @@ export class Actions extends Effects {
     );
   }
 
-  // Casts a card on the terms of a permission (`held`, the ordinary cast from hand included) or of a mechanic's way
-  // of casting, with the choices a cast action carries: mode, targets, x, kicked, sacrifice, alt, spend and mana.
-  // Every spell is cast through here, a spell an effect casts as it resolves included (see castFree).
+  /**
+   * Casts a card on the terms of a permission (`held`, the ordinary cast from hand included) or of a mechanic's way
+   * of casting, with the choices a cast action carries: mode, targets, x, kicked, sacrifice, alt, spend and mana.
+   * Every spell is cast through here, a spell an effect casts as it resolves included (see castFree).
+   */
   protected castWith(playerIndex: number, given: Permit | undefined, action: any, route?: CastRoute) {
     let held = given; // the terms, which an alternative cost without X adds to (see Terms' `noX`)
     const player = this.players[playerIndex];
@@ -674,11 +713,13 @@ export class Actions extends Effects {
     )();
   }
 
-  // Counts a cast spell in everything that counts the turn's spells: `casts`, the player's `spells` and `noncreature`,
-  // each of its card types and subtypes ("cast:instant", "cast:Otter") and the zone it was cast from
-  // ("castFrom:hand"); a copy cast from nowhere counts under no zone. The turn log keeps a record of it as well (see
-  // TurnLog). Whatever casts a spell some other way than cast() calls this, as a prepared spell does.
-  // `x` is the X chosen, which the mana value of the spell on the stack counts (CR 202.3e).
+  /**
+   * Counts a cast spell in everything that counts the turn's spells: `casts`, the player's `spells` and `noncreature`,
+   * each of its card types and subtypes ("cast:instant", "cast:Otter") and the zone it was cast from
+   * ("castFrom:hand"); a copy cast from nowhere counts under no zone. The turn log keeps a record of it as well (see
+   * TurnLog). Whatever casts a spell some other way than cast() calls this, as a prepared spell does.
+   * `x` is the X chosen, which the mana value of the spell on the stack counts (CR 202.3e).
+   */
   countCast(playerIndex: number, cardDef: CardDef, from?: string, x = 0) {
     this.casts[playerIndex] += 1;
     this.bump(playerIndex, 'spells');
@@ -701,10 +742,12 @@ export class Actions extends Effects {
     });
   }
 
-  // Asks a question about costs that are not mana as though a planned mana payment had been made: the permanents
-  // it taps are tapped, those it sacrifices are gone and the mana it takes from the pool is spent, for the length of
-  // the question. So a creature tapped for mana is not also one to tap for the cost, and a Treasure sacrificed for
-  // mana is not the artifact to sacrifice.
+  /**
+   * Asks a question about costs that are not mana as though a planned mana payment had been made: the permanents
+   * it taps are tapped, those it sacrifices are gone and the mana it takes from the pool is spent, for the length of
+   * the question. So a creature tapped for mana is not also one to tap for the cost, and a Treasure sacrificed for
+   * mana is not the artifact to sacrifice.
+   */
   protected afterMana(playerIndex: number, plan: NonNullable<ReturnType<Actions['plan']>>, ask: () => boolean) {
     const player = this.players[playerIndex];
     const { pool } = player;
@@ -769,16 +812,18 @@ export class Actions extends Effects {
     this.emit('dilemma', { player: playerIndex });
   }
 
-  // Casts a card while something else resolves (CR 608.2g): timing rules do not apply and the card is cast from
-  // wherever it is. Without `pay` it is cast without paying its mana cost, so its X is 0 (CR 107.3b), but cost
-  // increases and additional costs are still paid (CR 601.2f); with `pay` it costs what casting it would, X and
-  // reductions included. `copy` casts the given new card as a copy, `any` lets mana of any type be spent,
-  // `exileAfter` and `bottom` send the card to exile or the bottom of its owner's library instead of a graveyard as
-  // it leaves the stack, and `add` is a cost that is not mana, paid with it ("by discarding a card rather than paying
-  // its mana cost"). The choices the cast needs (mode, targets, x, kicker, sacrifice) are asked as one "targets"
-  // decision that lists them as a cast option does. `cost` is paid in place of the mana cost (a miracle cost).
-  // Returns false when the card cannot be cast this way now. `otherwise` runs then, and when the player stops
-  // casting it at the targets question, which comes after castFree has returned.
+  /**
+   * Casts a card while something else resolves (CR 608.2g): timing rules do not apply and the card is cast from
+   * wherever it is. Without `pay` it is cast without paying its mana cost, so its X is 0 (CR 107.3b), but cost
+   * increases and additional costs are still paid (CR 601.2f); with `pay` it costs what casting it would, X and
+   * reductions included. `copy` casts the given new card as a copy, `any` lets mana of any type be spent,
+   * `exileAfter` and `bottom` send the card to exile or the bottom of its owner's library instead of a graveyard as
+   * it leaves the stack, and `add` is a cost that is not mana, paid with it ("by discarding a card rather than paying
+   * its mana cost"). The choices the cast needs (mode, targets, x, kicker, sacrifice) are asked as one "targets"
+   * decision that lists them as a cast option does. `cost` is paid in place of the mana cost (a miracle cost).
+   * Returns false when the card cannot be cast this way now. `otherwise` runs then, and when the player stops
+   * casting it at the targets question, which comes after castFree has returned.
+   */
   castFree(playerIndex: number, card: Card, options: FreeCast = {}) {
     const held = this.freeTerms(card, options);
     const option = this.castOption(playerIndex, card, undefined, undefined, undefined, undefined, held);
@@ -809,7 +854,9 @@ export class Actions extends Effects {
     return true;
   }
 
-  // Whether castFree could cast the card on these terms right now, for an effect that offers a choice of cards.
+  /**
+   * Whether castFree could cast the card on these terms right now, for an effect that offers a choice of cards.
+   */
   canCastNow(playerIndex: number, card: Card, options: FreeCast = {}) {
     return !!this.castOption(
       playerIndex,
@@ -838,7 +885,9 @@ export class Actions extends Effects {
     };
   }
 
-  // Printed activated abilities, then equip, then what the game's mechanics add.
+  /**
+   * Printed activated abilities, then equip, then what the game's mechanics add.
+   */
   abilities(permanent: Perm): Activated[] {
     const cardDef = this.defOf(permanent);
     const out = this.printedAbilities(permanent, cardDef);
@@ -875,7 +924,9 @@ export class Actions extends Effects {
     return out;
   }
 
-  // The activated abilities a card's definition gives the permanent: those printed, equip, and a mechanic's.
+  /**
+   * The activated abilities a card's definition gives the permanent: those printed, equip, and a mechanic's.
+   */
   protected printedAbilities(permanent: Perm, cardDef: CardDef): Activated[] {
     const out = [...cardDef.activated];
     if (cardDef.equip) {
@@ -962,8 +1013,10 @@ export class Actions extends Effects {
     return ability;
   }
 
-  // Whether an ability's further cost can still be paid once the mana is: a Treasure that is sacrificed for mana
-  // cannot also be the artifact the ability has its controller sacrifice.
+  /**
+   * Whether an ability's further cost can still be paid once the mana is: a Treasure that is sacrificed for mana
+   * cannot also be the artifact the ability has its controller sacrifice.
+   */
   protected affordable(
     playerIndex: number,
     permanent: Perm,
@@ -981,9 +1034,11 @@ export class Actions extends Effects {
     return can;
   }
 
-  // What the mana for an ability may be spent on, and whether creatures may be tapped to pay for it: "ability",
-  // "source:<type>" for each card type and subtype of its source, "kind:<kind>" for an equip, crew or other kind of
-  // ability, "artifact" when the source is an artifact, and "convoke".
+  /**
+   * What the mana for an ability may be spent on, and whether creatures may be tapped to pay for it: "ability",
+   * "source:<type>" for each card type and subtype of its source, "kind:<kind>" for an equip, crew or other kind of
+   * ability, "artifact" when the source is an artifact, and "convoke".
+   */
   protected abilityTag(permanent: Perm, ability: Activated) {
     const tags = [
       this.hasType(permanent, 'artifact') && 'artifact',
@@ -995,9 +1050,11 @@ export class Actions extends Effects {
     return tags.filter(Boolean).join(' ');
   }
 
-  // The same for an ability of a card in a hand, a graveyard or exile, read from the card: "ability",
-  // "source:<type>" for each card type and subtype it has, "artifact" when it is an artifact card, and
-  // "kind:<kind>" for cycling, ninjutsu or another kind of ability.
+  /**
+   * The same for an ability of a card in a hand, a graveyard or exile, read from the card: "ability",
+   * "source:<type>" for each card type and subtype it has, "artifact" when it is an artifact card, and
+   * "kind:<kind>" for cycling, ninjutsu or another kind of ability.
+   */
   cardAbilityTag(card: Card, kind?: string) {
     const cardDef = def(card.name);
     const tags = [
@@ -1009,8 +1066,10 @@ export class Actions extends Effects {
     return tags.filter(Boolean).join(' ');
   }
 
-  // The mana sources a player named to pay with, sent as "mana": permanent ids and "pool:<index>" for mana in
-  // their pool. Without it the engine chooses.
+  /**
+   * The mana sources a player named to pay with, sent as "mana": permanent ids and "pool:<index>" for mana in
+   * their pool. Without it the engine chooses.
+   */
   protected manaChoice(action: any): string[] | undefined {
     const { mana } = action;
     if (mana === undefined) {
@@ -1025,9 +1084,11 @@ export class Actions extends Effects {
     return mana;
   }
 
-  // The cheapest an ability can cost before its targets are chosen: with no target, or with any one candidate for
-  // its first target, as a reduction for "abilities that target this creature" needs. Legal actions list the
-  // ability when that much can be paid.
+  /**
+   * The cheapest an ability can cost before its targets are chosen: with no target, or with any one candidate for
+   * its first target, as a reduction for "abilities that target this creature" needs. Legal actions list the
+   * ability when that much can be paid.
+   */
   protected cheapestAbility(playerIndex: number, ability: Activated, holder: Perm | { card: Card }): Cost {
     const plain = this.abilityCost(playerIndex, ability, holder);
     if (!this.holders('h:abilityTax').size) {
@@ -1049,8 +1110,10 @@ export class Actions extends Effects {
     return best;
   }
 
-  // The X a player chose for an activated ability with {X} in its mana cost or in a cost that defines X, sent as
-  // "x"; 0 for any other ability.
+  /**
+   * The X a player chose for an activated ability with {X} in its mana cost or in a cost that defines X, sent as
+   * "x"; 0 for any other ability.
+   */
   protected abilityX(ability: Activated, action: any): number {
     if (!ability.cost.mana?.x && !ability.cost.extra?.definesX) {
       return 0;
@@ -1061,8 +1124,10 @@ export class Actions extends Effects {
     return action.x;
   }
 
-  // The keywords a spell resolves with: its own and those `spellKws` hooks give it ("Instant and sorcery spells you
-  // control have lifelink").
+  /**
+   * The keywords a spell resolves with: its own and those `spellKws` hooks give it ("Instant and sorcery spells you
+   * control have lifelink").
+   */
   protected spellKws(item: StackItem, cardDef?: CardDef) {
     const out = new Set([...(cardDef?.keywords ?? []), ...(item.kws ?? [])]);
     if (item.kind !== 'spell') {
@@ -1076,7 +1141,9 @@ export class Actions extends Effects {
     return out;
   }
 
-  // Abilities of cards that are in a hand, a graveyard or exile, such as "Discard this card:".
+  /**
+   * Abilities of cards that are in a hand, a graveyard or exile, such as "Discard this card:".
+   */
   protected cardAbilities(playerIndex: number) {
     const player = this.players[playerIndex];
     const out: { c: Card; zone: string; ab: Activated; ability: number }[] = (['hand', 'graveyard'] as const).flatMap(
@@ -1443,11 +1510,13 @@ export class Actions extends Effects {
     this.run(item.mode.effects, ctx);
   }
 
-  // One entry of a player's legal casts for this card, or undefined when it cannot be cast now. `routeCost` is the
-  // cost of a mechanic's own way of casting the card, which replaces any permission the player holds for it.
-  // `which` picks one of several permissions the card has, and is sent back as "permit"; a card in hand with no
-  // `which` is its ordinary cast. `known` is the player's permissions when the caller has them already, and `given`
-  // the terms to use instead of a permission's, as castFree has them.
+  /**
+   * One entry of a player's legal casts for this card, or undefined when it cannot be cast now. `routeCost` is the
+   * cost of a mechanic's own way of casting the card, which replaces any permission the player holds for it.
+   * `which` picks one of several permissions the card has, and is sent back as "permit"; a card in hand with no
+   * `which` is its ordinary cast. `known` is the player's permissions when the caller has them already, and `given`
+   * the terms to use instead of a permission's, as castFree has them.
+   */
   protected castOption(
     playerIndex: number,
     card: Card,
@@ -1756,7 +1825,9 @@ export class Actions extends Effects {
     return out;
   }
 
-  // An ability's modes as legal actions list them, before its X is known (see unpicked).
+  /**
+   * An ability's modes as legal actions list them, before its X is known (see unpicked).
+   */
   protected unpickedAll(modes: Mode[], ctrl: number, source: string | undefined, most: boolean) {
     return modes.map(mode => this.unpicked(mode, ctrl, source, {}, most));
   }

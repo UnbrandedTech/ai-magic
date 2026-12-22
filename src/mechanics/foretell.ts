@@ -9,7 +9,9 @@ const FLAG = 'foretell';
 const COSTS = new WeakMap<CardDef, Cost>();
 const PRICE = parseCost('{2}');
 
-// Marks a card as having foretell with this cost.
+/**
+ * Marks a card as having foretell with this cost.
+ */
 export const withForetell = (cardDef: CardDef, cost: string) => {
   COSTS.set(cardDef, parseCost(cost));
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];

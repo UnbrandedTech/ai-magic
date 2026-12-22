@@ -1,10 +1,17 @@
+/**
+ * The list that a hand, a library, a graveyard or exile is kept in.
+ *
+ * @module
+ */
 import type { Card, Player } from './types.ts';
 
-// A player's hand, library, graveyard or exile. Every card put into one becomes a new object (CR 400.7), however it
-// is put there, so the zone-change stamp needs no help from the many places that move cards. A list made from one
-// with filter, map or splice is a plain array, and a player's zone that is assigned a plain array wraps it again
-// (see keepZones), which stamps nothing, since no card moved.
-// ponytail: assigning a zone a list with cards that were not in it misses their stamp; push them instead.
+/**
+ * A player's hand, library, graveyard or exile. Every card put into one becomes a new object (CR 400.7), however it
+ * is put there, so the zone-change stamp needs no help from the many places that move cards. A list made from one
+ * with filter, map or splice is a plain array, and a player's zone that is assigned a plain array wraps it again
+ * (see keepZones), which stamps nothing, since no card moved.
+ * ponytail: assigning a zone a list with cards that were not in it misses their stamp; push them instead.
+ */
 export class ZoneList extends Array<Card> {
   static get [Symbol.species]() {
     return Array;
@@ -17,10 +24,14 @@ export class ZoneList extends Array<Card> {
     }
   }
 
-  // Where a card was when it was last cut out of a zone, for one that turns out to stay there (see Zones.settle).
+  /**
+   * Where a card was when it was last cut out of a zone, for one that turns out to stay there (see Zones.settle).
+   */
   private static cutFrom = new WeakMap<Card, { list: ZoneList; at: number; zc: number }>();
 
-  // Puts a card that is in no zone back where it was cut from, as the object it was; nothing if it has moved since.
+  /**
+   * Puts a card that is in no zone back where it was cut from, as the object it was; nothing if it has moved since.
+   */
   static restore(card: Card) {
     const was = ZoneList.cutFrom.get(card);
     if (was && was.zc === (card.zc ?? 0)) {
@@ -59,7 +70,9 @@ export class ZoneList extends Array<Card> {
     return this.cut(gone, start);
   }
 }
-// Makes each zone of a player a ZoneList, now and whenever the zone is assigned a new list.
+/**
+ * Makes each zone of a player a ZoneList, now and whenever the zone is assigned a new list.
+ */
 export function keepZones(player: Player) {
   for (const name of ['hand', 'library', 'graveyard', 'exile'] as const) {
     let list = ZoneList.from(player[name]);

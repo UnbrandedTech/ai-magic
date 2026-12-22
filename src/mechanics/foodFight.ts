@@ -8,7 +8,9 @@ const FLAG = 'foodFight';
 const NAME = 'Food Fight';
 let granted: Activated | undefined;
 
-// Marks the card and records the wording of the ability it gives, taken from the card's own text.
+/**
+ * Marks the card and records the wording of the ability it gives, taken from the card's own text.
+ */
 export const withFoodFight = (cardDef: CardDef, text: string) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
   granted = {

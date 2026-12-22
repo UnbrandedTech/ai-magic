@@ -19,9 +19,11 @@ export const minus: Mechanic = {
   },
 };
 
-// Blight N (a keyword action of Lorwyn Eclipsed): the player puts N -1/-1 counters on a creature they control.
-// `then` receives the creature, and is not called when the player controls no creature.
-// The creatures a player could put -1/-1 counters on to blight, which a cost that blights must have (CR 118.3).
+/**
+ * Blight N (a keyword action of Lorwyn Eclipsed): the player puts N -1/-1 counters on a creature they control.
+ * `then` receives the creature, and is not called when the player controls no creature.
+ * The creatures a player could put -1/-1 counters on to blight, which a cost that blights must have (CR 118.3).
+ */
 export const blightable = (game: any, playerIndex: number) =>
   game.battlefield.filter(
     (permanent: any) =>

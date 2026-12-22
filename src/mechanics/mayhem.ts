@@ -6,10 +6,12 @@ import type { Card } from '../engine/types.ts';
 
 const FLAG = 'mayhem';
 
-// Marks a card as having mayhem. A land has no mayhem cost and is played, not cast.
-// ponytail: the card learns of its discard from the engine's "discarded" event, which game.discardCards sends.
-// Effects that move a card from hand to graveyard by other means (the rummage op, a discard paid as a cost) do
-// not send it, so mayhem does not see those discards; route them through discardCards and it will.
+/**
+ * Marks a card as having mayhem. A land has no mayhem cost and is played, not cast.
+ * ponytail: the card learns of its discard from the engine's "discarded" event, which game.discardCards sends.
+ * Effects that move a card from hand to graveyard by other means (the rummage op, a discard paid as a cost) do
+ * not send it, so mayhem does not see those discards; route them through discardCards and it will.
+ */
 export const withMayhem = (cardDef: CardDef, cost?: string) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
   const before = cardDef.h?.onCast;
@@ -44,9 +46,13 @@ export const withMayhem = (cardDef: CardDef, cost?: string) => {
     },
   });
 };
-// Whether this spell's mayhem cost was paid.
+/**
+ * Whether this spell's mayhem cost was paid.
+ */
 export const mayhemPaid = (ctx: any): boolean => !!ctx.item?.mayhem;
-// Whether this land card was discarded this turn, which is when mayhem lets it be played from the graveyard.
+/**
+ * Whether this land card was discarded this turn, which is when mayhem lets it be played from the graveyard.
+ */
 export const mayhemTurn = (game: any, card: Card): boolean => game.mayhem?.[card.id] === game.turn;
 
 export const mayhem: Mechanic = {

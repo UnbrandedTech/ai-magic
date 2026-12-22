@@ -6,8 +6,10 @@ import type { DeckList } from './match.ts';
 
 const DIR = new URL('../decks/gauntlet/', import.meta.url);
 
-// Reads a decklist in the usual text form. Lines that are blank, a comment, or a "Sideboard" heading are skipped,
-// and so is everything after the heading, because a match plays the main deck only.
+/**
+ * Reads a decklist in the usual text form. Lines that are blank, a comment, or a "Sideboard" heading are skipped,
+ * and so is everything after the heading, because a match plays the main deck only.
+ */
 export function readDeck(text: string): DeckList {
   const list: DeckList = [];
   for (const line of text.split('\n').map(row => row.trim())) {

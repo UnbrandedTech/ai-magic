@@ -37,9 +37,11 @@ const join = (parts: Mode[]): Mode => {
   return { text: parts.map(part => part.text).join(' '), targets, effects };
 };
 
-// Gives a card its spree modes, in printed order. The spell's modes become every non-empty combination of them.
-// `distinct` marks a mode whose targets are one phrase such as "two target creatures", so its slots share a group
-// and the same object cannot fill two of them.
+/**
+ * Gives a card its spree modes, in printed order. The spell's modes become every non-empty combination of them.
+ * `distinct` marks a mode whose targets are one phrase such as "two target creatures", so its slots share a group
+ * and the same object cannot fill two of them.
+ */
 export const withSpree = (cardDef: CardDef, parts: { cost: string; mode: Mode; distinct?: boolean }[]) => {
   const modes: Mode[] = [];
   const grouped = parts.map(({ mode, distinct }, i) =>
@@ -59,7 +61,9 @@ export const withSpree = (cardDef: CardDef, parts: { cost: string; mode: Mode; d
   }
   Object.assign(cardDef, { modes, flags: [...(cardDef.flags ?? []), FLAG] });
 };
-// Which of the card's printed modes a spell on the stack was cast with, as their positions on the card.
+/**
+ * Which of the card's printed modes a spell on the stack was cast with, as their positions on the card.
+ */
 export const chosenModes = (mode: Mode): number[] => CHOSEN.get(mode) ?? [];
 
 // What the spell costs through the permission it is being cast with, before the spree costs.

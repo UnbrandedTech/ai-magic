@@ -1,4 +1,8 @@
-// Carrying out card effects, and putting triggered abilities (ward included) on the stack.
+/**
+ * Carrying out card effects, and putting triggered abilities (ward included) on the stack.
+ *
+ * @module
+ */
 import { type Activated, type Boost, type CardDef, def, type Effect, type Mode } from '../cards.ts';
 import { derive } from './gameState.ts';
 import { MECHANICS } from './mechanics.ts';
@@ -15,8 +19,10 @@ import {
 } from './types.ts';
 import { type EnterEntry, type Source, Zones } from './zones.ts';
 
-// The exceptions of a copy effect (CR 707.9): any part of the card in place of what the copy would have, and in
-// `also` what it has in addition to the copied types, subtypes, keywords and abilities.
+/**
+ * The exceptions of a copy effect (CR 707.9): any part of the card in place of what the copy would have, and in
+ * `also` what it has in addition to the copied types, subtypes, keywords and abilities.
+ */
 export type CopyExcept = Partial<CardDef> & {
   also?: Partial<Pick<CardDef, 'types' | 'subtypes' | 'keywords' | 'triggers' | 'activated'>>;
 };
@@ -28,13 +34,17 @@ export class Effects extends Zones {
     this.queue.unshift(...effects.map(effect => () => this.exec(effect, ctx)));
   }
 
-  // What deals the damage of a resolving spell or ability: the permanent whose ability it is, as it last existed if it
-  // has left the battlefield (CR 608.2h), or the card of the spell. Every effect that deals damage passes this on.
+  /**
+   * What deals the damage of a resolving spell or ability: the permanent whose ability it is, as it last existed if it
+   * has left the battlefield (CR 608.2h), or the card of the spell. Every effect that deals damage passes this on.
+   */
   dealer(ctx: Ctx): Source | undefined {
     return this.perm(ctx.source) ?? this.lki(ctx.source) ?? (ctx.item?.card ? this.spellDef(ctx.item) : undefined);
   }
 
-  // The different permanents in these target slots.
+  /**
+   * The different permanents in these target slots.
+   */
   protected slotPerms(slots: number[], ctx: Ctx) {
     return [...new Set(slots.map(i => this.perm(ctx.targets[i])))].filter(permanent => !!permanent);
   }
@@ -651,7 +661,9 @@ export class Effects extends Zones {
     );
   }
 
-  // Empower Jace N: N loyalty counters on a Jace token you control, creating the token first if you have none.
+  /**
+   * Empower Jace N: N loyalty counters on a Jace token you control, creating the token first if you have none.
+   */
   empower(playerIndex: number, n: number) {
     const jace =
       this.battlefield.find(
@@ -666,10 +678,12 @@ export class Effects extends Zones {
     );
   }
 
-  // Asks for cards from a list and hands back the cards chosen. With nothing to choose from it answers at once.
-  // CR 701.22: the player looks at the top n cards of their library, puts any number of them on the bottom in any
-  // order and the rest back on top in any order; `then` runs once they are down. Every card that scries comes here,
-  // so that "whenever you scry" sees it.
+  /**
+   * Asks for cards from a list and hands back the cards chosen. With nothing to choose from it answers at once.
+   * CR 701.22: the player looks at the top n cards of their library, puts any number of them on the bottom in any
+   * order and the rest back on top in any order; `then` runs once they are down. Every card that scries comes here,
+   * so that "whenever you scry" sees it.
+   */
   scry(playerIndex: number, n: number, then: () => void = () => {}) {
     const top = this.players[playerIndex].library.slice(0, Math.max(0, n));
     // Asked although every card must be listed, since the order is the choice; one card needs no order.
@@ -760,8 +774,10 @@ export class Effects extends Zones {
     );
   }
 
-  // Exiles cards face down from wherever they are (CR 406.3): only the `lookers` may see what they are. Playing
-  // one still needs a grant, which lasts while the card stays in exile.
+  /**
+   * Exiles cards face down from wherever they are (CR 406.3): only the `lookers` may see what they are. Playing
+   * one still needs a grant, which lasts while the card stays in exile.
+   */
   exileFaceDown(cards: Card[], lookers: number[] = []) {
     let n = 0;
     for (const card of cards) {
@@ -777,9 +793,11 @@ export class Effects extends Zones {
     }
   }
 
-  // A card in a graveyard gains an activated ability that the player may activate, until `until(game)` is true
-  // (embalm given for a turn, say) or the card leaves the graveyard. Its index follows the card's own graveyard
-  // abilities.
+  /**
+   * A card in a graveyard gains an activated ability that the player may activate, until `until(game)` is true
+   * (embalm given for a turn, say) or the card leaves the graveyard. Its index follows the card's own graveyard
+   * abilities.
+   */
   giveCardAbility(card: Card, ability: Activated, playerIndex: number, until?: (game: any) => boolean) {
     this.gyAbs.set(card.id, [...(this.gyAbs.get(card.id) ?? []), { by: playerIndex, ab: ability, until }]);
   }
@@ -808,11 +826,13 @@ export class Effects extends Zones {
     this.delayed.push({ at: 'end', ctrl, name, text, fn, yours });
   }
 
-  // Every token is created here (CR 111.2), so the replacements of token creation (Hooks.tokens) see every event:
-  // one event creates every token in `specs` together, and the player counts it in `tokenEvents` for "the first time
-  // you would create tokens each turn". Returns the tokens made, in a list that fills up later when a question has to
-  // be answered first (about the replacements, or one a token asks as it enters); `then` is called with it once the
-  // replacements are settled and every token has entered or is waiting on its own question.
+  /**
+   * Every token is created here (CR 111.2), so the replacements of token creation (Hooks.tokens) see every event:
+   * one event creates every token in `specs` together, and the player counts it in `tokenEvents` for "the first time
+   * you would create tokens each turn". Returns the tokens made, in a list that fills up later when a question has to
+   * be answered first (about the replacements, or one a token asks as it enters); `then` is called with it once the
+   * replacements are settled and every token has entered or is waiting on its own question.
+   */
   createTokens(ctrl: number, specs: TokenSpec[], then?: (made: Perm[]) => void): Perm[] {
     const made: Perm[] = [];
     const wanted = specs.filter(spec => spec.n > 0);
@@ -828,10 +848,12 @@ export class Effects extends Zones {
     return made;
   }
 
-  // The replacements that apply to a token event, each once (CR 614.5): one alone is applied, and when several
-  // apply and the order changes what is made, the player chooses which comes first, then again among the rest.
-  // ponytail: whether the order matters is judged by applying the rest in battlefield order after each first choice,
-  // which is exact for two replacements; with three or more a player may be asked when it makes no difference.
+  /**
+   * The replacements that apply to a token event, each once (CR 614.5): one alone is applied, and when several
+   * apply and the order changes what is made, the player chooses which comes first, then again among the rest.
+   * ponytail: whether the order matters is judged by applying the rest in battlefield order after each first choice,
+   * which is exact for two replacements; with three or more a player may be asked when it makes no difference.
+   */
   protected replaceTokens(ctrl: number, specs: TokenSpec[], applied: Perm[], done: (specs: TokenSpec[]) => void) {
     const open = (now: TokenSpec[], used: Perm[]) =>
       [...this.holders('h:tokens')]
@@ -893,7 +915,9 @@ export class Effects extends Zones {
     );
   }
 
-  // The name of the definition a token of this spec is made from: its own, or that of what it copies.
+  /**
+   * The name of the definition a token of this spec is made from: its own, or that of what it copies.
+   */
   protected specName(spec: TokenSpec): string {
     const of = spec.copyOf;
     if (of === undefined) {
@@ -905,15 +929,19 @@ export class Effects extends Zones {
     return of.face ?? of.as ?? of.card.name;
   }
 
-  // The card types a token of this spec would have: its definition's, or those its copy exceptions give it.
+  /**
+   * The card types a token of this spec would have: its definition's, or those its copy exceptions give it.
+   */
   tokenTypes(spec: TokenSpec): string[] {
     const name = this.specName(spec);
     return [...(spec.except?.types ?? def(name).types), ...(spec.except?.also?.types ?? [])];
   }
 
-  // One token of the spec as it enters the battlefield; see copyToken for what a copy has. It joins `made` once it has
-  // entered, which for a token that asks a question as it enters is once that is answered, and then its spec's own
-  // `afterEntering` sees it.
+  /**
+   * One token of the spec as it enters the battlefield; see copyToken for what a copy has. It joins `made` once it has
+   * entered, which for a token that asks a question as it enters is once that is answered, and then its spec's own
+   * `afterEntering` sees it.
+   */
   protected tokenEntry(ctrl: number, spec: TokenSpec, made: Perm[]): EnterEntry {
     const of = spec.copyOf;
     const name = this.specName(spec);
@@ -943,8 +971,10 @@ export class Effects extends Zones {
     };
   }
 
-  // A triggered ability an effect sets up that lasts through turn `until` (this turn without one). With modes it
-  // takes targets like any other trigger; a test may narrow the events it answers.
+  /**
+   * A triggered ability an effect sets up that lasts through turn `until` (this turn without one). With modes it
+   * takes targets like any other trigger; a test may narrow the events it answers.
+   */
   whenever(
     ctrl: number,
     name: string,
@@ -999,8 +1029,10 @@ export class Effects extends Zones {
     }
   }
 
-  // The permanent's controller changes. `controlChanged` names the permanent, the player who controlled it (`from`)
-  // and the one who does now (`to`, and `player`).
+  /**
+   * The permanent's controller changes. `controlChanged` names the permanent, the player who controlled it (`from`)
+   * and the one who does now (`to`, and `player`).
+   */
   protected changeControl(permanent: Perm, playerIndex: number, how = '') {
     const was = permanent.ctrl;
     permanent.ctrl = playerIndex;
@@ -1013,11 +1045,13 @@ export class Effects extends Zones {
     this.emit('controlChanged', { perm: permanent, from: was, to: playerIndex, player: playerIndex });
   }
 
-  // CR 611.2b and 613.1b: a control-changing effect with a duration. The player controls the permanent until
-  // `until(game)` is true, as long as no later control effect says otherwise; then the one before it applies again.
-  // An effect that lasts while its controller keeps some permanent passes lostControl(game, permanent) from src/sets/shared, and one
-  // that lasts while an Aura stays attached passes a test of the Aura's `attached`. A permanent's `control` hook is
-  // the static kind, as an Aura that steals its creature has, whose timestamp is when its source entered.
+  /**
+   * CR 611.2b and 613.1b: a control-changing effect with a duration. The player controls the permanent until
+   * `until(game)` is true, as long as no later control effect says otherwise; then the one before it applies again.
+   * An effect that lasts while its controller keeps some permanent passes lostControl(game, permanent) from src/sets/shared, and one
+   * that lasts while an Aura stays attached passes a test of the Aura's `attached`. A permanent's `control` hook is
+   * the static kind, as an Aura that steals its creature has, whose timestamp is when its source entered.
+   */
   controlFor(permanent: Perm, playerIndex: number, until: (game: any) => boolean) {
     if (!this.here(permanent)) {
       return;
@@ -1029,7 +1063,9 @@ export class Effects extends Zones {
   }
 
   protected controlled = new Set<Perm>();
-  // Applies the control effects with a duration and the `control` hooks; true when a controller changed.
+  /**
+   * Applies the control effects with a duration and the `control` hooks; true when a controller changed.
+   */
   protected controlEffects() {
     const givers = this.holders('h:control');
     if (!this.controlled.size && !givers.size) {
@@ -1077,19 +1113,23 @@ export class Effects extends Zones {
   // spell becomes a token as it resolves. There are three ways to get one: copy a spell that is on the stack
   // (copySpell), cast a copy of a card (castFree with copy), and make a token copy of a permanent (copyToken).
 
-  // CR 707.10: the copy is put on the stack without being cast, so nothing that watches for a cast sees it. It
-  // keeps the original's mode, X and kicker, and its controller may choose new targets.
-  // `except` is what the copy of a permanent spell is besides, as the token it becomes: { legendary: false }
-  // for "except the copy isn't legendary", { kws: ['haste'] } for "it gains haste".
+  /**
+   * CR 707.10: the copy is put on the stack without being cast, so nothing that watches for a cast sees it. It
+   * keeps the original's mode, X and kicker, and its controller may choose new targets.
+   * `except` is what the copy of a permanent spell is besides, as the token it becomes: { legendary: false }
+   * for "except the copy isn't legendary", { kws: ['haste'] } for "it gains haste".
+   */
   copySpell(item: StackItem, playerIndex: number, except?: Partial<Boost>) {
     return this.copyItem(item, playerIndex, { except });
   }
 
-  // A copy of a spell or of an activated or triggered ability on the stack (CR 707.10), controlled by the player. A
-  // copy of an ability keeps its source, the event that triggered it, what was paid, its X and how it divides; like
-  // any copy it is put on the stack without being cast or activated, so nothing that watches for those sees it.
-  // Its controller may choose new targets unless `newTargets` is false. An item marked uncopiable is not copied,
-  // and the result is undefined then.
+  /**
+   * A copy of a spell or of an activated or triggered ability on the stack (CR 707.10), controlled by the player. A
+   * copy of an ability keeps its source, the event that triggered it, what was paid, its X and how it divides; like
+   * any copy it is put on the stack without being cast or activated, so nothing that watches for those sees it.
+   * Its controller may choose new targets unless `newTargets` is false. An item marked uncopiable is not copied,
+   * and the result is undefined then.
+   */
   copyItem(item: StackItem, playerIndex: number, options: { newTargets?: boolean; except?: Partial<Boost> } = {}) {
     if (item.uncopiable) {
       return undefined;
@@ -1140,11 +1180,13 @@ export class Effects extends Zones {
     return copy;
   }
 
-  // CR 115.7: the player changes the target of a spell or ability on the stack. With `single` it is one that has a
-  // single target, which must change to another legal target if there is one (CR 115.7a); otherwise the player may
-  // choose new targets for any of its slots. The new targets must be legal for the item as its own controller would
-  // choose them; an answer that is illegal or changes nothing leaves the targets as they were. Ward triggers for
-  // what becomes a target.
+  /**
+   * CR 115.7: the player changes the target of a spell or ability on the stack. With `single` it is one that has a
+   * single target, which must change to another legal target if there is one (CR 115.7a); otherwise the player may
+   * choose new targets for any of its slots. The new targets must be legal for the item as its own controller would
+   * choose them; an answer that is illegal or changes nothing leaves the targets as they were. Ward triggers for
+   * what becomes a target.
+   */
   retarget(item: StackItem, playerIndex: number, options: { single?: boolean } = {}) {
     if (!this.stack.includes(item) || !item.mode.targets.length) {
       return;
@@ -1205,9 +1247,11 @@ export class Effects extends Zones {
     });
   }
 
-  // Where the card of a spell that leaves the stack goes when it would go to a graveyard: exile or the bottom of its
-  // owner's library when the way it was cast says so, and its owner's graveyard otherwise. `cause` is the player
-  // whose effect moved it, if one did.
+  /**
+   * Where the card of a spell that leaves the stack goes when it would go to a graveyard: exile or the bottom of its
+   * owner's library when the way it was cast says so, and its owner's graveyard otherwise. `cause` is the player
+   * whose effect moved it, if one did.
+   */
   protected offStack(item: StackItem, cause?: number) {
     const card = item.card!;
     if (item.exileAfter) {
@@ -1219,10 +1263,12 @@ export class Effects extends Zones {
     }
   }
 
-  // "You may cast any number of spells with total mana value N or less from among them without paying their mana
-  // costs": asks for one card at a time until the player stops or nothing more fits. `copy` casts copies of the
-  // cards and leaves the cards where they are, and the other options are castFree's: with `pay` each is cast for
-  // its cost.
+  /**
+   * "You may cast any number of spells with total mana value N or less from among them without paying their mana
+   * costs": asks for one card at a time until the player stops or nothing more fits. `copy` casts copies of the
+   * cards and leaves the cards where they are, and the other options are castFree's: with `pay` each is cast for
+   * its cost.
+   */
   castAmong(
     playerIndex: number,
     cards: Card[],
@@ -1255,12 +1301,14 @@ export class Effects extends Zones {
     );
   }
 
-  // A token that is a copy of a card or permanent. `extra` holds the "except" clause: `except` takes any part of
-  // the card (see CopyExcept), which a copy of the token copies too, and `counters` are put on it as it enters.
-  // Returns the first token made; replacements of token creation may make more, or other tokens beside it.
-  // The return is undefined when a player has to answer a question before the token enters (the order of token
-  // replacements, or a clone's choice as it enters), so an effect that does something to the token passes `each`,
-  // which is called with every token as it enters, however late and however many.
+  /**
+   * A token that is a copy of a card or permanent. `extra` holds the "except" clause: `except` takes any part of
+   * the card (see CopyExcept), which a copy of the token copies too, and `counters` are put on it as it enters.
+   * Returns the first token made; replacements of token creation may make more, or other tokens beside it.
+   * The return is undefined when a player has to answer a question before the token enters (the order of token
+   * replacements, or a clone's choice as it enters), so an effect that does something to the token passes `each`,
+   * which is called with every token as it enters, however late and however many.
+   */
   copyToken(
     of: Perm | string,
     ctrl: number,
@@ -1276,8 +1324,10 @@ export class Effects extends Zones {
     return this.createTokens(ctrl, [{ copyOf: of, n: 1, ...extra, ...(each && { opts: { afterEntering: each } }) }])[0];
   }
 
-  // CR 707.9: a card's copiable values with exceptions, as a definition of its own that a permanent can be a copy
-  // of. Returns the name to find it under; a copy of a permanent that is a copy of it gets the exceptions too.
+  /**
+   * CR 707.9: a card's copiable values with exceptions, as a definition of its own that a permanent can be a copy
+   * of. Returns the name to find it under; a copy of a permanent that is a copy of it gets the exceptions too.
+   */
   copyDef(name: string, except: CopyExcept): string {
     const base = def(name);
     const { also = {}, ...over } = except;
@@ -1292,12 +1342,14 @@ export class Effects extends Zones {
     return derive(made);
   }
 
-  // CR 707.2 and 611.2: the permanent becomes a copy of a card (by name: a card in a graveyard or in exile, or the
-  // face a spell was cast as) or of another permanent, with `except` (see CopyExcept), until `until` is true or,
-  // without one, for as long as it stays on the battlefield. The latest copy effect wins, and when it ends the one
-  // before it shows again (CR 613.7). A copied permanent's own exceptions come with it.
-  // ponytail: the exceptions this permanent entered with are kept while it is a copy of something else; hide them
-  // too if a card that entered as a copy ever becomes a copy of another card.
+  /**
+   * CR 707.2 and 611.2: the permanent becomes a copy of a card (by name: a card in a graveyard or in exile, or the
+   * face a spell was cast as) or of another permanent, with `except` (see CopyExcept), until `until` is true or,
+   * without one, for as long as it stays on the battlefield. The latest copy effect wins, and when it ends the one
+   * before it shows again (CR 613.7). A copied permanent's own exceptions come with it.
+   * ponytail: the exceptions this permanent entered with are kept while it is a copy of something else; hide them
+   * too if a card that entered as a copy ever becomes a copy of another card.
+   */
   becomeCopy(
     permanent: Perm,
     of: Perm | string,
@@ -1335,7 +1387,9 @@ export class Effects extends Zones {
     }
   }
 
-  // Ends the copy effects whose time is up. It runs with the state-based actions and as each turn begins.
+  /**
+   * Ends the copy effects whose time is up. It runs with the state-based actions and as each turn begins.
+   */
   protected copiesEnd() {
     for (const permanent of [...this.copied]) {
       if (!this.here(permanent)) {
@@ -1357,7 +1411,9 @@ export class Effects extends Zones {
     }
   }
 
-  // Assimilate: the card enters under your control with a +1/+1 counter as a Borg artifact creature.
+  /**
+   * Assimilate: the card enters under your control with a +1/+1 counter as a Borg artifact creature.
+   */
   assimilate(card: Card, ctrl: number) {
     if (!this.take(card)) {
       return undefined;
@@ -1365,8 +1421,10 @@ export class Effects extends Zones {
     return this.enter(card, ctrl, { counters: { '+1/+1': 1 }, perma: [{ subs: ['Borg'], add: ['artifact'] }] });
   }
 
-  // CR 701.44: explore. The `explore` hooks may replace it first, each once (CR 614.5). Then `explored` { perm,
-  // card, land } follows: the card revealed (undefined when the library was empty) and whether it was a land.
+  /**
+   * CR 701.44: explore. The `explore` hooks may replace it first, each once (CR 614.5). Then `explored` { perm,
+   * card, land } follows: the card revealed (undefined when the library was empty) and whether it was a land.
+   */
   explore(permanent: Perm, applied: Perm[] = []) {
     for (const source of [...this.holders('h:explore')]) {
       if (applied.includes(source)) {
@@ -1406,7 +1464,9 @@ export class Effects extends Zones {
     );
   }
 
-  // Exiles cards from the top of a library until one passes the test. Returns that card and the others.
+  /**
+   * Exiles cards from the top of a library until one passes the test. Returns that card and the others.
+   */
   digUntil(playerIndex: number, test: (cardDef: any) => boolean, count = 1) {
     const player = this.players[playerIndex];
     const hit: Card[] = [];
@@ -1422,7 +1482,9 @@ export class Effects extends Zones {
     this.players[playerIndex].library.push(...this.shuffle(cards));
   }
 
-  // "You may pay {1}. If you do, draw a card." The cost may be mana, life, a sacrifice, a discard or an exiled card.
+  /**
+   * "You may pay {1}. If you do, draw a card." The cost may be mana, life, a sacrifice, a discard or an exiled card.
+   */
   protected ifDo(effect: Effect, ctx: Ctx) {
     const me = ctx.ctrl;
     const player = this.players[me];
@@ -1577,11 +1639,13 @@ export class Effects extends Zones {
     );
   }
 
-  // CR 702.21a: when a permanent with ward becomes the target of an opponent's spell or ability, a trigger goes on
-  // the stack above it that counters it unless that opponent pays the ward cost. Each instance of ward triggers on
-  // its own (see ward), unless a `noWard` hook says that permanent's ward abilities don't trigger.
-  // Each permanent that becomes a target raises `targeted` { perm, by, item }, each player `playerTargeted`
-  // { player, by, item }, and each spell `spellTargeted` { item, by }; `by` controls what targets them.
+  /**
+   * CR 702.21a: when a permanent with ward becomes the target of an opponent's spell or ability, a trigger goes on
+   * the stack above it that counters it unless that opponent pays the ward cost. Each instance of ward triggers on
+   * its own (see ward), unless a `noWard` hook says that permanent's ward abilities don't trigger.
+   * Each permanent that becomes a target raises `targeted` { perm, by, item }, each player `playerTargeted`
+   * { player, by, item }, and each spell `spellTargeted` { item, by }; `by` controls what targets them.
+   */
   protected wardTriggers(item: StackItem) {
     if (!item.uncast) {
       this.crime(item);
@@ -1640,9 +1704,11 @@ export class Effects extends Zones {
     }
   }
 
-  // CR 700.13: a player commits a crime as they cast a spell, activate an ability or put a triggered ability on the
-  // stack that targets an opponent, something an opponent controls or a card in an opponent's graveyard. The
-  // `crime` event names the player, and `crimes` counts them for the turn.
+  /**
+   * CR 700.13: a player commits a crime as they cast a spell, activate an ability or put a triggered ability on the
+   * stack that targets an opponent, something an opponent controls or a card in an opponent's graveyard. The
+   * `crime` event names the player, and `crimes` counts them for the turn.
+   */
   protected crime(item: StackItem) {
     const opp = 1 - item.ctrl;
     const crooked = item.targets.some(
@@ -1660,10 +1726,12 @@ export class Effects extends Zones {
     this.emit('crime', { player: item.ctrl, item });
   }
 
-  // A mode whose number of targets is worked out as it is put on the stack (see Mode's `slots`): that many slots like
-  // its first target, which cannot share a target with each other, then its other targets. `x` is the X of a spell
-  // or an activated ability, and `source` and `aim` say who is choosing, for 'candidates'. Any other mode is
-  // returned as it is.
+  /**
+   * A mode whose number of targets is worked out as it is put on the stack (see Mode's `slots`): that many slots like
+   * its first target, which cannot share a target with each other, then its other targets. `x` is the X of a spell
+   * or an activated ability, and `source` and `aim` say who is choosing, for 'candidates'. Any other mode is
+   * returned as it is.
+   */
   protected slotted(
     mode: Mode,
     self: Perm | undefined,
@@ -1688,11 +1756,13 @@ export class Effects extends Zones {
     };
   }
 
-  // The same mode before its X is known, as legal actions show it: with as many slots as there are different
-  // candidates when the slots follow X (`most`), and with none when they ask for X = 0, so a spell or ability is
-  // never hidden for want of targets an X it need not choose would take.
-  // ponytail: the slots shown are the most an X could fill, whether or not that X can be paid; the cast or
-  // activation checks what is paid.
+  /**
+   * The same mode before its X is known, as legal actions show it: with as many slots as there are different
+   * candidates when the slots follow X (`most`), and with none when they ask for X = 0, so a spell or ability is
+   * never hidden for want of targets an X it need not choose would take.
+   * ponytail: the slots shown are the most an X could fill, whether or not that X can be paid; the cast or
+   * activation checks what is paid.
+   */
   protected unpicked(mode: Mode, ctrl: number, source: string | undefined, aim: Aim, most: boolean): Mode {
     if (!mode.slotsFromX) {
       return this.slotted(mode, this.perm(source), ctrl, aim.ev, aim.x, source, aim);

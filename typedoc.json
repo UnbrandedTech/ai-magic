@@ -1,0 +1,19 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "AI Magic",
+  "entryPoints": ["src/sets/shared/*.ts", "src/cards.ts", "src/engine.ts", "src/engine/*.ts", "src/sets.ts"],
+  "exclude": ["src/sets/shared/index.ts"],
+  "projectDocuments": ["docs/building-cards.md", "docs/how-it-works.md"],
+  "readme": "docs/README.md",
+  "out": "site",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "gitRevision": "main",
+  "navigationLinks": {
+    "GitHub": "https://github.com/UnbrandedTech/ai-magic"
+  },
+  "searchInDocuments": true,
+  "ignoredHighlightLanguages": ["mermaid"],
+  "customJs": "docs/mermaid.js",
+  "treatWarningsAsErrors": true
+}

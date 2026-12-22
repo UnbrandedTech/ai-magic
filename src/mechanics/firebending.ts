@@ -7,8 +7,10 @@ import type { Perm } from '../engine/types.ts';
 type Game = any;
 type Amount = number | ((game: Game, permanent: Perm) => number);
 
-// The engine empties every mana pool as each step ends. This remembers the firebending mana a player has not spent
-// and puts it back as each later step of the same combat begins.
+/**
+ * The engine empties every mana pool as each step ends. This remembers the firebending mana a player has not spent
+ * and puts it back as each later step of the same combat begins.
+ */
 interface Kept {
   turn: number;
   key: string;
@@ -18,7 +20,9 @@ const KEPT = new WeakMap<object, Kept>();
 const COMBAT = ['declareAttackers', 'declareBlockers', 'combatDamage', 'endCombat'];
 const keyOf = (game: Game) => `${game.step}:${game.fsStage}`;
 
-// Adds N red mana that lasts until end of combat. Outside combat it is ordinary mana, gone when the step ends.
+/**
+ * Adds N red mana that lasts until end of combat. Outside combat it is ordinary mana, gone when the step ends.
+ */
 export const fireMana = (game: Game, playerIndex: number, n: number) => {
   if (n <= 0) {
     return;
@@ -38,7 +42,9 @@ export const fireMana = (game: Game, playerIndex: number, n: number) => {
   game.emit('firebend', { player: playerIndex, n });
 };
 
-// The trigger a creature with firebending has. `n` may depend on the game, as with "firebending X".
+/**
+ * The trigger a creature with firebending has. `n` may depend on the game, as with "firebending X".
+ */
 export const fireTrigger = (text: string, n: Amount, when?: Trigger['when']): Trigger => {
   const mode: Mode = {
     text,
@@ -62,7 +68,9 @@ export const fireTrigger = (text: string, n: Amount, when?: Trigger['when']): Tr
   return { on: 'attacks', modes: [mode], ...(when && { when }) };
 };
 
-// Gives a card firebending N. The card's own line of text is shown for the trigger.
+/**
+ * Gives a card firebending N. The card's own line of text is shown for the trigger.
+ */
 export const withFirebending = (
   cardDef: CardDef,
   n: Amount,
@@ -72,7 +80,9 @@ export const withFirebending = (
   (cardDef.flags ??= []).push('firebending');
 };
 
-// "Gains firebending N until end of turn": the creature's attack trigger for the rest of this turn.
+/**
+ * "Gains firebending N until end of turn": the creature's attack trigger for the rest of this turn.
+ */
 export const grantFirebending = (game: Game, permanent: Perm, n: number, name: string) => {
   game.turnTrigs.push({
     on: 'attacks',

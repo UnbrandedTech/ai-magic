@@ -1,12 +1,17 @@
-// Mana abilities, and what was spent to cast a spell.
-
+/**
+ * Mana abilities, and what was spent to cast a spell.
+ *
+ * @module
+ */
 import type { CardDef } from '../../cards.ts';
 import { stackMv } from '../../cards.ts';
 import type { G } from './define.ts';
 import { ability, fn, makeMode } from './define.ts';
 
-// "{T}: Add n mana of any one color": the ability a player activates, and the same ability as a ManaUnit so automatic
-// payment can use it too. `only` is what the mana may be spent on, as ManaUnit has it.
+/**
+ * "{T}: Add n mana of any one color": the ability a player activates, and the same ability as a ManaUnit so automatic
+ * payment can use it too. `only` is what the mana may be spent on, as ManaUnit has it.
+ */
 export const oneColorMana = (
   cardDef: CardDef,
   text: string,
@@ -41,23 +46,36 @@ export const oneColorMana = (
   );
 };
 
-// The mana spent to cast a spell, from its stack item or, for a permanent, from how it was cast: the amount, and
-// the number of different colours ("converge"). A copy and a spell cast without paying its mana cost spent none.
+/**
+ * The mana spent to cast a spell, from its stack item or, for a permanent, from how it was cast: the amount, and
+ * the number of different colours ("converge"). A copy and a spell cast without paying its mana cost spent none.
+ */
 export const manaSpent = (spent?: string[]) => spent?.length ?? 0;
 
-// The mana value of a spell on the stack, which counts its X as the number chosen.
+/**
+ * The mana value of a spell on the stack, which counts its X as the number chosen.
+ */
 export const spellMv = (item: any, spellDef: CardDef) => stackMv(spellDef, item.x);
 
+/**
+ * How many different colours of mana were spent. Colourless mana is not a colour and is not counted.
+ */
 export const colorsSpent = (spent?: string[]) => new Set((spent ?? []).filter(color => color !== 'C')).size;
 
-// How many mana of one colour were spent: "if {U}{U} was spent to cast it" is `spentOf(permanent.cast?.spent, 'U') >= 2`.
+/**
+ * How many mana of one colour were spent: "if {U}{U} was spent to cast it" is `spentOf(permanent.cast?.spent, 'U') >= 2`.
+ */
 export const spentOf = (spent: string[] | undefined, color: string) =>
   (spent ?? []).filter(paid => paid === color).length;
 
-// The five colours, for mana of any colour.
+/**
+ * The five colours, for mana of any colour.
+ */
 export const WUBRG = ['W', 'U', 'B', 'R', 'G'];
 
-// The five colours as the options of a choice.
+/**
+ * The five colours as the options of a choice.
+ */
 export const COLORS = [
   { id: 'W', label: 'White' },
   { id: 'U', label: 'Blue' },

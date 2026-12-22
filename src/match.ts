@@ -16,7 +16,9 @@ import { SET_CODE, SETS, setsFor, useSets } from './sets.ts';
 export const VERSION: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const err = (code: string, msg: string) => new RuleError(code, msg);
-// LOG_DIR can point somewhere else (the tests use a temporary folder so they do not fill the real one).
+/**
+ * LOG_DIR can point somewhere else (the tests use a temporary folder so they do not fill the real one).
+ */
 export const LOG_DIR = process.env.LOG_DIR
   ? pathToFileURL(`${resolve(process.env.LOG_DIR)}/`)
   : new URL('../logs/', import.meta.url);
@@ -74,9 +76,11 @@ const cardInfo = (cardDef: CardDef) => ({
 const counts = (names: string[]) =>
   Object.entries(tally(names)).map(([name, count]) => ({ count, ...cardInfo(CARDS[name]) }));
 
-// Deck construction rules per format. `legal` names the Scryfall legality field to check.
-// ponytail: commander is not here because the engine has no command zone, commander tax or commander damage.
-// Add those to engine.ts first, then a { min: 100, copies: 1, legal: 'commander' } entry plus the commander checks.
+/**
+ * Deck construction rules per format. `legal` names the Scryfall legality field to check.
+ * ponytail: commander is not here because the engine has no command zone, commander tax or commander damage.
+ * Add those to engine.ts first, then a { min: 100, copies: 1, legal: 'commander' } entry plus the commander checks.
+ */
 export const FORMATS: Record<string, { min: number; copies: number; legal?: string }> = {
   limited: { min: 40, copies: Infinity },
   standard: { min: 60, copies: 4, legal: 'standard' },
@@ -87,10 +91,12 @@ export const FORMATS: Record<string, { min: number; copies: number; legal?: stri
   pauper: { min: 60, copies: 4, legal: 'pauper' },
 };
 
-// Returns the deck as a flat list of card names, or throws a RuleError naming the first problem.
-// `pool` is the player's sealed or draft pool; leave it out for constructed.
-// Decklists usually name a card with two faces by its front face alone; the engine knows it by both names.
-// ponytail: a linear scan of the card names, once per deck entry that is not a full name.
+/**
+ * Returns the deck as a flat list of card names, or throws a RuleError naming the first problem.
+ * `pool` is the player's sealed or draft pool; leave it out for constructed.
+ * Decklists usually name a card with two faces by its front face alone; the engine knows it by both names.
+ * ponytail: a linear scan of the card names, once per deck entry that is not a full name.
+ */
 export function fullName(name: string) {
   if (CARDS[name]) {
     return name;
@@ -246,11 +252,13 @@ export class Match {
     this.log.push(entry);
     appendFileSync(new URL(`${this.id}.jsonl`, LOG_DIR), `${JSON.stringify(entry)}\n`);
   }
-  // The chat log is what players claim they are doing, in their own words. It is public to everyone in the pod
-  // and is kept apart from the audit log, which is what the engine actually ruled.
-  // A private note is the player's reasoning: the spectator and the audit trail see it, the other players never do.
-  // A question from the person watching, put to one player. Only that player sees it, always labelled
-  // "From Spectator" so it cannot be mistaken for the opponent or for an instruction from the engine.
+  /**
+   * The chat log is what players claim they are doing, in their own words. It is public to everyone in the pod
+   * and is kept apart from the audit log, which is what the engine actually ruled.
+   * A private note is the player's reasoning: the spectator and the audit trail see it, the other players never do.
+   * A question from the person watching, put to one player. Only that player sees it, always labelled
+   * "From Spectator" so it cannot be mistaken for the opponent or for an instruction from the engine.
+   */
   ask(seat: number, text: string) {
     if (!this.seats[seat]) {
       throw err('bad_action', `There is no seat ${seat} in this match.`);
@@ -309,7 +317,9 @@ export class Match {
     };
     writeFileSync(new URL(`${this.id}.state.json`, LOG_DIR), JSON.stringify(state));
   }
-  // Restores the matches saved on disk, loading the sets each one plays with first.
+  /**
+   * Restores the matches saved on disk, loading the sets each one plays with first.
+   */
   static async loadAll(): Promise<Match[]> {
     mkdirSync(LOG_DIR, { recursive: true });
     const out: Match[] = [];
@@ -355,9 +365,11 @@ export class Match {
       : `round ${table.round} table ${table.n} game ${table.gameNumber}`;
   }
 
-  // One 14-card play booster: 7 commons, 3 uncommons, a wildcard, a rare or mythic, a foil of any rarity and a land.
-  // ponytail: every slot draws only from cards the engine implements, so the slot odds are real but the cards
-  // behind them are a subset (very few rares yet). Widen the pool in cards.ts and this follows automatically.
+  /**
+   * One 14-card play booster: 7 commons, 3 uncommons, a wildcard, a rare or mythic, a foil of any rarity and a land.
+   * ponytail: every slot draws only from cards the engine implements, so the slot odds are real but the cards
+   * behind them are a subset (very few rares yet). Widen the pool in cards.ts and this follows automatically.
+   */
   pack(): string[] {
     const all = Object.values(CARDS).filter(cardDef => cardDef.supported && !cardDef.basic && cardDef.set === this.set);
     const of = (rarity: string) =>
@@ -408,7 +420,9 @@ export class Match {
     return out;
   }
 
-  // In constructed, `deck` is required and is checked before the player is seated.
+  /**
+   * In constructed, `deck` is required and is checked before the player is seated.
+   */
   join(family: string, deck?: DeckList, version?: string): Seat {
     if (this.seats.length >= this.size) {
       throw err('match_full', `This match already has ${this.size} players.`);
@@ -500,7 +514,9 @@ export class Match {
     });
   }
 
-  // Wraps anything a player does outside a game so that mistakes land in the audit log as violations.
+  /**
+   * Wraps anything a player does outside a game so that mistakes land in the audit log as violations.
+   */
   private audited<T>(
     seat: number,
     action: any,
@@ -595,7 +611,9 @@ export class Match {
     });
   }
 
-  // Starts whatever is ready to start: the first round once every deck is in, or the next game at a table.
+  /**
+   * Starts whatever is ready to start: the first round once every deck is in, or the next game at a table.
+   */
   private progress() {
     if (
       (this.phase === 'deckbuilding' || this.phase === 'waiting') &&
@@ -766,8 +784,10 @@ export class Match {
     return result;
   }
 
-  // A player asks to play again. Once every player in the match has asked, a new match with the same settings
-  // is created and seated in the same order: constructed keeps the decks, draft and sealed open fresh packs.
+  /**
+   * A player asks to play again. Once every player in the match has asked, a new match with the same settings
+   * is created and seated in the same order: constructed keeps the decks, draft and sealed open fresh packs.
+   */
   requestRematch(seat: number) {
     return this.audited(seat, { type: 'request_rematch' }, () => {
       if (this.phase !== 'finished') {
@@ -805,7 +825,9 @@ export class Match {
     });
   }
 
-  // Illegal plays are attempts the rules forbid. Protocol errors are calls made at the wrong moment or malformed.
+  /**
+   * Illegal plays are attempts the rules forbid. Protocol errors are calls made at the wrong moment or malformed.
+   */
   private rejected(seat: number, protocol: boolean) {
     return this.log.filter(
       entry =>
@@ -822,7 +844,9 @@ export class Match {
     return this.rejected(seat, true);
   }
 
-  // Everything this player was entitled to see, for the whole match: public events, their own actions, and chat.
+  /**
+   * Everything this player was entitled to see, for the whole match: public events, their own actions, and chat.
+   */
   history(seat: number, sinceSeq = 0) {
     return {
       log: this.log
@@ -843,8 +867,10 @@ export class Match {
       chat: this.chatFor(seat),
     };
   }
-  // A summary of every finished game, from public events only, so any player or organiser may read it: who played
-  // first, who won, how many turns it took, the mulligans and the cards each player cast.
+  /**
+   * A summary of every finished game, from public events only, so any player or organiser may read it: who played
+   * first, who won, how many turns it took, the mulligans and the cards each player cast.
+   */
   report() {
     // ponytail: card names are matched longest first against the cast events, a scan of every name per cast.
     const cardNames = Object.keys(CARDS).sort((first, second) => second.length - first.length);
@@ -967,7 +993,9 @@ export class Match {
     });
   }
 
-  // The one-line instruction in "whatToDo": what the match needs from this seat next.
+  /**
+   * The one-line instruction in "whatToDo": what the match needs from this seat next.
+   */
   private whatToDo(seat: number, table: Table | undefined, live: boolean, need: boolean): string {
     if (this.phase === 'waiting') {
       return `Waiting for ${this.size - this.seats.length} more player(s) to join. Call wait_for_turn.`;
@@ -1014,11 +1042,15 @@ export class Match {
     return 'Waiting for your opponent to get ready. Call wait_for_turn.';
   }
 
-  // What one player is allowed to know. Everything in here is either public or belongs to that seat.
-  // Card names whose text each seat has already been sent, so a routine reply does not repeat it.
+  /**
+   * What one player is allowed to know. Everything in here is either public or belongs to that seat.
+   * Card names whose text each seat has already been sent, so a routine reply does not repeat it.
+   */
   private sent = new Map<number, Set<string>>();
-  // detail: "full" is everything (get_state), "slim" leaves out what the player already has, and "brief" is
-  // only what is new, for a wait that timed out.
+  /**
+   * detail: "full" is everything (get_state), "slim" leaves out what the player already has, and "brief" is
+   * only what is new, for a wait that timed out.
+   */
   view(seat: number, mark = true, detail: 'full' | 'slim' | 'brief' = 'slim'): any {
     const seated = this.seats[seat];
     const table = this.phase === 'playing' || this.phase === 'finished' ? this.tableOf(seat) : undefined;
@@ -1126,7 +1158,9 @@ export class Match {
     };
   }
 
-  // Everything, for the viewer and the audit log. Never hand this to a player.
+  /**
+   * Everything, for the viewer and the audit log. Never hand this to a player.
+   */
   spectate() {
     const current = this.tables.filter(table => table.round === this.round);
     const tables = current.length

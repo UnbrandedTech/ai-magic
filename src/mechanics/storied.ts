@@ -18,8 +18,10 @@ const earned = (game: any, playerIndex: number) =>
         game.subtypes(permanent).includes('Saga')),
   ).length >= 3;
 
-// Whether the player has an enduring story. It is kept on the player once earned, and it is earned the moment the
-// condition holds, so this both asks and remembers.
+/**
+ * Whether the player has an enduring story. It is kept on the player once earned, and it is earned the moment the
+ * condition holds, so this both asks and remembers.
+ */
 export const enduring = (game: any, playerIndex: number): boolean => {
   const player = game.players[playerIndex];
   if (!player.story && earned(game, playerIndex)) {

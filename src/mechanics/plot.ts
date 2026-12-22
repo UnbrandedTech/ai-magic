@@ -11,16 +11,22 @@ const COSTS = new WeakMap<CardDef, Cost>();
 const TRIGGERS = new WeakMap<CardDef, Mode[]>();
 const FREE: Cost = { generic: 0, pips: [] };
 
-// Marks a card as having plot with this cost.
+/**
+ * Marks a card as having plot with this cost.
+ */
 export const withPlot = (cardDef: CardDef, cost: string) => {
   COSTS.set(cardDef, parseCost(cost));
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
-// A card that plots other cards switches the mechanic on with this.
+/**
+ * A card that plots other cards switches the mechanic on with this.
+ */
 export const usesPlot = (cardDef: CardDef) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
-// The ability of a card that triggers when that card becomes plotted.
+/**
+ * The ability of a card that triggers when that card becomes plotted.
+ */
 export const whenPlotted = (cardDef: CardDef, ...modes: Mode[]) => TRIGGERS.set(cardDef, modes);
 
 const plottedOn = (card: Card): number | undefined => (card as any).plotted;
@@ -29,8 +35,10 @@ export const isPlotted = (game: any, card: Card) =>
   (card as any).plottedAs === (card.zc ?? 0) &&
   game.players[card.owner].exile.includes(card);
 
-// Makes a card that is already in its owner's exile plotted, as the object it is there (CR 400.7), and queues its
-// "becomes plotted" ability.
+/**
+ * Makes a card that is already in its owner's exile plotted, as the object it is there (CR 400.7), and queues its
+ * "becomes plotted" ability.
+ */
 export function plotCard(game: any, card: Card) {
   Object.assign(card, { plotted: game.turn, plottedAs: card.zc ?? 0 });
   game.grants.delete(card.id);

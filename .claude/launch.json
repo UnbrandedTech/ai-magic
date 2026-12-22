@@ -22,6 +22,18 @@
         "src/server.ts"
       ],
       "port": 3100
+    },
+    {
+      "name": "docs-site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4173",
+        "--directory",
+        "site"
+      ],
+      "port": 4173
     }
   ]
 }

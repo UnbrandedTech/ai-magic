@@ -4,13 +4,17 @@ import { def, TOKENS } from '../cards.ts';
 import type { Card, Perm } from '../engine/types.ts';
 import type { Game } from '../engine.ts';
 
-// CR 712.4d: the melded permanent's mana value is the total of its fronts'. `fronts` are the names of the pair.
+/**
+ * CR 712.4d: the melded permanent's mana value is the total of its fronts'. `fronts` are the names of the pair.
+ */
 export const meldPair = (back: string, ...fronts: string[]) => {
   TOKENS[back].mv = fronts.reduce((n, front) => n + def(front).mv, 0);
 };
 
-// Exiles both permanents and melds their cards into the back under `ctrl`'s control. Both must be the player's own
-// cards on the battlefield (CR 701.42b), or nothing happens; if one of them does not reach exile, nothing melds.
+/**
+ * Exiles both permanents and melds their cards into the back under `ctrl`'s control. Both must be the player's own
+ * cards on the battlefield (CR 701.42b), or nothing happens; if one of them does not reach exile, nothing melds.
+ */
 export const meld = (game: Game, pair: Perm[], back: string, ctrl: number): Perm | undefined => {
   const engine: any = game;
   const own = (permanent: Perm) => engine.here(permanent) && !permanent.token && permanent.card.owner === ctrl;

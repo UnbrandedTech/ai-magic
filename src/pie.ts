@@ -6,7 +6,9 @@
 import { Oracle } from 'oracle-of-pie';
 import type { Activated, CardDef, Cost, Effect, Filter, Mode, TargetSpec } from './cards.ts';
 
-// The two pieces of the regex compiler the translator still leans on, handed in by cards.ts.
+/**
+ * The two pieces of the regex compiler the translator still leans on, handed in by cards.ts.
+ */
 interface Helpers {
   script: (text: string) => Mode | null;
   parseCost: (text: string) => Cost;

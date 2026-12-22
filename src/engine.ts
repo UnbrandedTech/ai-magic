@@ -1,21 +1,27 @@
-// Game state engine: takes an action from a player, checks it against the rules, and changes the game.
-// Every action (accepted or rejected) and every resulting event goes into `log`, which is the audit trail.
-//
-// ponytail: deliberate simplifications, each with its upgrade path.
-//  - Mana is paid automatically from untapped sources. Add a `payWith` action field if agents need control.
-//  - Priority is only offered in main phases, after attackers, after blockers and in the end step, unless the
-//    stack is non-empty. Add the missing stops in `STOPS` if upkeep/draw-step play matters.
-//  - Continuous effects are summed without layers or timestamps. Fine for +N/+N and keywords, wrong for
-//    copy/type-changing effects, which the card compiler rejects anyway.
-//  - A trampler with exactly one blocker assigns lethal damage to it and the rest to the player automatically.
+/**
+ * Game state engine: takes an action from a player, checks it against the rules, and changes the game.
+ * Every action (accepted or rejected) and every resulting event goes into `log`, which is the audit trail.
+ *
+ * ponytail: deliberate simplifications, each with its upgrade path.
+ *  - Mana is paid automatically from untapped sources. Add a `payWith` action field if agents need control.
+ *  - Priority is only offered in main phases, after attackers, after blockers and in the end step, unless the
+ *    stack is non-empty. Add the missing stops in `STOPS` if upkeep/draw-step play matters.
+ *  - Continuous effects apply in the layers of CR 613, in timestamp order within a layer. No card in the pool
+ *    changes rules text (layer 3) or switches power and toughness (layer 7d), so those two do not exist.
+ *  - A trampler with exactly one blocker assigns lethal damage to it and the rest to the player automatically.
+ *
+ * @module
+ */
 import { def, tally } from './cards.ts';
 import { Turns } from './engine/turns.ts';
 import { ACTION_FOR, type Card, err, type LogEntry, type Perm, RuleError, STEPS, STOPS } from './engine/types.ts';
 
 export * from './engine/types.ts';
 
-// The public face of the engine: build a game, send it actions, and ask what a seat can see.
-// The rules themselves are in src/engine/, layered from game state up to turn structure.
+/**
+ * The public face of the engine: build a game, send it actions, and ask what a seat can see.
+ * The rules themselves are in src/engine/, layered from game state up to turn structure.
+ */
 export class Game extends Turns {
   // ponytail: a saved game is its starting arguments plus every action it was sent, replayed on load. That is cheap
   // because the engine is deterministic; switch to real state serialisation if games ever get long enough to notice.
@@ -93,9 +99,11 @@ export class Game extends Turns {
     return { ok: entry.ok!, code: entry.code, rule: entry.rule, error: entry.error };
   }
 
-  // `seat` is the player who sent the action. A player who controls another (CR 724) answers that player's decisions
-  // and uses their priority, so the action is carried out as the controlled player; conceding and the stops a
-  // player has set stay their own (CR 724.6).
+  /**
+   * `seat` is the player who sent the action. A player who controls another (CR 724) answers that player's decisions
+   * and uses their priority, so the action is carried out as the controlled player; conceding and the stops a
+   * player has set stay their own (CR 724.6).
+   */
   protected dispatch(seat: number, action: any) {
     let playerIndex = seat;
     if (action.type === 'concede') {
@@ -208,7 +216,9 @@ export class Game extends Turns {
     }
   }
 
-  // Untapped mana sources and the colours they can make. Lands are public, so both players see both totals.
+  /**
+   * Untapped mana sources and the colours they can make. Lands are public, so both players see both totals.
+   */
   protected manaView(playerIndex: number) {
     const src = this.sources(playerIndex, []);
     const colors: Record<string, number> = {};
@@ -228,7 +238,9 @@ export class Game extends Turns {
     return { total, sourcesByColor: colors };
   }
 
-  // Says in words what a pass will do right now, because that depends on the stack and on whose turn it is.
+  /**
+   * Says in words what a pass will do right now, because that depends on the stack and on whose turn it is.
+   */
   protected passHint(playerIndex: number) {
     const top = this.stack.at(-1);
     if (top) {
@@ -250,8 +262,10 @@ export class Game extends Turns {
     return 'The stack is empty, so passing moves the game on to the next step.';
   }
 
-  // Whether the seat may see the card a face-down permanent is: its controller may (CR 708.5), and so may a player
-  // who controls a permanent with the "seeFaceDown" flag, for a card that lets its controller look at them all.
+  /**
+   * Whether the seat may see the card a face-down permanent is: its controller may (CR 708.5), and so may a player
+   * who controls a permanent with the "seeFaceDown" flag, for a card that lets its controller look at them all.
+   */
   protected seesFaceDown(seat: number | null, permanent: Perm) {
     const ward = this.puppet?.by === seat ? this.puppet.of : seat;
     return seat === null || [seat, ward].includes(permanent.ctrl) || this.has(seat, 'seeFaceDown') > 0;
@@ -290,7 +304,9 @@ export class Game extends Turns {
     };
   }
 
-  // seat = null gives the spectator view with both hands visible.
+  /**
+   * seat = null gives the spectator view with both hands visible.
+   */
   view(seat: number | null) {
     const names = new Set<string>();
     // CR 724.3: a player who controls another sees everything that player may see.

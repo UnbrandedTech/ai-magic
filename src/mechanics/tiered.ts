@@ -5,7 +5,9 @@ import type { Mechanic } from '../engine/mechanics.ts';
 
 const TIERS = new Map<string, Cost[]>();
 
-// Marks a modal spell as tiered: one extra cost for each of its modes, in order.
+/**
+ * Marks a modal spell as tiered: one extra cost for each of its modes, in order.
+ */
 export const withTiers = (cardDef: CardDef, costs: Cost[]) => {
   TIERS.set(cardDef.name, costs);
 };

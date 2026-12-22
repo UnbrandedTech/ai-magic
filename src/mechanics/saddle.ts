@@ -22,11 +22,15 @@ const state = (game: any, mount: Perm): { turn: number; by: string[] } | undefin
 };
 
 export const isSaddled = (game: any, mount: Perm) => !!state(game, mount);
-// The creatures that saddled this Mount this turn and are still on the battlefield.
+/**
+ * The creatures that saddled this Mount this turn and are still on the battlefield.
+ */
 export const saddlers = (game: any, mount: Perm): Perm[] =>
   (state(game, mount)?.by ?? []).map(id => game.perm(id)).filter(Boolean);
 
-// Marks a card as a Mount with saddle N. `first` runs when it becomes saddled for the first time in a turn.
+/**
+ * Marks a card as a Mount with saddle N. `first` runs when it becomes saddled for the first time in a turn.
+ */
 export const withSaddle = (cardDef: CardDef, n: number, first?: (game: any, mount: Perm) => void) => {
   SADDLE.set(cardDef, {
     cost: {

@@ -8,7 +8,9 @@ const FLAG = 'modeOnce';
 const ABILITIES = new WeakMap<CardDef, Activated[]>();
 const chosen = (permanent: any): string[] => permanent.note?.modesChosen ?? [];
 
-// Marks the card and takes its activated abilities over; the mechanic gives them back mode by mode.
+/**
+ * Marks the card and takes its activated abilities over; the mechanic gives them back mode by mode.
+ */
 export const withModeOnce = (cardDef: CardDef) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
   ABILITIES.set(cardDef, cardDef.activated.splice(0));

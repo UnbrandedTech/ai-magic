@@ -9,8 +9,10 @@ import type { Perm } from '../engine/types.ts';
 const isOpen = (permanent: Perm, doors: string[], door: number) =>
   permanent.face === doors[door] || permanent.face === doors[2];
 
-// Unlocks one door, by 0 for the left and 1 for the right. "unlock" triggers hear which door, and `full` when the
-// Room has no locked door left.
+/**
+ * Unlocks one door, by 0 for the left and 1 for the right. "unlock" triggers hear which door, and `full` when the
+ * Room has no locked door left.
+ */
 export function unlock(game: any, permanent: Perm, door: number) {
   const { doors } = game.defOf(permanent);
   if (!doors || isOpen(permanent, doors, door)) {

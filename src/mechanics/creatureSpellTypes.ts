@@ -13,7 +13,9 @@ const FLAG = 'creatureSpellTypes';
 export const withCreatureSpellTypes = (cardDef: CardDef) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
-// How many creature spells with this creature type the player has cast this turn.
+/**
+ * How many creature spells with this creature type the player has cast this turn.
+ */
 export const creatureSpellsCast = (game: any, playerIndex: number, type: string) =>
   game.players[playerIndex].stats[`castCreature:${type}`] ?? 0;
 

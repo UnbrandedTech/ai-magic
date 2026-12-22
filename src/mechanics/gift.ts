@@ -9,7 +9,9 @@ const PREFIX = 'gift:';
 const giftOf = (cardDef: CardDef) =>
   cardDef.flags?.find(flag => flag.startsWith(PREFIX))?.slice(PREFIX.length) as Gift | undefined;
 
-// The opponent of `giver` receives the gift, and abilities that watch for a gift being given hear about it.
+/**
+ * The opponent of `giver` receives the gift, and abilities that watch for a gift being given hear about it.
+ */
 export const giveGift = (game: any, giver: number, what: Gift) => {
   const opponent = 1 - giver;
   game.event(`${game.pname(giver)} gives ${game.pname(opponent)} a gift: a ${what}.`);
@@ -22,12 +24,16 @@ export const giveGift = (game: any, giver: number, what: Gift) => {
   game.emit('gift', { player: giver });
 };
 
-// Marks a card as having gift. A spell's own script must start with giftFx; a permanent is handled below.
+/**
+ * Marks a card as having gift. A spell's own script must start with giftFx; a permanent is handled below.
+ */
 export const withGift = (cardDef: CardDef, what: Gift) => {
   cardDef.kicker = { text: `nothing more, and promise your opponent a gift (a ${what})` };
   cardDef.flags = [...(cardDef.flags ?? []), PREFIX + what];
 };
-// The first effect of a spell with gift: hands over the gift if it was promised.
+/**
+ * The first effect of a spell with gift: hands over the gift if it was promised.
+ */
 export const giftFx = (what: Gift): Effect => ({
   op: 'fn',
   fn: (game: any, ctx: any) => {

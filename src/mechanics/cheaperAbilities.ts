@@ -3,8 +3,10 @@
 import type { Mechanic } from '../engine/mechanics.ts';
 import type { Perm } from '../engine/types.ts';
 
-// How much less the abilities of `permanent` cost because of `source`, by the name of the source's card. A set file
-// adds its cards here as it finishes them.
+/**
+ * How much less the abilities of `permanent` cost because of `source`, by the name of the source's card. A set file
+ * adds its cards here as it finishes them.
+ */
 export const CHEAPER = new Map<string, (game: any, source: Perm, permanent: Perm) => number>();
 
 export const cheaperAbilities: Mechanic = {

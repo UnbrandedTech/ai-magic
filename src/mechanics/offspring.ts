@@ -5,7 +5,9 @@ import type { Mechanic } from '../engine/mechanics.ts';
 
 const FLAG = 'offspring';
 
-// Marks a card as having offspring with this cost.
+/**
+ * Marks a card as having offspring with this cost.
+ */
 export const withOffspring = (cardDef: CardDef, cost: string) => {
   cardDef.kicker = { mana: parseCost(cost), text: `${cost} (offspring)` };
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];

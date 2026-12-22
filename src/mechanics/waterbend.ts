@@ -14,8 +14,10 @@ type Extra = NonNullable<Activated['cost']['extra']>;
 
 const generic = (n: number): Cost => ({ generic: n, pips: [] });
 
-// The untapped artifacts and creatures a player could tap to help. Those with no mana ability of their own come
-// first, since tapping one of them gives up nothing else.
+/**
+ * The untapped artifacts and creatures a player could tap to help. Those with no mana ability of their own come
+ * first, since tapping one of them gives up nothing else.
+ */
 export const helpers = (game: Game, playerIndex: number, exclude: string[] = []): Perm[] =>
   game.battlefield
     .filter(
@@ -37,7 +39,9 @@ const manaWithout = (game: Game, playerIndex: number, cap: number, exclude: stri
   return 0;
 };
 
-// The most a player could pay towards a waterbend cost right now.
+/**
+ * The most a player could pay towards a waterbend cost right now.
+ */
 export const waterbendMost = (game: Game, playerIndex: number, cap: number, exclude: string[] = []) => {
   const list = helpers(game, playerIndex, exclude);
   const ids = [...exclude, ...list.map(permanent => permanent.id)];
@@ -46,8 +50,10 @@ export const waterbendMost = (game: Game, playerIndex: number, cap: number, excl
 export const canWaterbend = (game: Game, playerIndex: number, n: number, exclude: string[] = []) =>
   waterbendMost(game, playerIndex, n, exclude) >= n;
 
-// Pays waterbend {n}: asks which artifacts and creatures to tap, and pays the rest with mana. Whatever the player
-// answers can be paid, because the fewest they may choose is what their other mana sources cannot cover.
+/**
+ * Pays waterbend {n}: asks which artifacts and creatures to tap, and pays the rest with mana. Whatever the player
+ * answers can be paid, because the fewest they may choose is what their other mana sources cannot cover.
+ */
 export const payWaterbend = (game: Game, playerIndex: number, n: number, exclude: string[], next: () => void) => {
   const done = () => {
     game.bump(playerIndex, 'waterbent');
@@ -89,14 +95,18 @@ export const payWaterbend = (game: Game, playerIndex: number, n: number, exclude
   );
 };
 
-// The cost of an activated ability with "Waterbend {N}". `tap` says the ability also has {T} in its cost, so the
-// source cannot be one of the permanents tapped to help.
+/**
+ * The cost of an activated ability with "Waterbend {N}". `tap` says the ability also has {T} in its cost, so the
+ * source cannot be one of the permanents tapped to help.
+ */
 export const waterbendCost = (n: number, tap = false): Extra => ({
   can: (game, permanent, playerIndex) => canWaterbend(game, playerIndex, n, tap && permanent.id ? [permanent.id] : []),
   pay: (game, _permanent, playerIndex, _paid, next) => payWaterbend(game, playerIndex, n, [], next),
 });
 
-// "Waterbend {X}" on an ability: the player chooses X, from `min` up to what they can pay, and `paid.x` holds it.
+/**
+ * "Waterbend {X}" on an ability: the player chooses X, from `min` up to what they can pay, and `paid.x` holds it.
+ */
 export const waterbendX = (min = 0): Extra => ({
   can: (game, _permanent, playerIndex) => canWaterbend(game, playerIndex, min),
   pay: (game, _permanent, playerIndex, paid, next) => {
@@ -119,9 +129,11 @@ export const waterbendX = (min = 0): Extra => ({
 
 const SPELLS = new Map<string, { n: number | 'X'; optional: boolean }>();
 
-// Gives a spell "As an additional cost to cast this spell, [you may] waterbend {N}". The engine's own casting code
-// charges it as mana: a fixed cost as more generic mana, {X} as an X in the cost, and an optional one as a kicker,
-// so `ctx.kicked` says whether it was paid. The mechanic below adds the tapping of artifacts and creatures.
+/**
+ * Gives a spell "As an additional cost to cast this spell, [you may] waterbend {N}". The engine's own casting code
+ * charges it as mana: a fixed cost as more generic mana, {X} as an X in the cost, and an optional one as a kicker,
+ * so `ctx.kicked` says whether it was paid. The mechanic below adds the tapping of artifacts and creatures.
+ */
 export const spellWaterbend = (cardDef: CardDef, n: number | 'X', optional = false) => {
   SPELLS.set(cardDef.name, { n, optional });
   if (n === 'X') {

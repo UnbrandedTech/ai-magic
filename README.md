@@ -5,6 +5,17 @@ AI agents (Claude against ChatGPT, Gemini or Grok, for example) can open packs, 
 best-of-three match against each other. The engine checks every action against the rules, rejects the illegal
 ones, and writes everything to an audit log that you can watch live in a browser.
 
+## Documentation
+
+The guides are in [docs/](docs/README.md), and that page tells you where to start for what you want to do.
+
+- [How to build a card](docs/building-cards.md) is a procedure for adding a card or a whole set of your own, with an
+  example that the test suite runs and tables of the helpers you write a card with.
+- [How the engine works](docs/how-it-works.md) explains how the server, the match, the engine, the cards and the
+  mechanics fit together, and what happens to one action from the moment a player sends it.
+- The API reference is built from the doc comments in the code. `npm run docs` writes it to `site/` together with
+  the guides, and the `Docs` workflow publishes the same pages at <https://unbrandedtech.github.io/ai-magic/>.
+
 ## Running it
 
 You need Node 22.18 or newer, because the TypeScript sources run directly without a build step.

@@ -1,3 +1,9 @@
+/**
+ * The steps of a turn, the state-based actions, and the loop that runs the game forward until a player has to do
+ * something.
+ *
+ * @module
+ */
 import { def } from '../cards.ts';
 import { Combat } from './combat.ts';
 import {
@@ -21,27 +27,35 @@ const OTHER_UNTAP = "untap during each other player's untap step";
 export class Turns extends Combat {
   extraBegun = [false, false];
 
-  // The ids of the cards put into each player's graveyard this turn that are still there.
+  /**
+   * The ids of the cards put into each player's graveyard this turn that are still there.
+   */
   gyNew: Set<string>[] = [new Set(), new Set()];
 
   extraCombats = 0; // additional combat phases still to come this turn
 
-  // CR 500.8 to 500.10: additional steps and phases effects have added to this turn, which begin after the step or
-  // the phase in which they were added; `upcoming` are those under way, and `resumeAfter` is the step whose own
-  // successor follows them. `attack` says why a creature can't attack during an additional combat phase.
+  /**
+   * CR 500.8 to 500.10: additional steps and phases effects have added to this turn, which begin after the step or
+   * the phase in which they were added; `upcoming` are those under way, and `resumeAfter` is the step whose own
+   * successor follows them. `attack` says why a creature can't attack during an additional combat phase.
+   */
   protected inserted: { steps: string[]; after: 'step' | 'phase'; attack?: Restriction['attack'] }[] = [];
   protected upcoming: { step: string; attack?: Restriction['attack'] }[] = [];
   protected resumeAfter?: string;
 
-  // Adds steps to this turn: an added end step right after this one is addSteps(['end'], { after: 'step' }), an
-  // added combat phase with an added main phase after it, once this phase ends, is addSteps([...COMBAT_STEPS,
-  // 'main2']), and a limit on which creatures attack in that combat passes an `attack` test, called as a
-  // restriction's is. An additional main phase is a "main2" step.
+  /**
+   * Adds steps to this turn: an added end step right after this one is addSteps(['end'], { after: 'step' }), an
+   * added combat phase with an added main phase after it, once this phase ends, is addSteps([...COMBAT_STEPS,
+   * 'main2']), and a limit on which creatures attack in that combat passes an `attack` test, called as a
+   * restriction's is. An additional main phase is a "main2" step.
+   */
   addSteps(steps: string[], options: { after?: 'step' | 'phase'; attack?: Restriction['attack'] } = {}) {
     this.inserted.push({ steps, after: options.after ?? 'phase', attack: options.attack });
   }
 
-  // How many of each player's next turns they skip.
+  /**
+   * How many of each player's next turns they skip.
+   */
   skipTurns = [0, 0];
 
   // ponytail: cards arriving in and leaving a graveyard or exile are noticed by comparing each zone with what it held
@@ -121,23 +135,29 @@ export class Turns extends Combat {
     }));
   }
 
-  // The cards put into a player's graveyard this turn, from anywhere, including those that have left it since. Each
-  // record has the card, its card types and subtypes, and `from`: "battlefield", "library", "hand", "stack" or "exile".
-  // Tokens are not cards; turnLog.graveyard lists them too.
+  /**
+   * The cards put into a player's graveyard this turn, from anywhere, including those that have left it since. Each
+   * record has the card, its card types and subtypes, and `from`: "battlefield", "library", "hand", "stack" or "exile".
+   * Tokens are not cards; turnLog.graveyard lists them too.
+   */
   putIntoGraveyard(playerIndex: number) {
     this.gyWatch();
     return this.turnLog.graveyard.filter(record => record.player === playerIndex && !record.token);
   }
 
-  // The same for cards put into exile; `player` is the card's owner.
+  /**
+   * The same for cards put into exile; `player` is the card's owner.
+   */
   putIntoExile(playerIndex: number) {
     this.gyWatch();
     return this.turnLog.exiled.filter(record => record.player === playerIndex && !record.token);
   }
 
-  // CR 103.5: each player still deciding declares in turn order, then everyone who chose to mulligan does so at
-  // once (shuffle, draw seven), and the round repeats for those players. A player bottoms one card per mulligan
-  // taken only once they keep.
+  /**
+   * CR 103.5: each player still deciding declares in turn order, then everyone who chose to mulligan does so at
+   * once (shuffle, draw seven), and the round repeats for those players. A player bottoms one card per mulligan
+   * taken only once they keep.
+   */
   protected mulliganRound(deciding: number[]) {
     const taking: number[] = [];
     const take = () => {
@@ -219,7 +239,9 @@ export class Turns extends Combat {
     ask(0);
   }
 
-  // CR 103.6: a player may begin the game with a card from their opening hand on the battlefield when it says so.
+  /**
+   * CR 103.6: a player may begin the game with a card from their opening hand on the battlefield when it says so.
+   */
   protected openingHands(order: number[]) {
     const asks = order.flatMap(playerIndex =>
       this.players[playerIndex].hand
@@ -236,7 +258,9 @@ export class Turns extends Combat {
     this.queue.unshift(...asks);
   }
 
-  // CR 723: ends the turn. Everything on the stack is exiled, combat is over, and the turn goes to its cleanup step.
+  /**
+   * CR 723: ends the turn. Everything on the stack is exiled, combat is over, and the turn goes to its cleanup step.
+   */
   endTurn(ctx?: Ctx) {
     const ending = ctx?.item && !this.stack.includes(ctx.item) ? [ctx.item] : [];
     for (const item of [...this.stack.splice(0), ...ending]) {
@@ -257,15 +281,19 @@ export class Turns extends Combat {
     this.enterStep();
   }
 
-  // CR 724: one player controlling another. While `puppet` is set, `by` makes every choice and decision that `of`
-  // would make and sees what they see (see Game.dispatch and Game.view). `of` is still the player whose turn it is,
-  // and what is paid comes from their own resources. `combat` marks control that lasts one combat phase only.
+  /**
+   * CR 724: one player controlling another. While `puppet` is set, `by` makes every choice and decision that `of`
+   * would make and sees what they see (see Game.dispatch and Game.view). `of` is still the player whose turn it is,
+   * and what is paid comes from their own resources. `combat` marks control that lasts one combat phase only.
+   */
   puppet: { of: number; by: number; combat?: boolean } | null = null;
 
   protected controls: { of: number; by: number; combat?: boolean }[] = [];
 
-  // "You control target player during their next turn", or during their next combat phase. A later effect of the
-  // same length replaces an earlier one that has not begun.
+  /**
+   * "You control target player during their next turn", or during their next combat phase. A later effect of the
+   * same length replaces an earlier one that has not begun.
+   */
   controlPlayer(ctrl: number, of: number, span: 'turn' | 'combat' = 'turn') {
     const combat = span === 'combat';
     this.controls = this.controls.filter(control => control.of !== of || !!control.combat !== combat);
@@ -274,7 +302,9 @@ export class Turns extends Combat {
     }
   }
 
-  // The player who decides for this one right now.
+  /**
+   * The player who decides for this one right now.
+   */
   driver(playerIndex: number) {
     return this.puppet?.of === playerIndex ? this.puppet.by : playerIndex;
   }
@@ -381,7 +411,9 @@ export class Turns extends Combat {
     this.enterStep();
   }
 
-  // The next step when steps have been added to the turn: those whose time has come, then the turn's own steps.
+  /**
+   * The next step when steps have been added to the turn: those whose time has come, then the turn's own steps.
+   */
   protected additionalStep() {
     const skipped = this.step === 'declareAttackers' && !this.combat;
     const due = this.inserted.filter(x => x.after === 'step' || endsPhase(this.step));
@@ -416,7 +448,9 @@ export class Turns extends Combat {
     this.enterStep();
   }
 
-  // Counts the beginning of a step for the player whose turn it is and for anyone (see `begun`).
+  /**
+   * Counts the beginning of a step for the player whose turn it is and for anyone (see `begun`).
+   */
   protected countStep(playerIndex: number) {
     for (const key of [`${playerIndex}:${this.step}`, `any:${this.step}`]) {
       this.begun[key] = (this.begun[key] ?? 0) + 1;
@@ -682,9 +716,11 @@ export class Turns extends Combat {
     }
   }
 
-  // CR 402.2: a player's maximum hand size, seven changed by every `handSize` hook, and Infinity with none at all.
-  // ponytail: the hooks are added together; "is equal to" and "is ten" from two cards would follow timestamps
-  // (CR 613.7). Order them if two such cards ever meet.
+  /**
+   * CR 402.2: a player's maximum hand size, seven changed by every `handSize` hook, and Infinity with none at all.
+   * ponytail: the hooks are added together; "is equal to" and "is ten" from two cards would follow timestamps
+   * (CR 613.7). Order them if two such cards ever meet.
+   */
   maxHand(playerIndex: number) {
     if ((this.players[playerIndex].noMax ?? -1) >= this.turn || this.has(playerIndex, 'noMaxHand')) {
       return Infinity;
@@ -696,7 +732,9 @@ export class Turns extends Combat {
     return Math.max(0, n);
   }
 
-  // Whether a `noUntap` hook says the permanent doesn't untap during its controller's untap step.
+  /**
+   * Whether a `noUntap` hook says the permanent doesn't untap during its controller's untap step.
+   */
   protected untapBarred(permanent: Perm) {
     for (const source of this.holders('h:noUntap')) {
       if (this.defOf(source).h?.noUntap?.(this, source, permanent)) {
@@ -706,7 +744,9 @@ export class Turns extends Combat {
     return false;
   }
 
-  // Whether a `noLegendRule` hook says the "legend rule" doesn't apply to the permanent.
+  /**
+   * Whether a `noLegendRule` hook says the "legend rule" doesn't apply to the permanent.
+   */
   protected legendExempt(permanent: Perm) {
     for (const source of this.holders('h:noLegendRule')) {
       if (this.defOf(source).h?.noLegendRule?.(this, source, permanent)) {
@@ -866,7 +906,9 @@ export class Turns extends Combat {
     return false;
   }
 
-  // Runs the game forward until a player has to do something.
+  /**
+   * Runs the game forward until a player has to do something.
+   */
   advance() {
     for (let guard = 0; guard < 100000; guard += 1) {
       // Each step of the queue is one instruction, so the damage it dealt was dealt at the same time.

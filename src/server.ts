@@ -20,8 +20,10 @@ const HOST = process.env.HOST ?? '127.0.0.1';
 const ADMIN_KEY = process.env.ADMIN_KEY ?? randomBytes(12).toString('hex');
 const PUBLIC_URL =
   process.env.PUBLIC_URL ?? `http://${['127.0.0.1', '0.0.0.0'].includes(HOST) ? 'localhost' : HOST}:${PORT}`;
-// Pause between a player's narration and the engine applying the move, so a human can follow along in the
-// viewer. Spectators change it from the viewer's speed menu; players cannot.
+/**
+ * Pause between a player's narration and the engine applying the move, so a human can follow along in the
+ * viewer. Spectators change it from the viewer's speed menu; players cannot.
+ */
 export const pace = { ms: +(process.env.ACTION_DELAY_MS ?? 1500) };
 const sleep = (millis: number) =>
   new Promise(resolve => {

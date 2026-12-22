@@ -13,14 +13,18 @@ const allow = (game: Game, card: Card) => {
   game.grant(card, { by: card.owner, zone: 'exile', cost: { generic: 2, pips: [] }, spellOnly: true });
 };
 
-// Counts the airbend for the turn ("if you've airbended this turn") and announces it.
+/**
+ * Counts the airbend for the turn ("if you've airbended this turn") and announces it.
+ */
 export const airbent = (game: Game, playerIndex: number) => {
   game.bump(playerIndex, 'airbent');
   game.emit('airbend', { player: playerIndex });
 };
 
-// Airbends a permanent. A token simply stops existing. `quiet` leaves out the event, for a caller that airbends
-// several things as one action and raises the event itself.
+/**
+ * Airbends a permanent. A token simply stops existing. `quiet` leaves out the event, for a caller that airbends
+ * several things as one action and raises the event itself.
+ */
 export const airbendPerm = (game: Game, permanent: Perm, playerIndex: number, quiet = false) => {
   if (!game.here(permanent)) {
     return;
@@ -35,7 +39,9 @@ export const airbendPerm = (game: Game, permanent: Perm, playerIndex: number, qu
   }
 };
 
-// Airbends a spell: it leaves the stack for exile without resolving. A copy of a spell stops existing.
+/**
+ * Airbends a spell: it leaves the stack for exile without resolving. A copy of a spell stops existing.
+ */
 export const airbendSpell = (game: Game, item: StackItem, playerIndex: number) => {
   if (!game.stack.includes(item)) {
     return;

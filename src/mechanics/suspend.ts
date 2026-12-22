@@ -17,7 +17,9 @@ const table = (game: any) => {
   }
   return suspended.get(game)!;
 };
-// How many time counters a suspended card in exile has, or undefined when it is not suspended.
+/**
+ * How many time counters a suspended card in exile has, or undefined when it is not suspended.
+ */
 export const timeCounters = (game: any, card: Card) => {
   const entry = table(game).get(card);
   return entry && entry.zc === (card.zc ?? 0) && game.players[card.owner].exile.includes(card) ? entry.n : undefined;
@@ -48,9 +50,11 @@ const tick = (game: any, card: Card) => {
     },
   );
 };
-// Puts n time counters on a card in its owner's exile and gives it suspend: at the beginning of each of its owner's
-// upkeeps a counter comes off, while it stays suspended. ponytail: the turn trigger stays in game.turnTrigs once
-// the card is gone and never fires again; prune spent ones if a game ever suspends hundreds of cards.
+/**
+ * Puts n time counters on a card in its owner's exile and gives it suspend: at the beginning of each of its owner's
+ * upkeeps a counter comes off, while it stays suspended. ponytail: the turn trigger stays in game.turnTrigs once
+ * the card is gone and never fires again; prune spent ones if a game ever suspends hundreds of cards.
+ */
 export const suspendCard = (game: any, card: Card, n: number) => {
   table(game).set(card, { zc: card.zc ?? 0, n });
   game.event(`${card.name} is exiled with ${n} time counters on it and has suspend.`);
@@ -64,7 +68,9 @@ export const suspendCard = (game: any, card: Card, n: number) => {
     fn: () => tick(game, card),
   });
 };
-// A card that suspends other cards switches the mechanic on with this.
+/**
+ * A card that suspends other cards switches the mechanic on with this.
+ */
 export const usesSuspend = (cardDef: { flags?: string[] }) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };

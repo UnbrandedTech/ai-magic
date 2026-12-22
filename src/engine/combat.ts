@@ -1,15 +1,24 @@
+/**
+ * Combat: declaring attackers and blockers, and dealing combat damage.
+ *
+ * @module
+ */
 import { Actions } from './actions.ts';
 import { err, type Perm, TOUGHNESS_DAMAGE } from './types.ts';
 
 const WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5 };
 
 export class Combat extends Actions {
-  // Delayed triggers for the end of this turn's combat: "sacrifice that token at end of combat".
+  /**
+   * Delayed triggers for the end of this turn's combat: "sacrifice that token at end of combat".
+   */
   atEndOfCombat: { ctrl: number; name: string; text: string; fn: () => void }[] = [];
   endOfCombat(ctrl: number, name: string, text: string, fn: () => void) {
     this.atEndOfCombat.push({ ctrl, name, text, fn });
   }
-  // Defender, except for a creature that may attack as though it didn't have it.
+  /**
+   * Defender, except for a creature that may attack as though it didn't have it.
+   */
   protected defends(permanent: Perm) {
     return (
       this.kws(permanent).has('defender') &&
@@ -34,13 +43,17 @@ export class Combat extends Actions {
     );
   }
 
-  // What a creature could attack: the defending player, then each planeswalker that player controls.
+  /**
+   * What a creature could attack: the defending player, then each planeswalker that player controls.
+   */
   protected attackable(permanent: Perm): (number | Perm)[] {
     const opp = 1 - permanent.ctrl;
     return [opp, ...this.battlefield.filter(other => other.ctrl === opp && this.hasType(other, 'planeswalker'))];
   }
 
-  // Why a creature can't attack that target: a keyword it has, a permanent's `attack` hook, or a restriction.
+  /**
+   * Why a creature can't attack that target: a keyword it has, a permanent's `attack` hook, or a restriction.
+   */
   protected attackProblem(permanent: Perm, target: number | Perm): string | null {
     const k = this.kws(permanent);
     if (k.has("can't attack") || k.has("can't attack or block")) {
@@ -49,7 +62,9 @@ export class Combat extends Actions {
     return this.barred('attack', 'attack', permanent, target);
   }
 
-  // The generic mana the `attackTax` hooks ask for to declare this creature as an attacker of that target.
+  /**
+   * The generic mana the `attackTax` hooks ask for to declare this creature as an attacker of that target.
+   */
   protected attackTax(permanent: Perm, target: number | Perm) {
     let n = 0;
     for (const source of this.holders('h:attackTax')) {
@@ -66,7 +81,9 @@ export class Combat extends Actions {
     return n;
   }
 
-  // CR 508.1h and 509.1d: a cost to attack or block is paid as the attackers or blockers are declared.
+  /**
+   * CR 508.1h and 509.1d: a cost to attack or block is paid as the attackers or blockers are declared.
+   */
   protected payTax(playerIndex: number, n: number, what: 'attack' | 'block') {
     if (!n) {
       return;
@@ -79,8 +96,10 @@ export class Combat extends Actions {
     this.event(`${this.pname(playerIndex)} pays {${n}} to ${what}.`);
   }
 
-  // How many creatures may block this attacker, when that is limited: "can't be blocked except by N or more
-  // creatures" sets `least` and "can't be blocked by more than one creature" sets `most`. Menace is checked apart.
+  /**
+   * How many creatures may block this attacker, when that is limited: "can't be blocked except by N or more
+   * creatures" sets `least` and "can't be blocked by more than one creature" sets `most`. Menace is checked apart.
+   */
   protected blockLimit(attacker: Perm): { least?: number; most?: number } {
     const limit: { least?: number; most?: number } = {};
     for (const keyword of this.kws(attacker)) {
@@ -96,7 +115,9 @@ export class Combat extends Actions {
     return limit;
   }
 
-  // CR 508.1d: a creature that must attack need not if attacking costs something.
+  /**
+   * CR 508.1d: a creature that must attack need not if attacking costs something.
+   */
   protected mustAttack(playerIndex: number) {
     return this.battlefield.filter(
       permanent =>
@@ -112,8 +133,10 @@ export class Combat extends Actions {
     return !k.has("can't block alone") && !k.has("can't attack or block alone");
   }
 
-  // The defending player's untapped creatures that are able to block one of the attackers. A creature that can't
-  // block alone counts only while another of them could block beside it (CR 509.1c).
+  /**
+   * The defending player's untapped creatures that are able to block one of the attackers. A creature that can't
+   * block alone counts only while another of them could block beside it (CR 509.1c).
+   */
   protected ableBlockers(playerIndex: number) {
     const attackers = (this.combat?.attackers ?? []).flatMap(attack => this.perm(attack.id) ?? []);
     const able = this.battlefield.filter(
@@ -126,9 +149,11 @@ export class Combat extends Actions {
     return able.filter(permanent => this.blocksAlone(permanent) || able.some(other => other !== permanent));
   }
 
-  // CR 509.1c: the creatures of the defending player that must block if able, each with the attacker it must block
-  // when an effect names one ("blocks that Wolf this combat if able"), as boosts with `mustBlock` say. Listed only
-  // while the creature is able to block (that attacker).
+  /**
+   * CR 509.1c: the creatures of the defending player that must block if able, each with the attacker it must block
+   * when an effect names one ("blocks that Wolf this combat if able"), as boosts with `mustBlock` say. Listed only
+   * while the creature is able to block (that attacker).
+   */
   protected blockRequirements(playerIndex: number): { blocker: Perm; attacker?: Perm }[] {
     const attacking = (this.combat?.attackers ?? []).flatMap(attack => this.perm(attack.id) ?? []);
     return this.ableBlockers(playerIndex).flatMap(blocker =>
@@ -145,8 +170,10 @@ export class Combat extends Actions {
     );
   }
 
-  // The attackers that must be blocked if able and that the defender's untapped creatures could legally block, which
-  // takes two of them for menace and N for "can't be blocked except by N or more creatures".
+  /**
+   * The attackers that must be blocked if able and that the defender's untapped creatures could legally block, which
+   * takes two of them for menace and N for "can't be blocked except by N or more creatures".
+   */
   protected mustBlock(playerIndex: number) {
     const able = this.ableBlockers(playerIndex);
     return this.combat!.attackers.flatMap(attack => {
@@ -437,9 +464,11 @@ export class Combat extends Actions {
     return null;
   }
 
-  // The combat damage a creature assigns: its power, unless an effect says to use its toughness or to ignore the sign.
-  // Both ways to use the toughness (the controller's flag and the creature's own keyword) apply while its toughness
-  // is greater than its power, as every card with them says.
+  /**
+   * The combat damage a creature assigns: its power, unless an effect says to use its toughness or to ignore the sign.
+   * Both ways to use the toughness (the controller's flag and the creature's own keyword) apply while its toughness
+   * is greater than its power, as every card with them says.
+   */
   protected strike(permanent: Perm) {
     const power = this.power(permanent);
     const toughness = this.toughness(permanent);
@@ -553,8 +582,10 @@ export class Combat extends Actions {
     return !anyFS || (first ? fs : !this.fsDealt.has(permanent.id) || k.has('double strike'));
   }
 
-  // Queues one decision per attacker that has two or more blockers, then the damage itself. With a single blocker
-  // there is nothing to divide. ponytail: a trampler with one blocker assigns exactly lethal to it and the rest to the player.
+  /**
+   * Queues one decision per attacker that has two or more blockers, then the damage itself. With a single blocker
+   * there is nothing to divide. ponytail: a trampler with one blocker assigns exactly lethal to it and the rest to the player.
+   */
   protected dealCombat(first: boolean, anyFS: boolean) {
     const asks = this.combat!.attackers.map(attack => () => {
       const att = this.perm(attack.id);

@@ -7,14 +7,18 @@ import type { Perm } from '../engine/types.ts';
 
 const CREW = new Map<string, { n: number; once?: boolean }>();
 
-// Marks a Vehicle as having crew N. With `once`, the crew ability can be activated only once each turn.
+/**
+ * Marks a Vehicle as having crew N. With `once`, the crew ability can be activated only once each turn.
+ */
 export const withCrew = (cardDef: CardDef, n: number, options: { once?: boolean } = {}) => {
   CREW.set(cardDef.name, { n, ...options });
 };
 
-// What a creature counts for as it crews, saddles or stations (`kind`) a permanent: its power, unless a `crews`
-// hook says otherwise ("as though its power were 2 greater", "using its toughness rather than its power").
-// ponytail: the first hook with an answer wins; two such effects on one creature would apply in timestamp order.
+/**
+ * What a creature counts for as it crews, saddles or stations (`kind`) a permanent: its power, unless a `crews`
+ * hook says otherwise ("as though its power were 2 greater", "using its toughness rather than its power").
+ * ponytail: the first hook with an answer wins; two such effects on one creature would apply in timestamp order.
+ */
 export const crewValue = (game: any, creature: Perm, vehicle: Perm, kind: 'crew' | 'saddle' | 'station') => {
   for (const source of game.holders('h:crews')) {
     const value = game.defOf(source).h?.crews?.(game, source, creature, vehicle, kind);
@@ -25,7 +29,9 @@ export const crewValue = (game: any, creature: Perm, vehicle: Perm, kind: 'crew'
   return game.power(creature);
 };
 
-// Which creatures crewed which Vehicle this turn, by permanent id, including creatures that have left since.
+/**
+ * Which creatures crewed which Vehicle this turn, by permanent id, including creatures that have left since.
+ */
 export const crewedThisTurn = (game: any): Record<string, string[]> => {
   if (game.crewing?.turn !== game.turn) {
     game.crewing = { turn: game.turn, by: {} };

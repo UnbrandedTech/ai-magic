@@ -1,4 +1,8 @@
-// Moving things between zones, life and damage, the trigger queue, and asking a player to choose.
+/**
+ * Moving things between zones, life and damage, the trigger queue, and asking a player to choose.
+ *
+ * @module
+ */
 import { type Boost, CARDS, type CardDef, def, type Hooks } from '../cards.ts';
 import { GameState, type ManaPlan } from './gameState.ts';
 import {
@@ -19,12 +23,18 @@ import {
 } from './types.ts';
 import { ZoneList } from './zoneList.ts';
 
-// What deals damage: a permanent, the card a spell is, or a permanent as it last existed (see Zones.lki).
+/**
+ * What deals damage: a permanent, the card a spell is, or a permanent as it last existed (see Zones.lki).
+ */
 export type Source = Perm | CardDef | Lki;
-// Where a permanent that leaves the battlefield goes.
+/**
+ * Where a permanent that leaves the battlefield goes.
+ */
 export type Destination = 'graveyard' | 'hand' | 'exile' | 'top' | 'bottom';
 
-// How a card or token enters the battlefield (see Zones.enterAll).
+/**
+ * How a card or token enters the battlefield (see Zones.enterAll).
+ */
 export interface EnterOptions {
   tapped?: boolean;
   attachTo?: string;
@@ -34,35 +44,51 @@ export interface EnterOptions {
   face?: string; // the face it enters showing, such as the back of a card that returns transformed
   cast?: Perm['cast'];
   note?: any; // a choice made as it enters, in place before anything sees it enter
-  // The exceptions of "enter as a copy of ..., except ...": a name, base power and toughness, added types. They are
-  // part of what it copies (CR 707.9b), so a copy of this permanent has them too.
+  /**
+   * The exceptions of "enter as a copy of ..., except ...": a name, base power and toughness, added types. They are
+   * part of what it copies (CR 707.9b), so a copy of this permanent has them too.
+   */
   except?: Partial<Boost>;
-  // The permanent it enters as a copy of, in place of `as`: its copiable exceptions come too (CR 707.9b).
+  /**
+   * The permanent it enters as a copy of, in place of `as`: its copiable exceptions come too (CR 707.9b).
+   */
   copyOf?: Perm;
-  // What it also is for as long as it stays on the battlefield, which a copy of it does not copy: "it's a Skeleton
-  // in addition to its other types". With `blank` it has no abilities from the moment it enters.
+  /**
+   * What it also is for as long as it stays on the battlefield, which a copy of it does not copy: "it's a Skeleton
+   * in addition to its other types". With `blank` it has no abilities from the moment it enters.
+   */
   perma?: Partial<Boost>[];
   blank?: boolean;
   nonLegend?: boolean; // "except it isn't legendary", for a copy (CR 707.9b)
-  // The spell it was as it resolved, for an "as this enters" question that asks what was paid for it.
+  /**
+   * The spell it was as it resolved, for an "as this enters" question that asks what was paid for it.
+   */
   item?: StackItem;
-  // The "as this enters" questions answered so far: true for all of them (what an Aura enchants too), or the name
-  // of the definition whose question was answered, so that entering as another card asks that card's (see settle()).
+  /**
+   * The "as this enters" questions answered so far: true for all of them (what an Aura enchants too), or the name
+   * of the definition whose question was answered, so that entering as another card asks that card's (see settle()).
+   */
   asked?: boolean | string;
-  // What the caller does with the permanent once it and those entering with it have entered, which may be after a
-  // question is answered.
+  /**
+   * What the caller does with the permanent once it and those entering with it have entered, which may be after a
+   * question is answered.
+   */
   afterEntering?: (permanent: Perm) => void;
 }
 export type EnterEntry = EnterOptions & { card: Card; ctrl: number };
 
 export class Zones extends GameState {
-  // The colours of the mana the last payment spent, one letter per mana ("C" for colourless), which a spell
-  // keeps as `spent`, and what made each of those mana whose maker is known. A creature tapped for convoke is not
-  // mana spent (CR 702.51a), and nor is mana that paid for a mana ability's own cost.
+  /**
+   * The colours of the mana the last payment spent, one letter per mana ("C" for colourless), which a spell
+   * keeps as `spent`, and what made each of those mana whose maker is known. A creature tapped for convoke is not
+   * mana spent (CR 702.51a), and nor is mana that paid for a mana ability's own cost.
+   */
   lastPaid: string[] = [];
   lastSources: ManaSource[] = [];
 
-  // While a spell is being cast, every mana paid for it, its additional costs included (see cast()).
+  /**
+   * While a spell is being cast, every mana paid for it, its additional costs included (see cast()).
+   */
   protected casting?: { spent: string[]; sources: ManaSource[] };
 
   protected pay(playerIndex: number, plan: ManaPlan) {
@@ -144,8 +170,10 @@ export class Zones extends GameState {
     this.emit('manaSpent', { player: playerIndex, n: mana.length, before, total: before + mana.length, units: plan });
   }
 
-  // Notes a card in exile as exiled with the permanent, and which object it is there: once it has left exile it is
-  // another object, which the permanent no longer holds even if it is exiled again (CR 400.7).
+  /**
+   * Notes a card in exile as exiled with the permanent, and which object it is there: once it has left exile it is
+   * another object, which the permanent no longer holds even if it is exiled again (CR 400.7).
+   */
   hold(permanent: Perm, card: Card) {
     (permanent.held ??= []).push(card);
     const ref = this.ref(card);
@@ -154,20 +182,26 @@ export class Zones extends GameState {
     }
   }
 
-  // Whether the card is still the one the permanent exiled.
+  /**
+   * Whether the card is still the one the permanent exiled.
+   */
   stillHeld(permanent: Perm, card: Card) {
     const refs = permanent.heldAs?.filter(ref => ref.card === card) ?? [];
     return this.players[card.owner].exile.includes(card) && (!refs.length || refs.some(ref => this.same(ref)));
   }
 
-  // CR 701.21: a permanent's controller sacrifices it. `sacrificed` and `sacrificed:<type>` count them for the turn.
-  // Returns whether it was.
+  /**
+   * CR 701.21: a permanent's controller sacrifices it. `sacrificed` and `sacrificed:<type>` count them for the turn.
+   * Returns whether it was.
+   */
   sacrifice(permanent: Perm) {
     return this.sacrificeAll([permanent]).length > 0;
   }
 
-  // Permanents one event sacrifices, whoever controls each, leave together (see leaveAll()); one that can't be
-  // sacrificed stays. Returns those that were.
+  /**
+   * Permanents one event sacrifices, whoever controls each, leave together (see leaveAll()); one that can't be
+   * sacrificed stays. Returns those that were.
+   */
   sacrificeAll(permanents: Perm[]) {
     for (const stays of permanents.filter(permanent => !this.canSacrifice(permanent))) {
       this.event(`${this.label(stays)} can't be sacrificed.`);
@@ -177,12 +211,16 @@ export class Zones extends GameState {
     return going;
   }
 
-  // The player who is paying a cost that is not mana, while they are choosing how. A permanent of theirs that goes
-  // to the graveyard meanwhile was sacrificed, which is how the cost closures written before sacrifice() existed
-  // (they call leave() themselves) still raise the event.
+  /**
+   * The player who is paying a cost that is not mana, while they are choosing how. A permanent of theirs that goes
+   * to the graveyard meanwhile was sacrificed, which is how the cost closures written before sacrifice() existed
+   * (they call leave() themselves) still raise the event.
+   */
   costing?: number;
 
-  // Pays a cost that is not mana, then carries on with `next`.
+  /**
+   * Pays a cost that is not mana, then carries on with `next`.
+   */
   protected payExtra(extra: Extra, holder: any, playerIndex: number, paid: any, next: () => void) {
     this.costing = playerIndex;
     extra.pay(this, holder, playerIndex, paid, () => {
@@ -191,9 +229,11 @@ export class Zones extends GameState {
     });
   }
 
-  // Returns whether it untapped: a permanent with "can't become untapped" stays as it is, whatever untaps it.
-  // CR 122.1d: a permanent with a stun counter that would become untapped loses a stun counter instead. Returns
-  // whether it untapped.
+  /**
+   * Returns whether it untapped: a permanent with "can't become untapped" stays as it is, whatever untaps it.
+   * CR 122.1d: a permanent with a stun counter that would become untapped loses a stun counter instead. Returns
+   * whether it untapped.
+   */
   untap(permanent: Perm) {
     if (!permanent.tapped || this.kws(permanent).has("can't become untapped")) {
       return false;
@@ -207,9 +247,11 @@ export class Zones extends GameState {
     return true;
   }
 
-  // CR 605.1b: a permanent was tapped for mana. `produced` lists the mana it made, one list of colours per mana. The
-  // `manaMade` hooks of permanents and rules add any mana that comes with it to its controller's pool, and the
-  // `tappedForMana` event follows.
+  /**
+   * CR 605.1b: a permanent was tapped for mana. `produced` lists the mana it made, one list of colours per mana. The
+   * `manaMade` hooks of permanents and rules add any mana that comes with it to its controller's pool, and the
+   * `tappedForMana` event follows.
+   */
   manaMade(playerIndex: number, permanent: Perm, produced: string[][]) {
     const event = { perm: permanent, player: playerIndex, produced };
     for (const source of [...this.holders('h:manaMade')]) {
@@ -222,16 +264,20 @@ export class Zones extends GameState {
     this.emit('tappedForMana', event);
   }
 
-  // CR 701.39: an exerted permanent won't untap during its controller's next untap step.
+  /**
+   * CR 701.39: an exerted permanent won't untap during its controller's next untap step.
+   */
   exert(permanent: Perm) {
     permanent.exerted = true;
     this.event(`${this.label(permanent)} is exerted.`);
     this.emit('exerted', { perm: permanent, player: permanent.ctrl });
   }
 
-  // CR 701.27: the permanent turns to its other face and stays the same permanent. Only a card with a face to turn
-  // to transforms, so a copy of one does not. CR 701.28f: an ability of the permanent that is resolving transforms it
-  // only if it has not transformed since the ability was put on the stack (`flips` counts them).
+  /**
+   * CR 701.27: the permanent turns to its other face and stays the same permanent. Only a card with a face to turn
+   * to transforms, so a copy of one does not. CR 701.28f: an ability of the permanent that is resolving transforms it
+   * only if it has not transformed since the ability was put on the stack (`flips` counts them).
+   */
   transform(permanent: Perm) {
     const { back } = def(permanent.card.name);
     if (!back || permanent.as || !this.here(permanent)) {
@@ -249,9 +295,11 @@ export class Zones extends GameState {
     this.emit('transformed', { perm: permanent, player: permanent.ctrl });
   }
 
-  // CR 701.3: an Aura, Equipment or Fortification on the battlefield becomes attached to a permanent. Everything that
-  // attaches one comes here (an Aura that enters attached raises the same event; see enter()), and `attached`
-  // { perm, to } follows. `quiet` leaves out the line in the log, for a caller that says it its own way.
+  /**
+   * CR 701.3: an Aura, Equipment or Fortification on the battlefield becomes attached to a permanent. Everything that
+   * attaches one comes here (an Aura that enters attached raises the same event; see enter()), and `attached`
+   * { perm, to } follows. `quiet` leaves out the line in the log, for a caller that says it its own way.
+   */
   attach(attachment: Perm, target: Perm, quiet = false) {
     attachment.attached = target.id;
     attachment.ts = this.stamp(); // CR 613.7: an Aura or Equipment is stamped anew as it becomes attached
@@ -261,9 +309,11 @@ export class Zones extends GameState {
     this.emit('attached', { perm: attachment, to: target });
   }
 
-  // `n` in the event is how many times the permanent has become tapped this turn, this time included, and `by` the
-  // player who tapped it: whose spell, ability or cost it was (the payer taps what pays a cost, an attacker's
-  // controller taps it as it attacks). Without one it is the controller of what is resolving, else the permanent's.
+  /**
+   * `n` in the event is how many times the permanent has become tapped this turn, this time included, and `by` the
+   * player who tapped it: whose spell, ability or cost it was (the payer taps what pays a cost, an attacker's
+   * controller taps it as it attacks). Without one it is the controller of what is resolving, else the permanent's.
+   */
   tap(permanent: Perm, tapper: number = (this.resolving as StackItem | undefined)?.ctrl ?? permanent.ctrl) {
     if (!permanent.tapped) {
       permanent.tapped = true;
@@ -274,12 +324,14 @@ export class Zones extends GameState {
     }
   }
 
-  // Permanents that enter the battlefield, or become tapped, during one instruction do so at the same time, as damage
-  // is dealt (see flushDamage()). Once the instruction is done, flushBatches() raises `enteredTogether` { perms,
-  // batch } for what entered, `batch` being the number the turn's log gives each of them, and `tappedTogether`
-  // { perms, by } for what each player tapped.
-  // ponytail: a permanent that waits on a question as it enters ("as this enters, choose") joins the batch of the
-  // instruction that answers it.
+  /**
+   * Permanents that enter the battlefield, or become tapped, during one instruction do so at the same time, as damage
+   * is dealt (see flushDamage()). Once the instruction is done, flushBatches() raises `enteredTogether` { perms,
+   * batch } for what entered, `batch` being the number the turn's log gives each of them, and `tappedTogether`
+   * { perms, by } for what each player tapped.
+   * ponytail: a permanent that waits on a question as it enters ("as this enters, choose") joins the batch of the
+   * instruction that answers it.
+   */
   enterBatch = 0;
   protected enteredNow: Perm[] = [];
   protected tappedNow: { perm: Perm; by: number }[] = [];
@@ -299,10 +351,12 @@ export class Zones extends GameState {
     }
   }
 
-  // CR 121.2: each card is drawn one at a time, so the "if you would draw" replacements (CR 614.11) are asked of each
-  // draw, before doubling, the order that serves the drawer. A draw they turn into nothing is skipped.
-  // ponytail: a doubled draw is two draws that the replacements are not asked about again, except that one a
-  // replacement would skip right then (a draw from an empty library, say) is skipped.
+  /**
+   * CR 121.2: each card is drawn one at a time, so the "if you would draw" replacements (CR 614.11) are asked of each
+   * draw, before doubling, the order that serves the drawer. A draw they turn into nothing is skipped.
+   * ponytail: a doubled draw is two draws that the replacements are not asked about again, except that one a
+   * replacement would skip right then (a draw from an empty library, say) is skipped.
+   */
   draw(playerIndex: number, n: number, quiet = false) {
     const player = this.players[playerIndex];
     const skips = () =>
@@ -350,7 +404,9 @@ export class Zones extends GameState {
     }
   }
 
-  // `paid` marks life paid as a cost, which a `lifeLoss` hook leaves alone (a payment is not "would lose life").
+  /**
+   * `paid` marks life paid as a cost, which a `lifeLoss` hook leaves alone (a payment is not "would lose life").
+   */
   life(playerIndex: number, amount: number, paid = false) {
     let n = amount;
     if (n > 0) {
@@ -387,7 +443,9 @@ export class Zones extends GameState {
     }
   }
 
-  // CR 119.4 and 118.3: a player pays life as a cost. A `payLife` hook may replace the payment with something else.
+  /**
+   * CR 119.4 and 118.3: a player pays life as a cost. A `payLife` hook may replace the payment with something else.
+   */
   payLife(playerIndex: number, n: number) {
     if (n <= 0) {
       return;
@@ -400,8 +458,10 @@ export class Zones extends GameState {
     this.life(playerIndex, -n, true);
   }
 
-  // CR 701.17: the player mills n cards, or as many as the `mill` hooks say instead, and returns the cards milled.
-  // Every card effect that mills should come here, so that the hooks see it. `counted` says millCount was asked already.
+  /**
+   * CR 701.17: the player mills n cards, or as many as the `mill` hooks say instead, and returns the cards milled.
+   * Every card effect that mills should come here, so that the hooks see it. `counted` says millCount was asked already.
+   */
   mill(playerIndex: number, n: number, counted = false): Card[] {
     const count = counted ? n : this.millCount(playerIndex, n);
     const milled = this.players[playerIndex].library.splice(0, Math.max(0, count));
@@ -420,7 +480,9 @@ export class Zones extends GameState {
     return count;
   }
 
-  // `playerCounters` hooks may change how many are put on the player (CR 614.1a); `byPlayer` is the player putting them.
+  /**
+   * `playerCounters` hooks may change how many are put on the player (CR 614.1a); `byPlayer` is the player putting them.
+   */
   poison(playerIndex: number, n: number, byPlayer?: number) {
     let count = n;
     for (const source of this.holders('h:playerCounters')) {
@@ -435,8 +497,10 @@ export class Zones extends GameState {
     this.emit('poisoned', { player: playerIndex, n: count });
   }
 
-  // Whatever `put` has enter the battlefield, one enter() at a time, enters at the same time once `put` is done, for an
-  // effect that hands its cards over one by one (a search for two lands). Its enter() calls return nothing.
+  /**
+   * Whatever `put` has enter the battlefield, one enter() at a time, enters at the same time once `put` is done, for an
+   * effect that hands its cards over one by one (a search for two lands). Its enter() calls return nothing.
+   */
   protected gathering?: EnterEntry[];
   together(put: () => void) {
     if (this.gathering) {
@@ -453,22 +517,26 @@ export class Zones extends GameState {
     this.enterAll(entries);
   }
 
-  // Events raised while several permanents are being placed (see enterAll()).
+  /**
+   * Events raised while several permanents are being placed (see enterAll()).
+   */
   protected heldEvents?: [on: string, event: any, extra?: Perm][];
 
   enter(card: Card, ctrl: number, given: EnterOptions = {}): Perm | undefined {
     return this.enterAll([{ card, ctrl, ...given }])[0];
   }
 
-  // CR 603.6a and 614.12: cards and tokens that one event puts onto the battlefield enter it at the same time. Each
-  // one's "as this enters" questions are asked first, in turn, each once the one before it has been answered (and
-  // once any question already waiting has been); then every one of them is put onto the battlefield, taken from
-  // wherever it is, and only after that does any of them raise `etb`, `etbUntapped`, `landfall`, `creatureEnters`
-  // and `enters`, so each one's triggers see the others. Returns the permanents, in a list that fills up once the
-  // last question is answered. An Aura with nothing to enchant does not enter (see settle()).
-  // As it is put there none of them counts the others ("enters with a counter for each other creature you control",
-  // "enters tapped unless you control two or more other lands"), whatever order they are given in: each is placed
-  // beside the permanents already here alone.
+  /**
+   * CR 603.6a and 614.12: cards and tokens that one event puts onto the battlefield enter it at the same time. Each
+   * one's "as this enters" questions are asked first, in turn, each once the one before it has been answered (and
+   * once any question already waiting has been); then every one of them is put onto the battlefield, taken from
+   * wherever it is, and only after that does any of them raise `etb`, `etbUntapped`, `landfall`, `creatureEnters`
+   * and `enters`, so each one's triggers see the others. Returns the permanents, in a list that fills up once the
+   * last question is answered. An Aura with nothing to enchant does not enter (see settle()).
+   * As it is put there none of them counts the others ("enters with a counter for each other creature you control",
+   * "enters tapped unless you control two or more other lands"), whatever order they are given in: each is placed
+   * beside the permanents already here alone.
+   */
   enterAll(entries: EnterEntry[]): Perm[] {
     if (this.gathering) {
       this.gathering.push(...entries);
@@ -548,17 +616,21 @@ export class Zones extends GameState {
     return entered;
   }
 
-  // The definition a card enters the battlefield as: the face it shows, or what it enters as a copy of.
+  /**
+   * The definition a card enters the battlefield as: the face it shows, or what it enters as a copy of.
+   */
   protected enteringName({ card, face, as, copyOf }: EnterEntry) {
     return face ?? (copyOf ? (copyOf.face ?? copyOf.as ?? copyOf.card.name) : as) ?? card.name;
   }
 
-  // Asks what is asked of a permanent as it enters (CR 614.12) and calls `done` with the entry as the answers leave
-  // it, or with nothing when it does not enter. Its definition's own question comes first, riot's in place of one;
-  // an answer that has it enter as another card (a clone's) asks that card's question in turn (CR 707.2). Then an
-  // Aura that is neither cast nor attached by the effect asks its controller what it enchants, and with nothing it
-  // could enchant it stays where it is (CR 303.4f) and a token Aura is not created. Each question waits for one that
-  // is already waiting.
+  /**
+   * Asks what is asked of a permanent as it enters (CR 614.12) and calls `done` with the entry as the answers leave
+   * it, or with nothing when it does not enter. Its definition's own question comes first, riot's in place of one;
+   * an answer that has it enter as another card (a clone's) asks that card's question in turn (CR 707.2). Then an
+   * Aura that is neither cast nor attached by the effect asks its controller what it enchants, and with nothing it
+   * could enchant it stays where it is (CR 303.4f) and a token Aura is not created. Each question waits for one that
+   * is already waiting.
+   */
   protected settle(entry: EnterEntry, done: (settled?: EnterEntry) => void) {
     const { card, ctrl, item } = entry;
     const name = this.enteringName(entry);
@@ -655,8 +727,10 @@ export class Zones extends GameState {
     );
   }
 
-  // Puts the permanent of a settled entry onto the battlefield, with what it enters with, before any of those
-  // entering with it raises an event (see enterAll()). `watchers` are the permanents with an `enters` hook.
+  /**
+   * Puts the permanent of a settled entry onto the battlefield, with what it enters with, before any of those
+   * entering with it raises an event (see enterAll()). `watchers` are the permanents with an `enters` hook.
+   */
   protected place(options: EnterEntry, watchers: Perm[]) {
     const { card, ctrl, copyOf } = options;
     const from = options.cast ? 'stack' : !options.token && this.cameFrom(card);
@@ -740,8 +814,10 @@ export class Zones extends GameState {
     return { permanent, cardDef, land };
   }
 
-  // CR 702.136: riot, the card's own (its "riot" flag) or given by a permanent's `riot` hook. It is an "as this
-  // enters" choice: a +1/+1 counter, or haste for as long as it stays.
+  /**
+   * CR 702.136: riot, the card's own (its "riot" flag) or given by a permanent's `riot` hook. It is an "as this
+   * enters" choice: a +1/+1 counter, or haste for as long as it stays.
+   */
   protected riot(cardDef: CardDef, ctrl: number): Hooks['asEnters'] {
     const has =
       cardDef.flags?.includes('riot') ||
@@ -764,7 +840,9 @@ export class Zones extends GameState {
       );
   }
 
-  // Removes a card from whichever hand, graveyard, exile or library holds it.
+  /**
+   * Removes a card from whichever hand, graveyard, exile or library holds it.
+   */
   take(card: Card): Card | undefined {
     this.hidden.delete(card);
     this.gyAbs.delete(card.id);
@@ -783,8 +861,10 @@ export class Zones extends GameState {
     return this.battlefield.filter(permanent => permanent.ctrl === ctrl && this.hasType(permanent, 'land'));
   }
 
-  // A permanent arriving from somewhere its controller chose to put it: asks any "as this enters" question first.
-  // `tapped` says it enters tapped whatever the answer, as a land played with a permission that says so does.
+  /**
+   * A permanent arriving from somewhere its controller chose to put it: asks any "as this enters" question first.
+   * `tapped` says it enters tapped whatever the answer, as a land played with a permission that says so does.
+   */
   protected arrive(card: Card, ctrl: number, tapped = false) {
     // A land with a choice to make as it enters (a colour, a creature type) makes it as it is played.
     if (def(card.name).h?.asEnters) {
@@ -814,9 +894,11 @@ export class Zones extends GameState {
     );
   }
 
-  // Every counter goes through here, so effects that change how many are put have one place to act.
-  // `cost` marks counters put there to pay a cost, such as a loyalty ability's.
-  // `by` is the player putting them there, which is the permanent's controller unless the caller says otherwise.
+  /**
+   * Every counter goes through here, so effects that change how many are put have one place to act.
+   * `cost` marks counters put there to pay a cost, such as a loyalty ability's.
+   * `by` is the player putting them there, which is the permanent's controller unless the caller says otherwise.
+   */
   putCounters(permanent: Perm, kind: string, n: number, cost = false, byPlayer = permanent.ctrl) {
     if (n <= 0 || !this.canHaveCounters(permanent, kind)) {
       return;
@@ -857,7 +939,9 @@ export class Zones extends GameState {
     return !this.kws(permanent).has(NO_COUNTERS);
   }
 
-  // An ability that goes straight onto the stack with a hand-written effect.
+  /**
+   * An ability that goes straight onto the stack with a hand-written effect.
+   */
   protected stackFn(ctrl: number, name: string, text: string, fn: () => void, source?: string) {
     this.stack.push({
       id: this.newId('s'),
@@ -874,20 +958,28 @@ export class Zones extends GameState {
     this.prio = this.active;
   }
 
-  // The cards of permanents that left for a graveyard or exile since the engine last looked at the zones: where to,
-  // and what the permanent was as it last existed (its controller, card types and subtypes, and creature-ness).
+  /**
+   * The cards of permanents that left for a graveyard or exile since the engine last looked at the zones: where to,
+   * and what the permanent was as it last existed (its controller, card types and subtypes, and creature-ness).
+   */
   protected leftField = new Map<Card, { to: Origin; ctrl: number; types: string[]; creature: boolean }>();
-  // Tokens that left the battlefield for a graveyard or exile since that look, which gyWatch records with the cards.
+  /**
+   * Tokens that left the battlefield for a graveyard or exile since that look, which gyWatch records with the cards.
+   */
   protected leftTokens: ZoneRecord[] = [];
 
-  // What each player's graveyard and exile held at the engine's last look between steps, each card under its id and
-  // zone-change stamp, so a card that left and came back since is seen to have done both; and where their other
-  // cards were then, so that a card that has moved since can say where it came from.
+  /**
+   * What each player's graveyard and exile held at the engine's last look between steps, each card under its id and
+   * zone-change stamp, so a card that left and came back since is seen to have done both; and where their other
+   * cards were then, so that a card that has moved since can say where it came from.
+   */
   protected gySeen: Map<string, Card>[] = [new Map(), new Map()];
   protected exSeen: Map<string, Card>[] = [new Map(), new Map()];
   protected zoneSeen: { hand: Card[]; library: Card[]; stack: Card[] }[] = [];
 
-  // Where a card was at that last look: the stack or one of its owner's zones.
+  /**
+   * Where a card was at that last look: the stack or one of its owner's zones.
+   */
   protected seenIn(card: Card): Origin | undefined {
     const seen = this.zoneSeen[card.owner];
     if (!seen) {
@@ -908,8 +1000,10 @@ export class Zones extends GameState {
     return [...this.exSeen[card.owner].values()].includes(card) ? 'exile' : undefined;
   }
 
-  // The zone a card that is entering the battlefield comes from: where it is, where it went when it last left the
-  // battlefield, or where it was at the last look.
+  /**
+   * The zone a card that is entering the battlefield comes from: where it is, where it went when it last left the
+   * battlefield, or where it was at the last look.
+   */
   protected cameFrom(card: Card): Origin | undefined {
     return this.whereIs(card)?.name ?? this.leftField.get(card)?.to ?? this.seenIn(card);
   }
@@ -918,20 +1012,24 @@ export class Zones extends GameState {
     this.leaveAll([{ perm: permanent, to: destination }]);
   }
 
-  // The permanents leaving the battlefield together while leaveAll() carries out what follows, and the battlefield
-  // as it was just before they went, which is the order they hear in.
+  /**
+   * The permanents leaving the battlefield together while leaveAll() carries out what follows, and the battlefield
+   * as it was just before they went, which is the order they hear in.
+   */
   protected leaving: Perm[] = [];
   protected fieldBefore: Perm[] = [];
 
-  // CR 603.10a and 704.3: permanents that leave the battlefield at the same time (everything one check of the
-  // state-based actions removes, or what one effect destroys) are each looked at as they last existed before any of
-  // them goes: their keywords, power and toughness, and what replaces their going. Then they leave together, and as
-  // each one's events follow, the others are still heard from (the triggers that look back, and their `trigX`), so
-  // a creature that dies beside the source of its persist, deathtouch or anthem still had it. The `leaves`, `dies`,
-  // `otherCreatureDies` and `creatureDies` events carry `lki`, the permanent as it last existed (see lki()), and
-  // `creaturesDied` { perms, lkis } follows once for the creatures among them that died.
-  // A move with `sac` is a sacrifice by its controller (see sacrificeAll()), as is one to the graveyard while its
-  // controller is `costing`.
+  /**
+   * CR 603.10a and 704.3: permanents that leave the battlefield at the same time (everything one check of the
+   * state-based actions removes, or what one effect destroys) are each looked at as they last existed before any of
+   * them goes: their keywords, power and toughness, and what replaces their going. Then they leave together, and as
+   * each one's events follow, the others are still heard from (the triggers that look back, and their `trigX`), so
+   * a creature that dies beside the source of its persist, deathtouch or anthem still had it. The `leaves`, `dies`,
+   * `otherCreatureDies` and `creatureDies` events carry `lki`, the permanent as it last existed (see lki()), and
+   * `creaturesDied` { perms, lkis } follows once for the creatures among them that died.
+   * A move with `sac` is a sacrifice by its controller (see sacrificeAll()), as is one to the graveyard while its
+   * controller is `costing`.
+   */
   leaveAll(moves: { perm: Perm; to: Destination; sac?: boolean }[]) {
     const plans = moves.map(({ perm: permanent, to: destination, sac }) => {
       const wasCreature = this.isCreature(permanent);
@@ -991,7 +1089,9 @@ export class Zones extends GameState {
     }
   }
 
-  // The rest of a permanent's leaving the battlefield, once it and those leaving with it have gone (see leaveAll()).
+  /**
+   * The rest of a permanent's leaving the battlefield, once it and those leaving with it have gone (see leaveAll()).
+   */
   protected left({
     permanent,
     wasCreature,
@@ -1127,7 +1227,9 @@ export class Zones extends GameState {
     }
   }
 
-  // CR 614: where a card that would be put into a graveyard goes instead, when the card or a permanent says so.
+  /**
+   * CR 614: where a card that would be put into a graveyard goes instead, when the card or a permanent says so.
+   */
   protected instead(card: Card, permanent?: Perm, burial: Burial = {}): 'exile' | 'shuffle' | 'bottom' | undefined {
     const own = (permanent ? this.defOf(permanent) : def(card.name)).gyInstead;
     if (own) {
@@ -1142,9 +1244,11 @@ export class Zones extends GameState {
     return undefined;
   }
 
-  // Puts a card that is in no zone into its owner's graveyard, or where a replacement effect sends it instead. This
-  // is the only way into a graveyard but a permanent's leave(): every effect that puts a card there comes here, so
-  // that the replacements see it. `burial` says where it comes from and who controlled it, as far as the caller knows.
+  /**
+   * Puts a card that is in no zone into its owner's graveyard, or where a replacement effect sends it instead. This
+   * is the only way into a graveyard but a permanent's leave(): every effect that puts a card there comes here, so
+   * that the replacements see it. `burial` says where it comes from and who controlled it, as far as the caller knows.
+   */
   bury(card: Card, burial: Burial = {}) {
     const owner = this.players[card.owner];
     const told = { ...burial, after: [...(burial.after ?? [])] };
@@ -1173,17 +1277,23 @@ export class Zones extends GameState {
     }
   }
 
-  // CR 701.8: destruction, which indestructible and a few replacement effects stop.
+  /**
+   * CR 701.8: destruction, which indestructible and a few replacement effects stop.
+   */
   destroy(permanent: Perm) {
     this.destroyAll([permanent]);
   }
 
-  // Permanents one event destroys are destroyed at the same time ("destroy all creatures"; see leaveAll()).
+  /**
+   * Permanents one event destroys are destroyed at the same time ("destroy all creatures"; see leaveAll()).
+   */
   destroyAll(permanents: Perm[]) {
     this.leaveAll(permanents.filter(permanent => this.destroyed(permanent)).map(perm => ({ perm, to: 'graveyard' })));
   }
 
-  // Whether the permanent is destroyed, once indestructible and the replacements of destruction have had their say.
+  /**
+   * Whether the permanent is destroyed, once indestructible and the replacements of destruction have had their say.
+   */
   protected destroyed(permanent: Perm) {
     if (!this.hasType(permanent, 'permanent')) {
       return false; // an emblem is not a permanent (CR 114.5)
@@ -1208,8 +1318,10 @@ export class Zones extends GameState {
     return true;
   }
 
-  // CR 122.1c: a permanent with a shield counter that would be dealt damage or destroyed loses a shield counter
-  // instead. Returns whether it did.
+  /**
+   * CR 122.1c: a permanent with a shield counter that would be dealt damage or destroyed loses a shield counter
+   * instead. Returns whether it did.
+   */
   protected shielded(permanent: Perm, what: string) {
     if (!(permanent.counters.shield > 0)) {
       return false;
@@ -1219,17 +1331,21 @@ export class Zones extends GameState {
     return true;
   }
 
-  // Whether the source of a damage event (see hit()) was a creature, as it last existed if it has left.
+  /**
+   * Whether the source of a damage event (see hit()) was a creature, as it last existed if it has left.
+   */
   byCreature(event: { src?: Perm; lki?: Lki }) {
     return event.src ? this.isCreature(event.src) : !!event.lki?.creature;
   }
 
-  // CR 614 to 616: what a source's damage becomes once prevention and replacement effects have had their say.
-  // Each `damage` hook applies once to the event, in battlefield order; one that returns { redirect } sends the
-  // damage to that permanent or player instead (CR 614.9), and the hooks not yet applied are asked about it there.
-  // ponytail: CR 616.1 lets the affected player (or the affected permanent's controller) choose the order of the
-  // replacements. Damage is dealt in the middle of an effect whose caller reads the amount dealt, so there is no
-  // point at which to ask; the engine takes battlefield order. Ask once damage can wait for a decision.
+  /**
+   * CR 614 to 616: what a source's damage becomes once prevention and replacement effects have had their say.
+   * Each `damage` hook applies once to the event, in battlefield order; one that returns { redirect } sends the
+   * damage to that permanent or player instead (CR 614.9), and the hooks not yet applied are asked about it there.
+   * ponytail: CR 616.1 lets the affected player (or the affected permanent's controller) choose the order of the
+   * replacements. Damage is dealt in the middle of an effect whose caller reads the amount dealt, so there is no
+   * point at which to ask; the engine takes battlefield order. Ask once damage can wait for a decision.
+   */
   protected hit(n: number, srcCtrl: number, to: Perm | number, src: Source | undefined) {
     const lki = src && 'lki' in src ? src : undefined;
     const from = src && !lki && 'ctrl' in src ? (src as Perm) : undefined;
@@ -1306,14 +1422,18 @@ export class Zones extends GameState {
     return event;
   }
 
-  // Counts the combat damage steps, so that damage dealt in one of them shares a `batch`.
+  /**
+   * Counts the combat damage steps, so that damage dealt in one of them shares a `batch`.
+   */
   combatBatch = 0;
 
-  // Damage dealt at the same time (CR 120.3): every damage event one instruction deals, which is everything the engine
-  // does between two steps of its queue (see Turns.advance), carries the same `damageBatch`. As each batch ends,
-  // flushDamage() emits a "damageDealt" event for each source that dealt damage in it, with `n` its total and
-  // `excess` the excess damage it dealt to creatures and planeswalkers (CR 120.4a), `hits` the damage events
-  // themselves and `combat` whether it was combat damage.
+  /**
+   * Damage dealt at the same time (CR 120.3): every damage event one instruction deals, which is everything the engine
+   * does between two steps of its queue (see Turns.advance), carries the same `damageBatch`. As each batch ends,
+   * flushDamage() emits a "damageDealt" event for each source that dealt damage in it, with `n` its total and
+   * `excess` the excess damage it dealt to creatures and planeswalkers (CR 120.4a), `hits` the damage events
+   * themselves and `combat` whether it was combat damage.
+   */
   damageBatch = 0;
   protected dealtNow: any[] = [];
   flushDamage() {
@@ -1348,8 +1468,10 @@ export class Zones extends GameState {
     }
   }
 
-  // CR 615.12: whether damage can be prevented. "Damage can't be prevented" is the flag `noPrevent`, the same for
-  // combat damage alone `noPreventCombat`, and "damage can't be prevented this turn" a player's `noPrevent` stat.
+  /**
+   * CR 615.12: whether damage can be prevented. "Damage can't be prevented" is the flag `noPrevent`, the same for
+   * combat damage alone `noPreventCombat`, and "damage can't be prevented this turn" a player's `noPrevent` stat.
+   */
   preventable(combat: boolean) {
     return (
       !this.flagged('noPrevent').length &&
@@ -1358,9 +1480,11 @@ export class Zones extends GameState {
     );
   }
 
-  // `src` is the permanent dealing the damage, the card of the spell that is, or a permanent's last known information
-  // once it has left the battlefield (see dealer()); it is undefined only when nothing deals the damage. Every damage
-  // passes one, so that the hooks and the turn's log can tell what dealt it. Returns the damage dealt.
+  /**
+   * `src` is the permanent dealing the damage, the card of the spell that is, or a permanent's last known information
+   * once it has left the battlefield (see dealer()); it is undefined only when nothing deals the damage. Every damage
+   * passes one, so that the hooks and the turn's log can tell what dealt it. Returns the damage dealt.
+   */
   protected damagePerm(permanent: Perm, n: number, srcKws: Set<string>, srcCtrl: number, src: Source | undefined) {
     return this.deal(permanent, n, srcKws, srcCtrl, src);
   }
@@ -1378,7 +1502,9 @@ export class Zones extends GameState {
     return this.deal(playerIndex, n, srcKws, srcCtrl, src);
   }
 
-  // Damage to a permanent or a player, which replacement effects may send elsewhere (see hit()).
+  /**
+   * Damage to a permanent or a player, which replacement effects may send elsewhere (see hit()).
+   */
   protected deal(to: Perm | number, n: number, srcKws: Set<string>, srcCtrl: number, src: Source | undefined) {
     if (n <= 0) {
       return 0;
@@ -1469,11 +1595,15 @@ export class Zones extends GameState {
     return dealt;
   }
 
-  // The stack item of the spell or ability that is resolving, for the damage record of a spell (see TurnLog).
+  /**
+   * The stack item of the spell or ability that is resolving, for the damage record of a spell (see TurnLog).
+   */
   resolving?: { id: string };
 
-  // Records damage that is being dealt in the turn's log, and on a permanent that deals it, and keeps the event for
-  // its batch's "damageDealt" (see flushDamage()) with what was dealt and how much of it was excess.
+  /**
+   * Records damage that is being dealt in the turn's log, and on a permanent that deals it, and keeps the event for
+   * its batch's "damageDealt" (see flushDamage()) with what was dealt and how much of it was excess.
+   */
   protected recordDamage(event: any, n: number, src: Source | undefined, excess: number) {
     const from: Perm | undefined = event.src;
     if (from) {
@@ -1498,7 +1628,9 @@ export class Zones extends GameState {
     this.dealtNow.push(event);
   }
 
-  // Whether a trigger with no `when` test of its own answers this event when it is on this permanent.
+  /**
+   * Whether a trigger with no `when` test of its own answers this event when it is on this permanent.
+   */
   protected hearsByDefault(on: string, permanent: Perm, event: any): boolean {
     if (on === 'damage') {
       return event.src === permanent;
@@ -1522,8 +1654,10 @@ export class Zones extends GameState {
     return event.player === permanent.ctrl;
   }
 
-  // CR 603.2g: whether this event causes no abilities to trigger, as a `noTrigger` hook says ("creatures entering
-  // don't cause abilities to trigger"). The `noEtbTriggers` flag is the same for creatures and artifacts entering.
+  /**
+   * CR 603.2g: whether this event causes no abilities to trigger, as a `noTrigger` hook says ("creatures entering
+   * don't cause abilities to trigger"). The `noEtbTriggers` flag is the same for creatures and artifacts entering.
+   */
   protected noTrigger(on: string, event: any) {
     for (const source of this.holders('h:noTrigger')) {
       if (this.defOf(source).h?.noTrigger?.(this, source, on, event)) {
@@ -1537,10 +1671,12 @@ export class Zones extends GameState {
     );
   }
 
-  // How many times a triggered ability of `permanent` triggers: once, and once more for each the `trigX` hooks add.
-  // A hook is told the event and the trigger as it would be queued (the permanent's own, ward, persist, a reflexive
-  // one, one an effect gave it), and those of permanents leaving the battlefield at the same time are asked too.
-  // An ability that is no permanent's (an effect's, a card's in a graveyard) triggers once.
+  /**
+   * How many times a triggered ability of `permanent` triggers: once, and once more for each the `trigX` hooks add.
+   * A hook is told the event and the trigger as it would be queued (the permanent's own, ward, persist, a reflexive
+   * one, one an effect gave it), and those of permanents leaving the battlefield at the same time are asked too.
+   * An ability that is no permanent's (an effect's, a card's in a graveyard) triggers once.
+   */
   trigTimes(permanent: Perm | undefined, on: string, event: any, entry?: any) {
     if (!permanent) {
       return 1;
@@ -1552,7 +1688,9 @@ export class Zones extends GameState {
     return times;
   }
 
-  // Every triggered ability a permanent has is queued here, as many times as trigTimes() says.
+  /**
+   * Every triggered ability a permanent has is queued here, as many times as trigTimes() says.
+   */
   queueTrigger(entry: Omit<Zones['trigQ'][number], 'id'>, permanent?: Perm, on = entry.trig.on, event = entry.ev) {
     for (let k = this.trigTimes(permanent, on, event, entry); k > 0; k -= 1) {
       this.trigQ.push({ id: this.newId('t'), ...entry });
@@ -1663,8 +1801,10 @@ export class Zones extends GameState {
     }
   }
 
-  // Queues a hand-written triggered ability with the ordinary ones, so it is put on the stack at the usual time.
-  // `of` is the permanent whose ability it is, when that is not `source` (persist's, once its creature has gone).
+  /**
+   * Queues a hand-written triggered ability with the ordinary ones, so it is put on the stack at the usual time.
+   * `of` is the permanent whose ability it is, when that is not `source` (persist's, once its creature has gone).
+   */
   protected stackFnLater(
     ctrl: number,
     name: string,
@@ -1685,8 +1825,10 @@ export class Zones extends GameState {
     );
   }
 
-  // Puts a question to a player. One that is asked while another waits, as when an effect goes on after putting a card
-  // onto the battlefield that asks something as it enters, comes after it instead of replacing it.
+  /**
+   * Puts a question to a player. One that is asked while another waits, as when an effect goes on after putting a card
+   * onto the battlefield that asks something as it enters, comes after it instead of replacing it.
+   */
   protected ask(question: Pending) {
     if (this.pending) {
       this.asks.push(question);
@@ -1734,11 +1876,13 @@ export class Zones extends GameState {
     });
   }
 
-  // "Choose a card name" (CR 201.3). The player answers name_card with a name as free text, checked against the
-  // loaded card definitions without listing them; `ok` narrows it, as "choose a nonland card name" does. The
-  // decision offers `examples`: names that fit among the cards this player can see right now.
-  // ponytail: a name is accepted if it is the name of any loaded definition, faces and halves included; a card
-  // that is not loaded cannot be in the game, so refusing it changes nothing.
+  /**
+   * "Choose a card name" (CR 201.3). The player answers name_card with a name as free text, checked against the
+   * loaded card definitions without listing them; `ok` narrows it, as "choose a nonland card name" does. The
+   * decision offers `examples`: names that fit among the cards this player can see right now.
+   * ponytail: a name is accepted if it is the name of any loaded definition, faces and halves included; a card
+   * that is not loaded cannot be in the game, so refusing it changes nothing.
+   */
   chooseName(player: number, prompt: string, ok: (cardDef: CardDef) => boolean, then: (name: string) => void) {
     const seen = new Set<string>();
     const look = (cards: Card[]) => {
@@ -1788,7 +1932,9 @@ export class Zones extends GameState {
 
   protected cardOpts = (cards: Card[]): Option[] => cards.map(card => ({ id: card.id, label: card.name }));
 
-  // `cause` is the player whose spell or ability causes the discard, for cards that care who made them do it.
+  /**
+   * `cause` is the player whose spell or ability causes the discard, for cards that care who made them do it.
+   */
   protected discard(playerIndex: number, n: number, cause?: number) {
     const player = this.players[playerIndex];
     const count = Math.min(n, player.hand.length);
@@ -1804,7 +1950,9 @@ export class Zones extends GameState {
     );
   }
 
-  // The one way cards are discarded. `quiet` leaves out the line in the log, for a caller that says it its own way.
+  /**
+   * The one way cards are discarded. `quiet` leaves out the line in the log, for a caller that says it its own way.
+   */
   discardCards(playerIndex: number, cards: Card[], cause?: number, quiet = false) {
     const player = this.players[playerIndex];
     const held = cards.filter(card => player.hand.includes(card));

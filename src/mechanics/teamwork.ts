@@ -10,7 +10,9 @@ export const teamworkOf = (cardDef: CardDef) => {
   const found = cardDef.flags?.find(flag => flag.startsWith(PREFIX));
   return found ? +found.slice(PREFIX.length) : undefined;
 };
-// Marks a card as having teamwork N.
+/**
+ * Marks a card as having teamwork N.
+ */
 export const withTeamwork = (cardDef: CardDef, need: number) => {
   cardDef.kicker = { text: `teamwork ${need}: tap untapped creatures you control with total power ${need} or more` };
   cardDef.flags = [...(cardDef.flags ?? []), PREFIX + need];

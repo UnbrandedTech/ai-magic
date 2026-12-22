@@ -7,9 +7,13 @@ import type { StackItem } from '../engine/types.ts';
 const FLAG = 'rebound';
 const given = new WeakSet<StackItem>();
 
-// The spell on the stack gains rebound (Ojer Pakpatiq).
+/**
+ * The spell on the stack gains rebound (Ojer Pakpatiq).
+ */
 export const giveRebound = (item: StackItem) => given.add(item);
-// A card that gives spells rebound switches the mechanic on with this.
+/**
+ * A card that gives spells rebound switches the mechanic on with this.
+ */
 export const givesRebound = (cardDef: { flags?: string[] }) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };

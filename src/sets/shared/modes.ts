@@ -1,9 +1,14 @@
-// Modes chosen together, modes that may be chosen once, and modes whose amount is divided among their targets.
-
+/**
+ * Modes chosen together, modes that may be chosen once, and modes whose amount is divided among their targets.
+ *
+ * @module
+ */
 import type { Effect, Mode, TargetSpec } from '../../cards.ts';
 import { fn } from './define.ts';
 
-// Two modes chosen together become one mode; the second mode's target numbers shift past the first's.
+/**
+ * Two modes chosen together become one mode; the second mode's target numbers shift past the first's.
+ */
 export const both = (mode: Mode, second: Mode): Mode => ({
   name: [mode.name, second.name].filter(Boolean).join(' + ') || undefined,
   text: `${mode.text} ${second.text}`,
@@ -24,13 +29,19 @@ export const both = (mode: Mode, second: Mode): Mode => ({
   ],
 });
 
+/**
+ * Every two different modes chosen together as one mode, for "choose two". Each records the positions it chose as
+ * its `chosen`.
+ */
 export const pairs = (modes: Mode[]) =>
   modes.flatMap((mode, i) =>
     modes.slice(i + 1).map(second => ({ ...both(mode, second), chosen: [i, modes.indexOf(second)] })),
   );
 
-// Every way to choose from `min` to `max` of the modes, in printed order, each recorded as the positions it chose
-// (its `chosen`, which the spell or ability keeps). With `repeat` a mode may be chosen more than once.
+/**
+ * Every way to choose from `min` to `max` of the modes, in printed order, each recorded as the positions it chose
+ * (its `chosen`, which the spell or ability keeps). With `repeat` a mode may be chosen more than once.
+ */
 export const combos = (modes: Mode[], min: number, max: number, repeat = false): Mode[] => {
   const out: Mode[] = [];
   const grow = (picked: number[]) => {
@@ -49,8 +60,10 @@ export const combos = (modes: Mode[], min: number, max: number, repeat = false):
   return out;
 };
 
-// A `picked` and an `ok` for a mode that may be chosen only once for this permanent, or once each turn with
-// `perTurn`: the mode is spent once its trigger is put on the stack, even if that trigger is later countered.
+/**
+ * A `picked` and an `ok` for a mode that may be chosen only once for this permanent, or once each turn with
+ * `perTurn`: the mode is spent once its trigger is put on the stack, even if that trigger is later countered.
+ */
 export const notChosen = (key: string, perTurn = false): Pick<Mode, 'ok' | 'picked'> => ({
   ok: (game, self) => !self || !(perTurn ? self.used[`chose:${key}`] === game.turn : `chose:${key}` in self.used),
   picked: (game, self) => {
@@ -60,7 +73,9 @@ export const notChosen = (key: string, perTurn = false): Pick<Mode, 'ok' | 'pick
   },
 });
 
-// A mode whose amount its controller divides among the targets; the effects marked `divided` deal out the shares.
+/**
+ * A mode whose amount its controller divides among the targets; the effects marked `divided` deal out the shares.
+ */
 export const divided = (text: string, n: number | string, targets: TargetSpec[], ...effects: Effect[]): Mode => ({
   text,
   targets,

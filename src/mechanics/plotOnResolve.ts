@@ -7,7 +7,9 @@ import { plotCard } from './plot.ts';
 
 const FLAG = 'plotOnResolve';
 
-// Marks a card whose ability makes spells plotted as they resolve, which switches the mechanic on.
+/**
+ * Marks a card whose ability makes spells plotted as they resolve, which switches the mechanic on.
+ */
 export const usesPlotOnResolve = (cardDef: CardDef) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };

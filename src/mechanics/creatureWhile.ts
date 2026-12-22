@@ -7,7 +7,9 @@ import type { Perm } from '../engine/types.ts';
 type Test = (game: any, permanent: Perm) => boolean;
 const TESTS = new WeakMap<CardDef, Test>();
 
-// Marks a card as a creature for as long as the test passes.
+/**
+ * Marks a card as a creature for as long as the test passes.
+ */
 export const creatureWhile = (cardDef: CardDef, test: Test) => {
   TESTS.set(cardDef, test);
 };

@@ -1,7 +1,11 @@
-// Card database: loads a Scryfall set dump and compiles oracle text into a small effect DSL.
-// ponytail: this is a pattern matcher, not a rules-text parser. A card is `supported` only when
-// every line of its text matched a known pattern; unsupported cards are kept out of packs.
-// To grow the pool, add a pattern here and the matching op in engine.ts.
+/**
+ * Card database: loads a Scryfall set dump and compiles oracle text into a small effect DSL.
+ * ponytail: this is a pattern matcher, not a rules-text parser. A card is `supported` only when
+ * every line of its text matched a known pattern; unsupported cards are kept out of packs.
+ * To grow the pool, add a pattern here and the matching op in src/engine/effects.ts.
+ *
+ * @module
+ */
 import type { Burial, ManaSource, Terms, TokenSpec } from './engine/types.ts';
 import { form, translate } from './pie.ts';
 
@@ -31,8 +35,10 @@ export interface Filter {
   colors?: string[];
   entered?: boolean; // entered the battlefield this turn
   basic?: boolean; // has the basic supertype, or with false does not ("nonbasic")
-  // Matches when any one of these does, beside the rest of the filter: "artifact, enchantment, or creature with
-  // flying" is three branches, and only the creature's asks for flying.
+  /**
+   * Matches when any one of these does, beside the rest of the filter: "artifact, enchantment, or creature with
+   * flying" is three branches, and only the creature's asks for flying.
+   */
   or?: Filter[];
 }
 export interface TargetSpec {
@@ -40,7 +46,9 @@ export interface TargetSpec {
   filter?: Filter;
   optional?: boolean;
   yours?: boolean;
-  // A hand-written list of legal targets. `event` is the event that triggered the ability, when one did.
+  /**
+   * A hand-written list of legal targets. `event` is the event that triggered the ability, when one did.
+   */
   pick?: (game: any, ctrl: number, source?: string, event?: any, aim?: any) => string[]; // `aim` as candidates() has it
   desc?: string;
   group?: string; // slots that share a group are one "any number of targets": the same thing cannot fill two of them
@@ -57,24 +65,36 @@ export interface Mode {
   targets: TargetSpec[];
   effects: Effect[];
   ok?: (game: any, self: any, ctrl: number, event?: any) => boolean; // whether this mode may be chosen right now
-  // A rule that spans several targets, such as two cards from one graveyard. Returns why the choice is illegal.
-  // `x` is the X chosen for an activated ability with {X} in its cost.
+  /**
+   * A rule that spans several targets, such as two cards from one graveyard. Returns why the choice is illegal.
+   * `x` is the X chosen for an activated ability with {X} in its cost.
+   */
   check?: (game: any, ctrl: number, targets: (string | null)[], event?: any, x?: number) => string | null;
   checkText?: string; // what `check` asks for, in words, which the view shows players with the targets
-  // A mode whose number of targets is worked out as it is put on the stack ("tap X target creatures", "up to that
-  // many target creatures", "any number of target creatures"): that many slots like the first of `targets`, none of
-  // which may share a target, followed by the rest of `targets`. A triggered ability works it out as it triggers,
-  // and a spell or an activated ability as it is cast or activated, where `x` is the X chosen. 'candidates' gives one
-  // optional slot for each different thing the first target could be, for "any number of target" with no limit.
+  /**
+   * A mode whose number of targets is worked out as it is put on the stack ("tap X target creatures", "up to that
+   * many target creatures", "any number of target creatures"): that many slots like the first of `targets`, none of
+   * which may share a target, followed by the rest of `targets`. A triggered ability works it out as it triggers,
+   * and a spell or an activated ability as it is cast or activated, where `x` is the X chosen. 'candidates' gives one
+   * optional slot for each different thing the first target could be, for "any number of target" with no limit.
+   */
   slots?: ((game: any, self: any, ctrl: number, event?: any, x?: number) => number) | 'candidates';
-  // The slots follow the X of the spell or ability, so a player chooses X first and then fills that many slots.
+  /**
+   * The slots follow the X of the spell or ability, so a player chooses X first and then fills that many slots.
+   */
   slotsFromX?: boolean;
-  // The total its controller divides among the targets as they are chosen; effects marked `divided` deal the shares.
+  /**
+   * The total its controller divides among the targets as they are chosen; effects marked `divided` deal the shares.
+   */
   divide?: number | string;
-  // Called as this mode of a triggered ability is chosen, so that a card offering each mode only once can record it.
+  /**
+   * Called as this mode of a triggered ability is chosen, so that a card offering each mode only once can record it.
+   */
   picked?: (game: any, self: any, ctrl: number, event?: any) => void;
-  // The positions of the printed modes this one stands for, when it is several chosen together ("choose one or
-  // more"), once for each time a mode is chosen. A spell or ability cast with it records them as its `chosen`.
+  /**
+   * The positions of the printed modes this one stands for, when it is several chosen together ("choose one or
+   * more"), once for each time a mode is chosen. A spell or ability cast with it records them as its `chosen`.
+   */
   chosen?: number[];
 }
 export interface Trigger {
@@ -101,25 +121,37 @@ export interface Boost {
   wardAlt?: CardDef['wardAlt']; // ward with a cost that is not mana it is given, such as "Ward—Pay 2 life"
   copiable?: boolean; // an exception of "enter as a copy of ..., except", which a copy of the permanent copies too
   legendary?: boolean; // it is legendary, or with false it is not, whatever its card says
-  // It loses all abilities (CR 613.1f). Read from the permanent's own effects and from `types` hooks, as the types
-  // are; a land whose subtypes the same effects set has the mana abilities of its basic land types (CR 305.7).
+  /**
+   * It loses all abilities (CR 613.1f). Read from the permanent's own effects and from `types` hooks, as the types
+   * are; a land whose subtypes the same effects set has the mana abilities of its basic land types (CR 305.7).
+   */
   blank?: boolean;
   whileCounter?: string; // one of the permanent's own effects that lasts as long as it has a counter of this kind
-  // The cards (by name) whose keywords and triggered and activated abilities it has, as an effect that says it
-  // "gains" an ability in quotation marks gives it (see quotedDef). Triggered ones are read from its own effects.
+  /**
+   * The cards (by name) whose keywords and triggered and activated abilities it has, as an effect that says it
+   * "gains" an ability in quotation marks gives it (see quotedDef). Triggered ones are read from its own effects.
+   */
   gains?: string[];
-  // CR 509.1c: it blocks this combat if able, or with an attacker's id, it blocks that attacker if able.
+  /**
+   * CR 509.1c: it blocks this combat if able, or with an attacker's id, it blocks that attacker if able.
+   */
   mustBlock?: true | string;
-  // CR 613.7: when the effect began, which the engine fills in (see GameState.stampNew). Effects of one layer apply
-  // in this order.
+  /**
+   * CR 613.7: when the effect began, which the engine fills in (see GameState.stampNew). Effects of one layer apply
+   * in this order.
+   */
   ts?: number;
 }
-// Hand-written rules for cards the pattern matcher cannot express. `g` is the game, `s` the permanent with the rule.
+/**
+ * Hand-written rules for cards the pattern matcher cannot express. `g` is the game, `s` the permanent with the rule.
+ */
 export interface Hooks {
   boost?: (game: any, source: any, permanent: any) => Partial<Boost> | undefined | false; // a static effect on permanent p
   base?: (game: any, permanent: any) => [number, number]; // characteristic-defining power and toughness
-  // Changes how many counters are put on p. `cost` is true when they are put there to pay a cost, and `byPlayer` is
-  // the player putting them there.
+  /**
+   * Changes how many counters are put on p. `cost` is true when they are put there to pay a cost, and `byPlayer` is
+   * the player putting them there.
+   */
   counters?: (
     game: any,
     source: any,
@@ -131,28 +163,42 @@ export interface Hooks {
   ) => number;
   enters?: (game: any, source: any, permanent: any) => void; // another permanent p is entering
   entering?: (game: any, permanent: any) => void; // this permanent is entering
-  // Extra times a triggered ability of `permanent` triggers on this event; `entry` is the trigger as it would be
-  // queued (its `trig`, `name` and `source`). See Zones.trigTimes.
+  /**
+   * Extra times a triggered ability of `permanent` triggers on this event; `entry` is the trigger as it would be
+   * queued (its `trig`, `name` and `source`). See Zones.trigTimes.
+   */
   trigX?: (game: any, source: any, permanent: any, on: string, event: any, entry: any) => number;
-  // CR 603.2g: true when this event causes no abilities to trigger ("creatures entering don't cause abilities to
-  // trigger").
+  /**
+   * CR 603.2g: true when this event causes no abilities to trigger ("creatures entering don't cause abilities to
+   * trigger").
+   */
   noTrigger?: (game: any, source: any, on: string, event: any) => boolean;
-  // CR 614.1a: a creature would explore. Return true when the hook does something else instead; `explore` carries the
-  // exploration out, which a hook that has the creature explore after all calls once it is done.
+  /**
+   * CR 614.1a: a creature would explore. Return true when the hook does something else instead; `explore` carries the
+   * exploration out, which a hook that has the creature explore after all calls once it is done.
+   */
   explore?: (game: any, source: any, permanent: any, explore: () => void) => boolean;
-  // This permanent is transforming into this face, before anything hears that it has (CR 701.27f's "as it transforms").
+  /**
+   * This permanent is transforming into this face, before anything hears that it has (CR 701.27f's "as it transforms").
+   */
   transforming?: (game: any, permanent: any) => void;
-  // Generic mana this spell costs less. `sacrificed` counts the permanents sacrificed for its additional cost.
+  /**
+   * Generic mana this spell costs less. `sacrificed` counts the permanents sacrificed for its additional cost.
+   */
   less?: (game: any, playerIndex: number, targets: (string | null)[], kicked?: boolean, sacrificed?: number) => number;
   permit?: (game: any, source: any, playerIndex: number) => any[]; // cards its controller may play from other zones
-  // Cards any player (not only the controller) may play on these terms, from any zone. `others` is every other
-  // permission that player has, for a permission that changes how those cards may be cast ("Dragon spells").
+  /**
+   * Cards any player (not only the controller) may play on these terms, from any zone. `others` is every other
+   * permission that player has, for a permission that changes how those cards may be cast ("Dragon spells").
+   */
   permitAll?: (game: any, source: any, playerIndex: number, others: any[]) => any[];
   onCast?: (game: any, item: any) => void;
-  // Generic mana more (or, when negative, less) an activated ability costs the player. `holder` is the permanent
-  // whose ability it is, or { card } for a card in a hand, graveyard or exile. `info` has the X and the targets
-  // chosen, and `soFar`, the cost after X, every increase and the reductions asked before this one (CR 601.2f), so
-  // a reduction that "can't reduce the mana in that cost to less than one mana" can stop there.
+  /**
+   * Generic mana more (or, when negative, less) an activated ability costs the player. `holder` is the permanent
+   * whose ability it is, or { card } for a card in a hand, graveyard or exile. `info` has the X and the targets
+   * chosen, and `soFar`, the cost after X, every increase and the reductions asked before this one (CR 601.2f), so
+   * a reduction that "can't reduce the mana in that cost to less than one mana" can stop there.
+   */
   abilityTax?: (
     game: any,
     source: any,
@@ -161,12 +207,16 @@ export interface Hooks {
     ability: Activated,
     info: { x: number; targets: (string | null)[]; soFar: Cost },
   ) => number;
-  // Generic mana more (or, when negative, less) a spell of the player costs, cast from that zone.
+  /**
+   * Generic mana more (or, when negative, less) a spell of the player costs, cast from that zone.
+   */
   tax?: (game: any, source: any, playerIndex: number, cardDef: CardDef, from?: string) => number;
-  // A change to the cost of a spell being cast that may depend on its targets, X, kicker or mode: `generic` more
-  // (less when negative), coloured `pips` more, coloured symbols taken off (`removePips`, CR 118.7c) and `life` more.
-  // Asked of every permanent and rule with the hook, and of the spell's own card (with `source` undefined). Increases
-  // are applied before reductions (CR 601.2f).
+  /**
+   * A change to the cost of a spell being cast that may depend on its targets, X, kicker or mode: `generic` more
+   * (less when negative), coloured `pips` more, coloured symbols taken off (`removePips`, CR 118.7c) and `life` more.
+   * Asked of every permanent and rule with the hook, and of the spell's own card (with `source` undefined). Increases
+   * are applied before reductions (CR 601.2f).
+   */
   cost?: (
     game: any,
     source: any,
@@ -175,11 +225,13 @@ export interface Hooks {
     ctx: { targets: (string | null)[]; from?: string; x: number; kicked: boolean; mode: number },
   ) => { generic?: number; pips?: string[][]; removePips?: string[]; life?: number } | undefined;
   castable?: (game: any, playerIndex: number, card?: any) => string | null; // why this card cannot be cast at all right now
-  // A choice made as this permanent enters (CR 614.12), which Zones.enterAll asks however it enters: `enter` puts it
-  // onto the battlefield with the options the answer adds (see EnterOptions), which is how the answer is in place
-  // before anything sees it enter. It returns the permanent only once that has entered, which for one entering
-  // beside others that are still to answer is later. `info` is the spell it was, when it resolved from the stack,
-  // with its X and the mana spent on it, and the zone it came from.
+  /**
+   * A choice made as this permanent enters (CR 614.12), which Zones.enterAll asks however it enters: `enter` puts it
+   * onto the battlefield with the options the answer adds (see EnterOptions), which is how the answer is in place
+   * before anything sees it enter. It returns the permanent only once that has entered, which for one entering
+   * beside others that are still to answer is later. `info` is the spell it was, when it resolved from the stack,
+   * with its X and the mana spent on it, and the zone it came from.
+   */
   asEnters?: (
     game: any,
     ctrl: number,
@@ -199,9 +251,11 @@ export interface Hooks {
   // instead (with { n } a new amount too); each hook applies once to an event, so a redirect is safe (see Zones.hit).
   damage?: (game: any, source: any, hit: any) => number | { n?: number; redirect?: any } | undefined;
   lifeGain?: (game: any, source: any, playerIndex: number, n: number) => number; // the life gained instead; 0 for none
-  // Where a card goes instead of a graveyard. `permanent` is set when it is a permanent leaving the battlefield.
-  // "bottom" puts it on the bottom of its owner's library.
-  // `burial` says where the card comes from and who controlled it there, when the engine knows (see Burial).
+  /**
+   * Where a card goes instead of a graveyard. `permanent` is set when it is a permanent leaving the battlefield.
+   * "bottom" puts it on the bottom of its owner's library.
+   * `burial` says where the card comes from and who controlled it there, when the engine knows (see Burial).
+   */
   graveyard?: (
     game: any,
     source: any,
@@ -209,60 +263,88 @@ export interface Hooks {
     permanent?: any,
     burial?: Burial,
   ) => 'exile' | 'shuffle' | 'bottom' | undefined;
-  // The life a player loses instead of n (n is positive); 0 for none. Damage makes a player lose life too.
+  /**
+   * The life a player loses instead of n (n is positive); 0 for none. Damage makes a player lose life too.
+   */
   lifeLoss?: (game: any, source: any, playerIndex: number, n: number) => number;
-  // A player would pay n life: true when the hook has done something else instead, so no life is paid.
+  /**
+   * A player would pay n life: true when the hook has done something else instead, so no life is paid.
+   */
   payLife?: (game: any, source: any, playerIndex: number, n: number) => boolean;
-  // How many cards a player who would mill n cards mills instead.
+  /**
+   * How many cards a player who would mill n cards mills instead.
+   */
   mill?: (game: any, source: any, playerIndex: number, n: number) => number;
-  // The cards (by name) whose activated abilities, mana abilities included, a permanent has as well as its own, as
-  // a card that lends a permanent the abilities of an exiled card needs; with `triggered` it has their triggered
-  // abilities too.
-  // The abilities are those printed on the cards, and they come after the permanent's own in its list.
-  // With `once`, each of those activated abilities may be activated only once each turn.
-  // Keywords a spell on the stack has from this permanent, such as lifelink for "instant spells you control have
-  // lifelink"; read as the spell resolves.
+  /**
+   * The cards (by name) whose activated abilities, mana abilities included, a permanent has as well as its own, as
+   * a card that lends a permanent the abilities of an exiled card needs; with `triggered` it has their triggered
+   * abilities too.
+   * The abilities are those printed on the cards, and they come after the permanent's own in its list.
+   * With `once`, each of those activated abilities may be activated only once each turn.
+   * Keywords a spell on the stack has from this permanent, such as lifelink for "instant spells you control have
+   * lifelink"; read as the spell resolves.
+   */
   spellKws?: (game: any, source: any, item: any) => string[] | undefined;
   abilitiesOf?: (
     game: any,
     source: any,
     permanent: any,
   ) => { names: string[]; triggered?: boolean; once?: boolean } | undefined;
-  // Whether a player's spells and abilities may target the permanent as though it didn't have hexproof (or hexproof
-  // from a quality). `chooser` is the player choosing the targets.
+  /**
+   * Whether a player's spells and abilities may target the permanent as though it didn't have hexproof (or hexproof
+   * from a quality). `chooser` is the player choosing the targets.
+   */
   ignoreHexproof?: (game: any, source: any, chooser: number, permanent: any) => boolean;
   noWard?: (game: any, source: any, permanent: any) => boolean; // the permanent's ward abilities don't trigger
-  // How many counters of a kind are put on a player who would get n of them (poison, CR 122.1f), as Hooks.counters
-  // does for permanents. `byPlayer` is the player putting them there, when the game knows it.
+  /**
+   * How many counters of a kind are put on a player who would get n of them (poison, CR 122.1f), as Hooks.counters
+   * does for permanents. `byPlayer` is the player putting them there, when the game knows it.
+   */
   playerCounters?: (game: any, source: any, playerIndex: number, kind: string, n: number, byPlayer?: number) => number;
-  // Who controls another permanent because of this one, as an Aura that steals its creature says; undefined when it
-  // doesn't apply. The latest of these and of the control effects with a duration wins (see controlFor).
+  /**
+   * Who controls another permanent because of this one, as an Aura that steals its creature says; undefined when it
+   * doesn't apply. The latest of these and of the control effects with a duration wins (see controlFor).
+   */
   control?: (game: any, source: any, permanent: any) => number | undefined;
-  // CR 614.1a: an event would create these tokens under the player's control. Returns what it creates instead, or
-  // undefined when this replacement does not apply. Each one applies once to an event, and the player orders them when
-  // several do (CR 616.1); see createTokens.
+  /**
+   * CR 614.1a: an event would create these tokens under the player's control. Returns what it creates instead, or
+   * undefined when this replacement does not apply. Each one applies once to an event, and the player orders them when
+   * several do (CR 616.1); see createTokens.
+   */
   tokens?: (game: any, source: any, playerIndex: number, specs: TokenSpec[]) => TokenSpec[] | undefined;
   tokensMay?: string; // the `tokens` replacement is optional: its controller is asked this, and may decline
-  // This card is being discarded: true when the hook has put it somewhere else. `by` controls the effect.
+  /**
+   * This card is being discarded: true when the hook has put it somewhere else. `by` controls the effect.
+   */
   discarded?: (game: any, card: any, by?: number) => boolean;
   // ---- Static abilities.
   // What another permanent is: its card types, subtypes and base power and toughness, as { types, add, subs, base }
   // of a Boost. Asking the game what that permanent is from inside the hook gives the answer without these hooks.
   // (The older `boost` hook gives power, toughness, keywords, abilities, colours and a name, and none of these.)
   types?: (game: any, source: any, permanent: any) => Partial<Boost> | undefined | false;
-  // The subtypes a card that is not on the battlefield has in addition to its own. `owner` is the card's owner, or
-  // the controller of a spell (see GameState.typed).
+  /**
+   * The subtypes a card that is not on the battlefield has in addition to its own. `owner` is the card's owner, or
+   * the controller of a spell (see GameState.typed).
+   */
   cardSubs?: (game: any, source: any, cardDef: CardDef, owner: number) => string[] | undefined | false;
-  // A mana ability the permanent is given: every entry is one mana it adds when it is tapped for it.
+  /**
+   * A mana ability the permanent is given: every entry is one mana it adds when it is tapped for it.
+   */
   mana?: (game: any, source: any, permanent: any) => ManaUnit[] | undefined | false;
   block?: (game: any, source: any, attacker: any, blocker: any) => string | null | undefined; // why this block is illegal
-  // Why the attacker can't attack the target, which is the defending player's number or a planeswalker.
+  /**
+   * Why the attacker can't attack the target, which is the defending player's number or a planeswalker.
+   */
   attack?: (game: any, source: any, attacker: any, target: any) => string | null | undefined;
-  // Generic mana a player pays to declare this creature as an attacker of that target, or as a blocker of that attacker.
+  /**
+   * Generic mana a player pays to declare this creature as an attacker of that target, or as a blocker of that attacker.
+   */
   attackTax?: (game: any, source: any, attacker: any, target: any) => number;
   blockTax?: (game: any, source: any, blocker: any, attacker: any) => number;
-  // Why a player can't cast this spell from that zone ("from" is undefined for a copy), or can't activate this
-  // ability of a permanent or of a card (`holder` is the permanent, or { card } for a card in a hand or graveyard).
+  /**
+   * Why a player can't cast this spell from that zone ("from" is undefined for a copy), or can't activate this
+   * ability of a permanent or of a card (`holder` is the permanent, or { card } for a card in a hand or graveyard).
+   */
   cantCast?: (
     game: any,
     source: any,
@@ -277,76 +359,124 @@ export interface Hooks {
     holder: any,
     ability: Activated,
   ) => string | null | undefined;
-  // Whether the permanent's controller may activate its abilities, mana abilities included, as though it had haste.
+  /**
+   * Whether the permanent's controller may activate its abilities, mana abilities included, as though it had haste.
+   */
   tapAsHaste?: (game: any, source: any, permanent: any) => boolean;
-  // Whether a player may spend mana as though it were mana of any colour on what these spend tags describe.
+  /**
+   * Whether a player may spend mana as though it were mana of any colour on what these spend tags describe.
+   */
   anyColor?: (game: any, source: any, playerIndex: number, tags: string[]) => boolean;
-  // What a creature counts for as it crews, saddles or stations (`kind`) another permanent, in place of its power.
+  /**
+   * What a creature counts for as it crews, saddles or stations (`kind`) another permanent, in place of its power.
+   */
   crews?: (game: any, source: any, creature: any, vehicle: any, kind: string) => number | undefined;
-  // Whether a player may cast this spell as though it had flash. On a card's own hooks `source` is undefined.
+  /**
+   * Whether a player may cast this spell as though it had flash. On a card's own hooks `source` is undefined.
+   */
   flash?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => boolean;
   discount?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => string[]; // coloured mana a spell costs less, one letter each
-  // This spell or ability on the stack can't be countered; `item.kind` is 'spell' or 'ability'.
+  /**
+   * This spell or ability on the stack can't be countered; `item.kind` is 'spell' or 'ability'.
+   */
   noCounter?: (game: any, source: any, item: any) => boolean;
-  // CR 614.11: how many cards a player who would draw n cards draws instead. It is asked of each card drawn, so n is 1.
+  /**
+   * CR 614.11: how many cards a player who would draw n cards draws instead. It is asked of each card drawn, so n is 1.
+   */
   draw?: (game: any, source: any, playerIndex: number, n: number) => number;
-  // Whether the player has hexproof because of this permanent, for "as long as ..., you have hexproof".
+  /**
+   * Whether the player has hexproof because of this permanent, for "as long as ..., you have hexproof".
+   */
   playerHexproof?: (game: any, source: any, playerIndex: number) => boolean;
-  // How much the player's maximum hand size (CR 402.2) is above seven, or below it when negative (see Turns.maxHand).
+  /**
+   * How much the player's maximum hand size (CR 402.2) is above seven, or below it when negative (see Turns.maxHand).
+   */
   handSize?: (game: any, source: any, playerIndex: number) => number;
-  // Alternative costs (CR 118.9) this permanent or rule lets a player pay rather than the mana cost of a spell they
-  // cast from that zone ("hand", "exile", ...), as "you may pay {0} rather than pay the mana cost" says. Each is
-  // offered as a cast option's "alt"; `onUse` is called as the spell is cast for it, for "once each turn".
+  /**
+   * Alternative costs (CR 118.9) this permanent or rule lets a player pay rather than the mana cost of a spell they
+   * cast from that zone ("hand", "exile", ...), as "you may pay {0} rather than pay the mana cost" says. Each is
+   * offered as a cast option's "alt"; `onUse` is called as the spell is cast for it, for "once each turn".
+   */
   altCost?: (game: any, source: any, playerIndex: number, cardDef: CardDef, from?: string) => AltCost[] | undefined;
-  // Whether a spell this player is casting has convoke (CR 702.51), as "creature spells you cast have convoke" says.
+  /**
+   * Whether a spell this player is casting has convoke (CR 702.51), as "creature spells you cast have convoke" says.
+   */
   convoke?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => boolean;
   improvise?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => boolean; // CR 702.126, as convoke
-  // Casualty N (CR 702.153) a spell this player casts has because of this permanent; 0 or undefined for none.
+  /**
+   * Casualty N (CR 702.153) a spell this player casts has because of this permanent; 0 or undefined for none.
+   */
   casualty?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => number | undefined;
-  // Whether a spell this player casts has conspire (CR 702.78) because of this permanent.
+  /**
+   * Whether a spell this player casts has conspire (CR 702.78) because of this permanent.
+   */
   conspire?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => boolean;
-  // The sneak cost, as text, a card in this player's graveyard has because of this permanent, which also lets them
-  // cast it from there with sneak.
+  /**
+   * The sneak cost, as text, a card in this player's graveyard has because of this permanent, which also lets them
+   * cast it from there with sneak.
+   */
   sneak?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => string | undefined;
-  // The plot cost, as text, the top card of this player's library has because of this permanent, which also lets
-  // them plot it from there; undefined when it has none.
+  /**
+   * The plot cost, as text, the top card of this player's library has because of this permanent, which also lets
+   * them plot it from there; undefined when it has none.
+   */
   plot?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => string | undefined;
-  // The warp cost (CR 702.185) a card in this player's hand has because of this permanent, as text ("{2}{R}").
+  /**
+   * The warp cost (CR 702.185) a card in this player's hand has because of this permanent, as text ("{2}{R}").
+   */
   warp?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => string | undefined;
-  // Whether a permanent entering under this player's control has riot (CR 702.136) because of this one.
+  /**
+   * Whether a permanent entering under this player's control has riot (CR 702.136) because of this one.
+   */
   riot?: (game: any, source: any, cardDef: CardDef, ctrl: number) => boolean;
   delve?: (game: any, source: any, playerIndex: number, cardDef: CardDef) => boolean; // CR 702.66, as convoke
-  // True when the permanent doesn't untap during its controller's untap step.
+  /**
+   * True when the permanent doesn't untap during its controller's untap step.
+   */
   noUntap?: (game: any, source: any, permanent: any) => boolean;
-  // True when the "legend rule" doesn't apply to the permanent.
+  /**
+   * True when the "legend rule" doesn't apply to the permanent.
+   */
   noLegendRule?: (game: any, source: any, permanent: any) => boolean;
-  // A permanent was tapped for mana (event: { perm, player, produced }, `produced` one list of colours per mana).
-  // Returns mana it adds as well, one list of colours per mana as the `mana` effect takes it, or nothing.
+  /**
+   * A permanent was tapped for mana (event: { perm, player, produced }, `produced` one list of colours per mana).
+   * Returns mana it adds as well, one list of colours per mana as the `mana` effect takes it, or nothing.
+   */
   manaMade?: (game: any, source: any, event: any) => string[][] | undefined;
 }
-// One mana a source adds, and what it may be spent on: a tag of the spell (a card type, a subtype, "x" for a cost
-// with {X}, "mv4" for its mana value), or a test of all its tags.
+/**
+ * One mana a source adds, and what it may be spent on: a tag of the spell (a card type, a subtype, "x" for a cost
+ * with {X}, "mv4" for its mana value), or a test of all its tags.
+ */
 export interface ManaUnit {
   colors: string[];
   sac?: boolean;
   only?: string | ((tags: string[]) => boolean);
-  // What spending this mana on a spell does to that spell, such as "that spell can't be countered". `item` is the
-  // spell on the stack.
+  /**
+   * What spending this mana on a spell does to that spell, such as "that spell can't be countered". `item` is the
+   * spell on the stack.
+   */
   rider?: (game: any, item: any) => void;
-  // A mana ability with more to it than {T}. Each of these units is a mana ability of its own (with the other units
-  // a `mana` hook returns, one ability): `cost` is mana its controller pays to activate it and `life` life they pay,
-  // `amount` how many of this unit one activation adds, and `oneColor` that all the mana it adds is of one colour,
-  // chosen as it is activated.
+  /**
+   * A mana ability with more to it than {T}. Each of these units is a mana ability of its own (with the other units
+   * a `mana` hook returns, one ability): `cost` is mana its controller pays to activate it and `life` life they pay,
+   * `amount` how many of this unit one activation adds, and `oneColor` that all the mana it adds is of one colour,
+   * chosen as it is activated.
+   */
   cost?: Cost;
   life?: number;
   amount?: (game: any, permanent: any) => number;
   oneColor?: boolean;
-  // For mana in a pool: the permanent that made it.
+  /**
+   * For mana in a pool: the permanent that made it.
+   */
   from?: ManaSource;
 }
 type Extra = NonNullable<Activated['cost']['extra']>;
-// An alternative cost: what is paid instead of the mana cost, its text, a cost that is not mana paid with it, when it
-// may be used, and what using it does (see Hooks.altCost).
+/**
+ * An alternative cost: what is paid instead of the mana cost, its text, a cost that is not mana paid with it, when it
+ * may be used, and what using it does (see Hooks.altCost).
+ */
 export interface AltCost {
   cost: Cost;
   text: string;
@@ -378,13 +508,17 @@ export interface Activated {
   once?: boolean;
   prep?: boolean; // casts the spell of a prepared creature
   mana?: boolean; // a mana ability (CR 605): it resolves as it is activated and never uses the stack
-  // What sort of ability it is, for mana that may be spent only on some: "equip", "crew", "unlock", "station" or
-  // "turnFaceUp". Its spend tags carry it as "kind:<kind>".
+  /**
+   * What sort of ability it is, for mana that may be spent only on some: "equip", "crew", "unlock", "station" or
+   * "turnFaceUp". Its spend tags carry it as "kind:<kind>".
+   */
   kind?: string;
   text: string;
   uncopiable?: boolean; // "This ability can't be copied": its stack item is marked so, and copy effects skip it
-  // The key in the permanent's `used` that `once` is counted under, when that is not its place in the list (an
-  // ability it borrows from another card, whose place can change).
+  /**
+   * The key in the permanent's `used` that `once` is counted under, when that is not its place in the list (an
+   * ability it borrows from another card, whose place can change).
+   */
   onceKey?: string;
 }
 export interface CardDef {
@@ -417,14 +551,18 @@ export interface CardDef {
   addSac?: Filter; // additional cost: sacrifice a permanent
   addSacAny?: Filter; // additional cost: sacrifice any number of these, sent as a list in "sacrifice"
   addCost?: Extra; // any other additional cost that is not mana, such as discarding a card
-  // A cost its caster may pay instead of the mana cost (CR 118.9), from any zone the card may be cast from under a
-  // permission that does not set the cost itself, by sending "alt".
+  /**
+   * A cost its caster may pay instead of the mana cost (CR 118.9), from any zone the card may be cast from under a
+   * permission that does not set the cost itself, by sending "alt".
+   */
   alt?: AltCost;
   gyInstead?: 'exile' | 'shuffle'; // where the card goes if it would be put into a graveyard from anywhere
   zoneAbs?: { zone: 'hand' | 'graveyard'; ab: Activated }[];
   castFrom?: 'graveyard' | 'exile';
-  // The card's own permission to be cast from its owner's graveyard, on these terms: an additional cost in `add`, a
-  // condition in `while`, a cost in place of the mana cost (flashback with a cost that is not mana).
+  /**
+   * The card's own permission to be cast from its owner's graveyard, on these terms: an additional cost in `add`, a
+   * condition in `while`, a cost in place of the mana cost (flashback with a cost that is not mana).
+   */
   gyCast?: Terms;
   xExtra?: boolean; // the card has an X that is not in its mana cost, such as "pay X life": "x" is sent with the cast
   castTrig?: Mode[]; // "When you cast this spell": the modes of that trigger of the card itself
@@ -434,8 +572,10 @@ export interface CardDef {
   attach?: Boost; // what an Aura or Equipment gives the permanent it is attached to
   equip?: Cost;
   enchant?: Filter;
-  // "Enchant player" or "Enchant opponent": an Aura that targets a player as it is cast and is attached to them, as
-  // "P0" or "P1" in its `attached` (see game.enchantedPlayer).
+  /**
+   * "Enchant player" or "Enchant opponent": an Aura that targets a player as it is cast and is attached to them, as
+   * "P0" or "P1" in its `attached` (see game.enchantedPlayer).
+   */
   enchantPlayer?: 'any' | 'opp';
   station?: { at: number; kws: string[]; never?: boolean }; // never: stationing does not make it a creature
   saga?: number; // number of the final chapter
@@ -443,7 +583,9 @@ export interface CardDef {
   tappedUnlessLands?: number; // enters tapped unless its controller has this many other lands
   payOrTapped?: number; // as it enters, its controller may pay this much life, or it enters tapped
   untappedTurns?: number; // enters tapped unless it is its controller's turn numbered this or lower of the game
-  // Its text asks which colours of mana were spent to cast it, so its cast option offers the "spend" choice.
+  /**
+   * Its text asks which colours of mana were spent to cast it, so its cast option offers the "spend" choice.
+   */
   spendColors?: boolean;
   ninjutsu?: Cost; // CR 702.49, see src/mechanics/ninjutsu.ts
   cda?: string;
@@ -451,14 +593,18 @@ export interface CardDef {
   cycling?: { cost: Cost; search?: string };
   loyalty?: number; // a planeswalker's starting loyalty
   pwGrant?: Activated[]; // loyalty abilities this permanent gives to planeswalkers its controller controls
-  // The spell half of a prepare card: while the creature is prepared, its controller may cast a copy of it.
+  /**
+   * The spell half of a prepare card: while the creature is prepared, its controller may cast a copy of it.
+   */
   prep?: { name: string; manaCost: string; cost: Cost; instant: boolean; text: string; modes: Mode[]; enters: boolean };
   flashback?: Cost;
   tappedUnless?: string; // enters tapped unless its controller controls a permanent of this type
   beam?: Cost;
-  // Cards with more than one face or state (CR 709, 712, 715 to 719). Every face other than the card itself is a
-  // definition of its own, found with def() under the name given here, and a spell or permanent names the one it
-  // is in its `face`. See src/mechanics/faces.ts, room.ts, class.ts and case.ts.
+  /**
+   * Cards with more than one face or state (CR 709, 712, 715 to 719). Every face other than the card itself is a
+   * definition of its own, found with def() under the name given here, and a spell or permanent names the one it
+   * is in its `face`. See src/mechanics/faces.ts, room.ts, class.ts and case.ts.
+   */
   faces?: string[]; // what the card may be cast as from hand instead of itself: an adventure, a back face, a split half
   back?: string; // the face it transforms into
   doors?: string[]; // a Room: its left door, its right door, and the two unlocked together
@@ -507,7 +653,9 @@ const COLORS: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red:
 export const BASICS: Record<string, string> = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
 const CARD_TYPES = ['creature', 'artifact', 'enchantment', 'land', 'permanent', 'instant', 'sorcery', 'planeswalker'];
 
-// CR 202.3e: the mana value of a spell on the stack counts each {X} in its cost as the X chosen.
+/**
+ * CR 202.3e: the mana value of a spell on the stack counts each {X} in its cost as the X chosen.
+ */
 export const stackMv = (cardDef: CardDef, x = 0) => cardDef.mv + (cardDef.cost.x ? x * (cardDef.cost.xn ?? 1) : 0);
 
 export function parseCost(text: string): Cost {
@@ -754,7 +902,9 @@ function manaUnit(line: string): ManaUnit | null {
   return unit;
 }
 
-// Every set that has cards loaded, by set code. Sets are loaded on demand by sets.ts, so this fills up as they are.
+/**
+ * Every set that has cards loaded, by set code. Sets are loaded on demand by sets.ts, so this fills up as they are.
+ */
 export const SET_NAMES: Record<string, string> = {};
 // Token art from the token sheets of the loaded sets, by token name.
 const TOKEN_IMAGES: Record<string, string> = {};
@@ -850,7 +1000,9 @@ const X_KEYS: [RegExp, string][] = [
 const IF_DO =
   /^(?:(.+?)\. )?(you may )?(pay ((?:\{[^}]+\})+)( and exile a card from your graveyard)?|pay (\d+) life|sacrifice (?:an? )?([^.]+?)|exile a card from your hand|discard a card)\. (if|when) you do, (.+)$/i;
 
-// Compiles one mode's worth of rules text ("Destroy target creature. Surveil 1.") or returns null.
+/**
+ * Compiles one mode's worth of rules text ("Destroy target creature. Surveil 1.") or returns null.
+ */
 export function script(text: string, name?: string): Mode | null {
   const mode: Mode = { name, text, targets: [], effects: [] };
   let xKey: string | undefined;
@@ -1487,7 +1639,9 @@ const FIXED: [RegExp, { kws?: string[]; flag?: string; gyInstead?: 'exile' | 'sh
   ],
   [/^If ~ would be put into a graveyard from anywhere, exile it instead\.$/, { gyInstead: 'exile' }],
 ];
-// Additional costs that are not mana, for a spell or a permission to cast. Each asks its question as it is paid.
+/**
+ * Additional costs that are not mana, for a spell or a permission to cast. Each asks its question as it is paid.
+ */
 export const discardCost = (n: number): Extra => ({
   can: (game, held, playerIndex) =>
     game.players[playerIndex].hand.filter((card: any) => card !== held.card).length >= n,
@@ -1512,7 +1666,9 @@ export const lifeCost = (n: number): Extra => ({
     next();
   },
 });
-// CR 700.14: a player expends N when the total mana they have spent this turn reaches N.
+/**
+ * CR 700.14: a player expends N when the total mana they have spent this turn reaches N.
+ */
 export const expends = (n: number, modes: Mode[]): Trigger => ({
   on: 'manaSpent',
   when: (_game, permanent, event) => event.player === permanent.ctrl && event.before < n && event.total >= n,
@@ -1795,27 +1951,35 @@ function builtinTokens() {
   };
 }
 
-// A Case's "to solve" ability (CR 719.3): at its controller's end step, and again as the ability resolves, the test
-// decides whether the Case becomes solved.
+/**
+ * A Case's "to solve" ability (CR 719.3): at its controller's end step, and again as the ability resolves, the test
+ * decides whether the Case becomes solved.
+ */
 export const solving = (text: string, test: (game: any, permanent: any) => boolean): Trigger => ({
   on: 'endStep',
   when: (game, permanent, event) => event.player === permanent.ctrl && test(game, permanent),
   modes: [{ text, targets: [], effects: [{ op: 'solve', t: 'self', test }] }],
 });
 
-// Craft (CR 702.167): pay the cost, exile this permanent and its materials, and return the card transformed.
-// `using` is a card type or subtype for one material of that type, or a CraftWith for anything else. The cards
-// exiled as materials (tokens are not cards) are kept in `paid.materials`, and the permanent the card returns as
-// has them as its `crafted`. Each permanent exiled as a material triggers "craftExiled" ({ perm, player }).
+/**
+ * Craft (CR 702.167): pay the cost, exile this permanent and its materials, and return the card transformed.
+ * `using` is a card type or subtype for one material of that type, or a CraftWith for anything else. The cards
+ * exiled as materials (tokens are not cards) are kept in `paid.materials`, and the permanent the card returns as
+ * has them as its `crafted`. Each permanent exiled as a material triggers "craftExiled" ({ perm, player }).
+ */
 export interface CraftWith {
   min: number;
   max?: number; // no limit when it is left out
   ok?: (game: any, material: CraftMaterial) => boolean; // what may be a material
-  // One material for each of these, no two the same, for a craft that names several creature types one by one;
-  // `min` and `max` are then ignored.
+  /**
+   * One material for each of these, no two the same, for a craft that names several creature types one by one;
+   * `min` and `max` are then ignored.
+   */
   kinds?: { name: string; ok: (game: any, material: CraftMaterial) => boolean }[];
 }
-// A possible material: another permanent its controller controls (`perm`), or a card in their graveyard.
+/**
+ * A possible material: another permanent its controller controls (`perm`), or a card in their graveyard.
+ */
 export interface CraftMaterial {
   id: string;
   label: string;
@@ -2758,14 +2922,18 @@ const LAYOUTS: Record<string, (raw: any) => CardDef> = {
 };
 
 builtinTokens();
-// A card's triggered and activated abilities and its spell modes come from oracle-of-pie's parse tree (pie.ts)
-// when the translator understands every ability on the card. The regex compiler still decides whether the card is
-// supported and supplies everything else, and its version of the abilities is kept in REGEX_FORM as a cross-check.
+/**
+ * A card's triggered and activated abilities and its spell modes come from oracle-of-pie's parse tree (pie.ts)
+ * when the translator understands every ability on the card. The regex compiler still decides whether the card is
+ * supported and supplies everything else, and its version of the abilities is kept in REGEX_FORM as a cross-check.
+ */
 export const REGEX_FORM: Record<string, string> = {};
 export const TREE_FORM: Record<string, string> = {};
 export const TREE_GAPS: Record<string, string[]> = {};
-// CR 712.4: a meld card's front faces are cards like any other, and the back, which has no mana cost, is half of
-// two cards' backs that only melding puts onto the battlefield. It is kept with the tokens so that no deck has it.
+/**
+ * CR 712.4: a meld card's front faces are cards like any other, and the back, which has no mana cost, is half of
+ * two cards' backs that only melding puts onto the battlefield. It is kept with the tokens so that no deck has it.
+ */
 export const isMeldBack = (raw: any) => raw.layout === 'meld' && !raw.mana_cost;
 function addCard(file: string, raw: any) {
   // Basic lands are in every set, and the Standard file repeats the two full sets. A token a set plugin named after
@@ -2829,16 +2997,19 @@ function changelings() {
     }
   }
   for (const cardDef of all) {
-    if (cardDef.keywords.includes('changeling')) {
+    // A definition that works its subtypes out when it is asked for them (a getter) keeps itself up to date.
+    if (cardDef.keywords.includes('changeling') && Object.getOwnPropertyDescriptor(cardDef, 'subtypes')?.writable) {
       cardDef.subtypes = [...new Set([...cardDef.subtypes, ...[...kinds].sort()])];
     }
   }
 }
-// Compiles one downloaded set into CARDS. `file` is the set code, or "standard" for the file that holds every
-// Standard-legal card, each of which says which set it is from.
-// The abilities in quotation marks that an effect gives a permanent ("gains 'When this creature dies, draw a card'"),
-// compiled as a card of their own so that a permanent may have them through Boost.gains or an `abilitiesOf` hook.
-// Returns the name it is kept under, or nothing when the compiler cannot read all of it.
+/**
+ * Compiles one downloaded set into CARDS. `file` is the set code, or "standard" for the file that holds every
+ * Standard-legal card, each of which says which set it is from.
+ * The abilities in quotation marks that an effect gives a permanent ("gains 'When this creature dies, draw a card'"),
+ * compiled as a card of their own so that a permanent may have them through Boost.gains or an `abilitiesOf` hook.
+ * Returns the name it is kept under, or nothing when the compiler cannot read all of it.
+ */
 export function quotedDef(text: string): string | undefined {
   const name = `"${text}"`;
   if (!TOKENS[name]) {
@@ -2852,8 +3023,10 @@ export function quotedDef(text: string): string | undefined {
   }
   return name;
 }
-// What the token data of a set (see fetchTokens in data.ts) holds for one token name. An older download holds only
-// the art, as a string; `ambiguous` says its printings differ in what they are or do.
+/**
+ * What the token data of a set (see fetchTokens in data.ts) holds for one token name. An older download holds only
+ * the art, as a string; `ambiguous` says its printings differ in what they are or do.
+ */
 export type TokenData =
   | string
   | {
@@ -2928,7 +3101,9 @@ export function coverage(set: string) {
 }
 export const BASIC_LANDS = Object.keys(BASICS);
 
-// Counts how many times each string appears.
+/**
+ * Counts how many times each string appears.
+ */
 export function tally(keys: string[]) {
   const counts: Record<string, number> = {};
   for (const k of keys) {

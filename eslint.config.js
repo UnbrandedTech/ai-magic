@@ -7,7 +7,7 @@ const layoutOff = Object.fromEntries(
 );
 
 export default [
-  { ignores: ['node_modules/**', 'data/**', 'logs/**', 'eslint.config.js'] },
+  { ignores: ['node_modules/**', 'data/**', 'logs/**', 'site/**', 'docs/**', 'eslint.config.js'] },
   plugins.stylistic,
   plugins.importX,
   plugins.node,

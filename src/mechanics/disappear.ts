@@ -8,7 +8,9 @@ const FLAG = 'disappear';
 export const withDisappear = (cardDef: CardDef) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
-// Whether a permanent left the battlefield under this player's control this turn.
+/**
+ * Whether a permanent left the battlefield under this player's control this turn.
+ */
 export const disappeared = (game: any, playerIndex: number) => !!game.players[playerIndex].stats.leftBattlefield;
 
 export const disappear: Mechanic = {

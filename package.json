@@ -13,6 +13,7 @@
     "fetch-data": "node src/data.ts",
     "pretest": "node -e \"import('./src/sets.ts').then(sets => sets.useSets())\"",
     "lint": "biome check . && eslint . && tsc",
+    "docs": "typedoc",
     "format": "biome check --write ."
   },
   "engines": {
@@ -29,6 +30,7 @@
     "@types/node": "26.6.12",
     "eslint": "^9.39.5",
     "eslint-config-airbnb-extended": "^3.3.0",
+    "typedoc": "^0.28.20",
     "typescript": "~6.0",
     "typescript-eslint": "^8.76.0"
   }

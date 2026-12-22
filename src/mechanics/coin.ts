@@ -4,7 +4,9 @@ import type { Mechanic } from '../engine/mechanics.ts';
 
 export const TWO_HEADED = 'twoHeadedCoin';
 
-// Flips n coins for a player and says which of them were won.
+/**
+ * Flips n coins for a player and says which of them were won.
+ */
 export const flipCoins = (game: any, playerIndex: number, n: number): boolean[] => {
   const first = !game.players[playerIndex].stats.flips;
   const fixed = first && game.flagged(TWO_HEADED).some((permanent: any) => permanent.ctrl === playerIndex);

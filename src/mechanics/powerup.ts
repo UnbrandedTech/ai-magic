@@ -9,13 +9,17 @@ export const POWERUP_AGAIN = 'powerupAgain'; // flag: power-up abilities of perm
 export const POWERUP_LESS = 'powerupLess3'; // flag: power-up abilities of other creatures you control cost {3} less
 const ABILITIES = new Map<string, { cost: Cost; text: string; mode: Mode }>();
 
-// Gives a card its power-up ability. `text` is the ability as the card prints it.
+/**
+ * Gives a card its power-up ability. `text` is the ability as the card prints it.
+ */
 export const withPowerUp = (cardDef: CardDef, cost: Cost, text: string, mode: Mode) => {
   ABILITIES.set(cardDef.name, { cost, text, mode });
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
 
-// CR 118.7c: a reduction by coloured mana the cost does not contain comes off the generic part.
+/**
+ * CR 118.7c: a reduction by coloured mana the cost does not contain comes off the generic part.
+ */
 export const reduce = (cost: Cost, less: Cost): Cost => {
   const pips = [...cost.pips];
   let generic = cost.generic - less.generic;
@@ -29,7 +33,9 @@ export const reduce = (cost: Cost, less: Cost): Cost => {
   }
   return { ...cost, generic: Math.max(0, generic), pips };
 };
-// A turn during which no power-up ability can be activated, by turn number.
+/**
+ * A turn during which no power-up ability can be activated, by turn number.
+ */
 export const forbidPowerUps = (game: any, turn: number) => {
   game.noPowerUps = [...(game.noPowerUps ?? []), turn];
 };

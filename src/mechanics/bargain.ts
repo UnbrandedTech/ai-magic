@@ -9,7 +9,9 @@ const FLAG = 'bargain';
 // keywords and the filter asks for the marker. Give Filter a predicate if another cost needs the same.
 const FODDER = 'bargain fodder';
 
-// Marks a card as having bargain. Its script reads ctx.kicked, and a permanent reads cast.kicked.
+/**
+ * Marks a card as having bargain. Its script reads ctx.kicked, and a permanent reads cast.kicked.
+ */
 export const withBargain = (cardDef: CardDef) => {
   cardDef.kicker = { sac: { kw: FODDER }, text: 'bargain: sacrifice an artifact, an enchantment or a token' };
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];

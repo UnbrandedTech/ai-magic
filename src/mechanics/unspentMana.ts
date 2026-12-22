@@ -44,7 +44,9 @@ const markRed = (game: Game) => {
   }
 };
 
-// "Until end of turn, you don't lose unspent red mana as steps and phases end."
+/**
+ * "Until end of turn, you don't lose unspent red mana as steps and phases end."
+ */
 export const keepRedMana = (game: Game, playerIndex: number) => {
   let kept = RED.get(game);
   if (!kept || kept.turn !== game.turn) {

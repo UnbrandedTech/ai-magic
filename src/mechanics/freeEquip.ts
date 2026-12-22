@@ -11,7 +11,9 @@ const COUNT = 'equips';
 const NOTE = ' (pay {0}: your first equip ability this turn)';
 const CONDITIONS = new Map<string, (game: any, permanent: any) => boolean>();
 
-// Marks the card; `holds` says whether its permission applies right now.
+/**
+ * Marks the card; `holds` says whether its permission applies right now.
+ */
 export const withFreeEquip = (cardDef: CardDef, holds: (game: any, permanent: any) => boolean) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
   CONDITIONS.set(cardDef.name, holds);

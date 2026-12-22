@@ -6,13 +6,17 @@ import type { Perm } from '../engine/types.ts';
 
 type Game = any;
 
-// A permanent with this flag lets its controller, on their own turn, activate exhaust abilities as though they had
-// not been activated, for as long as they have activated none this turn.
+/**
+ * A permanent with this flag lets its controller, on their own turn, activate exhaust abilities as though they had
+ * not been activated, for as long as they have activated none this turn.
+ */
 export const REFUEL = 'refuelExhaust';
 const refuelled = (game: Game, playerIndex: number) =>
   game.active === playerIndex && !game.players[playerIndex].stats.exhausted && game.has(playerIndex, REFUEL) > 0;
 
-// Adds an exhaust ability to a card. `text` is the ability's line on the card and tells its abilities apart.
+/**
+ * Adds an exhaust ability to a card. `text` is the ability's line on the card and tells its abilities apart.
+ */
 export const exhaust = (
   cardDef: CardDef,
   text: string,

@@ -5,7 +5,9 @@ import type { Mechanic } from '../engine/mechanics.ts';
 const STAT = 'creaturesEntered';
 const COUNTED = 'enteredAsCreatureOf';
 
-// How many creatures other than `self` entered under the control of its controller this turn.
+/**
+ * How many creatures other than `self` entered under the control of its controller this turn.
+ */
 export const othersEntered = (game: any, self: any) =>
   (game.players[self.ctrl].stats[STAT] ?? 0) -
   (self.used.entered === game.turn && self.used[COUNTED] === self.ctrl + 1 ? 1 : 0);

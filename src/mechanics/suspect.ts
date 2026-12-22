@@ -7,7 +7,9 @@ type Game = any;
 
 export const isSuspected = (permanent: Perm) => !!(permanent as any).suspected;
 
-// An Aura with this flag stops the permanent it enchants becoming suspected.
+/**
+ * An Aura with this flag stops the permanent it enchants becoming suspected.
+ */
 export const ALIBI = 'cantBeSuspected';
 
 export function suspectIt(game: Game, permanent?: Perm) {

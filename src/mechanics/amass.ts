@@ -2,7 +2,9 @@
 // the named creature type as well. A player with no Army first creates a 0/0 black Army creature token of that type.
 import { type Effect, tokenName } from '../cards.ts';
 
-// `then` is handed the Army that was amassed.
+/**
+ * `then` is handed the Army that was amassed.
+ */
 export const amassNow = (
   game: any,
   playerIndex: number,
@@ -33,7 +35,9 @@ export const amassNow = (
   });
 };
 
-// The effect of an ability whose controller amasses a fixed number.
+/**
+ * The effect of an ability whose controller amasses a fixed number.
+ */
 export const amassFx = (n: number, type = 'Goblin'): Effect => ({
   op: 'fn',
   fn: (game: any, ctx: any) => amassNow(game, ctx.ctrl, n, type),

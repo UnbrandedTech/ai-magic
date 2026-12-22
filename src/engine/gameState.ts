@@ -1,4 +1,8 @@
-// Everything the game knows, plus read-only questions about it: characteristics, targets and mana.
+/**
+ * Everything the game knows, plus read-only questions about it: characteristics, targets and mana.
+ *
+ * @module
+ */
 import {
   type Activated,
   BASICS,
@@ -40,16 +44,20 @@ import { keepZones } from './zoneList.ts';
 
 const NONE: ReadonlySet<Perm> = new Set();
 
-// One mana ability with more to it than {T}, as sources() offers it: the units one activation adds, what activating
-// it costs, and whether all its mana is of one colour.
-interface ManaGroup {
+/**
+ * One mana ability with more to it than {T}, as sources() offers it: the units one activation adds, what activating
+ * it costs, and whether all its mana is of one colour.
+ */
+export interface ManaGroup {
   units: ManaPlan;
   cost?: Cost;
   life?: number;
   oneColor?: boolean;
 }
-// Units of mana a player may pay with (see sources()), or those a plan spends (see plan()). `nested` marks a unit
-// that pays for a mana ability's own cost rather than for what the plan is paying.
+/**
+ * Units of mana a player may pay with (see sources()), or those a plan spends (see plan()). `nested` marks a unit
+ * that pays for a mana ability's own cost rather than for what the plan is paying.
+ */
 export type ManaPlan = {
   perm?: Perm;
   poolIdx?: number;
@@ -141,11 +149,15 @@ export class GameState {
     this.field = value;
     this.stale = true;
   }
-  // The mechanics switched on in this game, in the order they were registered. See mechanics.ts.
+  /**
+   * The mechanics switched on in this game, in the order they were registered. See mechanics.ts.
+   */
   mechanics: Mechanic[] = [];
 
-  // Switches on whatever mechanics this card needs. The decks and sideboards do it as the game is set up, and
-  // every permanent does it as it enters, which covers tokens and cards that come from outside the game.
+  /**
+   * Switches on whatever mechanics this card needs. The decks and sideboards do it as the game is set up, and
+   * every permanent does it as it enters, which covers tokens and cards that come from outside the game.
+   */
   enable(cardDef?: CardDef) {
     if (!cardDef) {
       return;
@@ -188,7 +200,9 @@ export class GameState {
       this.index(permanent);
     }
   }
-  // A new array each time, so a loop that is walking the battlefield when something leaves finishes its walk.
+  /**
+   * A new array each time, so a loop that is walking the battlefield when something leaves finishes its walk.
+   */
   drop(...permanents: Perm[]) {
     this.fresh();
     this.field = this.field.filter(x => !permanents.includes(x));
@@ -199,7 +213,9 @@ export class GameState {
       }
     }
   }
-  // The permanent becomes a copy of another card (or stops being one), which changes what it is registered under.
+  /**
+   * The permanent becomes a copy of another card (or stops being one), which changes what it is registered under.
+   */
   become(permanent: Perm, copyOf: string | undefined) {
     permanent.as = copyOf;
     if (permanent.face) {
@@ -207,8 +223,10 @@ export class GameState {
     }
     this.stale = true;
   }
-  // The permanent shows another face of its card (or of the card it is a copy of), or with no face that card
-  // itself again, which changes what it is registered under.
+  /**
+   * The permanent shows another face of its card (or of the card it is a copy of), or with no face that card
+   * itself again, which changes what it is registered under.
+   */
   turnFace(permanent: Perm, face: string | undefined) {
     permanent.face = face;
     permanent.ts = this.stamp(); // CR 613.7: a permanent that turns to another face is stamped anew
@@ -218,8 +236,10 @@ export class GameState {
     this.fresh();
     return this.ids.get(permanent.id) === permanent;
   }
-  // The permanents registered under a key, in battlefield order. Do not change the battlefield while walking it;
-  // copy it first ([...this.holders(k)]) where a hook might.
+  /**
+   * The permanents registered under a key, in battlefield order. Do not change the battlefield while walking it;
+   * copy it first ([...this.holders(k)]) where a hook might.
+   */
   holders(key: string): ReadonlySet<Perm> {
     this.fresh();
     const found = this.reg.get(key) ?? NONE;
@@ -230,10 +250,12 @@ export class GameState {
     return more.length ? new Set([...found, ...more]) : found;
   }
 
-  // Rules a resolving spell or ability sets up for a while that no permanent carries, such as "prevent all damage
-  // that would be dealt to you until your next turn" or "spells you cast this turn cost {1} less". Each is a source
-  // with the hooks and flags of a card, which the engine asks alongside the permanents' own until `until` is true,
-  // and whose `ctrl` is the player who set it up. It is never on the battlefield and its triggers are not heard.
+  /**
+   * Rules a resolving spell or ability sets up for a while that no permanent carries, such as "prevent all damage
+   * that would be dealt to you until your next turn" or "spells you cast this turn cost {1} less". Each is a source
+   * with the hooks and flags of a card, which the engine asks alongside the permanents' own until `until` is true,
+   * and whose `ctrl` is the player who set it up. It is never on the battlefield and its triggers are not heard.
+   */
   rules: { source: Perm; until: (game: any) => boolean; keys: string[] }[] = [];
   addRule(ctrl: number, name: string, parts: Pick<Partial<CardDef>, 'h' | 'flags'>, until: (game: any) => boolean) {
     const id = this.newId('r');
@@ -256,8 +278,10 @@ export class GameState {
     return source;
   }
 
-  // How many times each step has begun, for each player whose turn it was and for anyone ("any:end"), which is how
-  // an effect that lasts "until your next end step" knows that it is over.
+  /**
+   * How many times each step has begun, for each player whose turn it was and for anyone ("any:end"), which is how
+   * an effect that lasts "until your next end step" knows that it is over.
+   */
   begun: Record<string, number> = {};
 
   stack: StackItem[] = [];
@@ -272,7 +296,9 @@ export class GameState {
 
   passes = 0;
 
-  // target: the planeswalker an attacker is attacking; without one it attacks the defending player.
+  /**
+   * target: the planeswalker an attacker is attacking; without one it attacks the defending player.
+   */
   combat: { attackers: { id: string; blockers: string[]; blocked: boolean; target?: string }[] } | null = null;
 
   fsStage = 0;
@@ -295,11 +321,15 @@ export class GameState {
     ev?: any;
   }[] = [];
 
-  // Things set to happen later: at the beginning of an end step, or when something happens during this turn.
+  /**
+   * Things set to happen later: at the beginning of an end step, or when something happens during this turn.
+   */
   delayed: { at: 'end'; yours?: number; ctrl: number; name: string; text: string; fn: () => void }[] = [];
 
-  // `until` is the last turn it lasts through; without one it ends with this turn. One with `modes` is put on the
-  // stack as a triggered ability with those modes and targets; otherwise `fn` is what it does.
+  /**
+   * `until` is the last turn it lasts through; without one it ends with this turn. One with `modes` is put on the
+   * stack as a triggered ability with those modes and targets; otherwise `fn` is what it does.
+   */
   turnTrigs: {
     on: string;
     test: (event: any) => boolean;
@@ -361,7 +391,9 @@ export class GameState {
     }
   }
 
-  // Every card object the game makes comes from here, so the mechanics its card needs are switched on with it.
+  /**
+   * Every card object the game makes comes from here, so the mechanics its card needs are switched on with it.
+   */
   newCard(name: string, owner: number): Card {
     this.enable(def(name));
     return { id: this.newId('c'), name, owner };
@@ -393,23 +425,29 @@ export class GameState {
     return this.ids.get(id ?? '');
   }
 
-  // Last known information (CR 608.2h) of the permanents that have left the battlefield, by id (see Zones.leaveAll()).
-  // ponytail: kept for the whole game, one small record per permanent that left; drop old ones if games get long.
+  /**
+   * Last known information (CR 608.2h) of the permanents that have left the battlefield, by id (see Zones.leaveAll()).
+   * ponytail: kept for the whole game, one small record per permanent that left; drop old ones if games get long.
+   */
   protected departed = new Map<string, Lki>();
   lki(id?: string | null): Lki | undefined {
     return id ? this.departed.get(id) : undefined;
   }
 
-  // What a spell is: the face it was cast as, or its card.
+  /**
+   * What a spell is: the face it was cast as, or its card.
+   */
   spellDef(item: StackItem): CardDef {
     return this.typed(def(item.face ?? item.card!.name), item.ctrl);
   }
 
-  // What a card that is not on the battlefield is to the game: its own card, with the subtypes that a `cardSubs`
-  // hook gives it ("creature spells you control and creature cards you own that aren't on the battlefield are the
-  // chosen type as well"). `owner` is the card's owner, or the controller of a spell.
-  // ponytail: asked where the engine itself reads such a card's types, which is casting, the stack and the filters
-  // of searches and targets. A hand-written card that reads def(card.name).subtypes sees the printed card.
+  /**
+   * What a card that is not on the battlefield is to the game: its own card, with the subtypes that a `cardSubs`
+   * hook gives it ("creature spells you control and creature cards you own that aren't on the battlefield are the
+   * chosen type as well"). `owner` is the card's owner, or the controller of a spell.
+   * ponytail: asked where the engine itself reads such a card's types, which is casting, the stack and the filters
+   * of searches and targets. A hand-written card that reads def(card.name).subtypes sees the printed card.
+   */
   typed(cardDef: CardDef, owner: number): CardDef {
     const givers = this.holders('h:cardSubs');
     if (!givers.size) {
@@ -432,7 +470,9 @@ export class GameState {
 
   protected typedDefs = new Map<string, CardDef>();
 
-  // The card a permanent is before any effect of layer 4 or later: the face it shows, or what it is a copy of.
+  /**
+   * The card a permanent is before any effect of layer 4 or later: the face it shows, or what it is a copy of.
+   */
   protected faceDef(permanent: Perm): CardDef {
     return def(permanent.face ?? permanent.as ?? permanent.card.name);
   }
@@ -465,21 +505,25 @@ export class GameState {
 
   protected blanks = new Map<string, CardDef>();
 
-  // CR 613.7: the clock that timestamps come from. A permanent takes one as it enters the battlefield, as it becomes
-  // attached and as it turns to another face, and an effect takes one when it is made. Within a layer the effects
-  // apply in this order, so the latest has the last word.
+  /**
+   * CR 613.7: the clock that timestamps come from. A permanent takes one as it enters the battlefield, as it becomes
+   * attached and as it turns to another face, and an effect takes one when it is made. Within a layer the effects
+   * apply in this order, so the latest has the last word.
+   */
   protected clock = 0;
   stamp() {
     this.stampNew();
     this.clock += 1;
     return this.clock;
   }
-  // Effects are put on a permanent's lists and on `lasting` without a timestamp, and are given one here: before the
-  // next timestamp is handed out, and before they are first read. An exception of a copy effect is part of what the
-  // permanent copies (layer 1), so it is older than every other effect.
-  // ponytail: effects made between two calls are stamped in the order of the lists (each permanent's `perma`, its
-  // `mods`, then `lasting`) and not in the order they were made; stamp them where they are made if two effects of
-  // one instruction ever have to be told apart.
+  /**
+   * Effects are put on a permanent's lists and on `lasting` without a timestamp, and are given one here: before the
+   * next timestamp is handed out, and before they are first read. An exception of a copy effect is part of what the
+   * permanent copies (layer 1), so it is older than every other effect.
+   * ponytail: effects made between two calls are stamped in the order of the lists (each permanent's `perma`, its
+   * `mods`, then `lasting`) and not in the order they were made; stamp them where they are made if two effects of
+   * one instruction ever have to be told apart.
+   */
   protected stampNew() {
     const next = (effect: { ts?: number; copiable?: boolean }) => {
       if (effect.ts !== undefined) {
@@ -497,7 +541,9 @@ export class GameState {
     this.lasting.forEach(next);
   }
 
-  // The effects on the permanent itself, in timestamp order.
+  /**
+   * The effects on the permanent itself, in timestamp order.
+   */
   own(permanent: Perm): Boost[] {
     // A stand-in for a card that is not on the battlefield, which some questions are asked about, has no effects.
     const mods = permanent.mods ?? [];
@@ -518,7 +564,9 @@ export class GameState {
     return byStamp(all);
   }
 
-  // How many permanents this player controls whose card carries the flag.
+  /**
+   * How many permanents this player controls whose card carries the flag.
+   */
   has(playerIndex: number, flag: string) {
     let n = 0;
     for (const permanent of this.holders(`flag:${flag}`)) {
@@ -528,23 +576,29 @@ export class GameState {
     }
     return n;
   }
-  // The permanents whose card carries the flag right now, whoever controls them.
+  /**
+   * The permanents whose card carries the flag right now, whoever controls them.
+   */
   flagged(flag: string) {
     return [...this.holders(`flag:${flag}`)].filter(permanent => this.defOf(permanent).flags?.includes(flag));
   }
 
-  // The permanent whose type-changing effects are being gathered and the ones found so far, which is what a hook
-  // that asks about that permanent is told.
+  /**
+   * The permanent whose type-changing effects are being gathered and the ones found so far, which is what a hook
+   * that asks about that permanent is told.
+   */
   protected typing: { perm: Perm; seen: Partial<Boost>[] } | null = null;
-  // The effects that change what a permanent is, in timestamp order: its own, and what the static abilities of other
-  // permanents say (their `types` hooks). The readers below apply them layer by layer (CR 613.1): types and subtypes
-  // in layer 4, the loss of all abilities in layer 6, base power and toughness in layer 7b.
-  //
-  // CR 613.8: an effect waits for another of its layer that changes what it applies to or what it does. A hook that
-  // asks about the permanent is therefore told of every effect but its own, whatever their timestamps, and with more
-  // than one hook they are all asked a second time, so that the earlier ones hear what the later ones said.
-  // ponytail: two rounds stand in for the ordering by dependency; a chain of three hooks that each wait for the next
-  // would need a third. A hook that asks about a different permanent is told of that permanent's own effects only.
+  /**
+   * The effects that change what a permanent is, in timestamp order: its own, and what the static abilities of other
+   * permanents say (their `types` hooks). The readers below apply them layer by layer (CR 613.1): types and subtypes
+   * in layer 4, the loss of all abilities in layer 6, base power and toughness in layer 7b.
+   *
+   * CR 613.8: an effect waits for another of its layer that changes what it applies to or what it does. A hook that
+   * asks about the permanent is therefore told of every effect but its own, whatever their timestamps, and with more
+   * than one hook they are all asked a second time, so that the earlier ones hear what the later ones said.
+   * ponytail: two rounds stand in for the ordering by dependency; a chain of three hooks that each wait for the next
+   * would need a third. A hook that asks about a different permanent is told of that permanent's own effects only.
+   */
   protected typeMods(permanent: Perm): Partial<Boost>[] {
     const own = this.own(permanent);
     const givers = this.holders('h:types');
@@ -580,10 +634,12 @@ export class GameState {
     return all();
   }
 
-  // What the `types` hook of one permanent says of another, with the timestamp of its source. CR 613.6: an effect
-  // that starts to apply in one layer goes on applying in the later ones, even if its source loses the ability on
-  // the way. So a source that has lost its abilities (layer 6) still does all that its hook says when that changes
-  // types (layer 4), and nothing when it would only start in layer 6 or later.
+  /**
+   * What the `types` hook of one permanent says of another, with the timestamp of its source. CR 613.6: an effect
+   * that starts to apply in one layer goes on applying in the later ones, even if its source loses the ability on
+   * the way. So a source that has lost its abilities (layer 6) still does all that its hook says when that changes
+   * types (layer 4), and nothing when it would only start in layer 6 or later.
+   */
   protected typeChange(source: Perm, permanent: Perm): Partial<Boost> | undefined {
     const live = this.defOf(source).h?.types;
     const change = (live ?? this.faceDef(source).h?.types)?.(this, source, permanent);
@@ -594,9 +650,11 @@ export class GameState {
     return live || early ? { ...change, ts: source.ts } : undefined;
   }
 
-  // Layer 4 (CR 613.1d): the permanent's card types and subtypes once every effect that changes them has applied, in
-  // timestamp order. An effect that sets them replaces what was there, what earlier effects added included
-  // (CR 205.1a), and an effect that adds keeps it. A card type is written in lower case and a subtype with a capital.
+  /**
+   * Layer 4 (CR 613.1d): the permanent's card types and subtypes once every effect that changes them has applied, in
+   * timestamp order. An effect that sets them replaces what was there, what earlier effects added included
+   * (CR 205.1a), and an effect that adds keeps it. A card type is written in lower case and a subtype with a capital.
+   */
   protected typeLine(permanent: Perm): { types: string[]; subs: string[] } {
     const cardDef = this.defOf(permanent);
     let { types, subtypes: subs } = cardDef;
@@ -624,28 +682,36 @@ export class GameState {
     return { types, subs };
   }
 
-  // Layer 6 (CR 613.1f): the timestamp of the latest effect that takes all of the permanent's abilities away, or -1.
-  // The abilities it was given before then went with its own, and the ones it has been given since stay.
+  /**
+   * Layer 6 (CR 613.1f): the timestamp of the latest effect that takes all of the permanent's abilities away, or -1.
+   * The abilities it was given before then went with its own, and the ones it has been given since stay.
+   */
   lostAt(permanent: Perm): number {
     if (!permanent.mods?.length && !permanent.perma?.length && !this.holders('h:types').size) {
       return -1;
     }
     return this.typeMods(permanent).findLast(boost => boost.blank)?.ts ?? -1;
   }
-  // Whether an effect has the permanent without its abilities right now.
+  /**
+   * Whether an effect has the permanent without its abilities right now.
+   */
   blanked(permanent: Perm) {
     return this.lostAt(permanent) >= 0;
   }
-  // The effects whose abilities the permanent has: every effect but those from before it lost all abilities.
+  /**
+   * The effects whose abilities the permanent has: every effect but those from before it lost all abilities.
+   */
   protected granting(permanent: Perm): Boost[] {
     const lost = this.lostAt(permanent);
     const boosts = this.boosts(permanent);
     return lost < 0 ? boosts : boosts.filter(boost => boost.ts! >= lost);
   }
 
-  // Layer 5 (CR 613.1e), and the name: the latest effect that sets them has the last word.
-  // ponytail: an effect that changes colours or the name is read here and nowhere else, so the few places that
-  // still read the printed card (a spell's cost reductions, the Federation count) do not see it.
+  /**
+   * Layer 5 (CR 613.1e), and the name: the latest effect that sets them has the last word.
+   * ponytail: an effect that changes colours or the name is read here and nowhere else, so the few places that
+   * still read the printed card (a spell's cost reductions, the Federation count) do not see it.
+   */
   colorsOf(permanent: Perm): string[] {
     return this.boosts(permanent).findLast(boost => boost.colors)?.colors ?? this.defOf(permanent).colors;
   }
@@ -654,8 +720,10 @@ export class GameState {
     return this.boosts(permanent).findLast(boost => boost.name)?.name ?? this.defOf(permanent).name;
   }
 
-  // Every instance of ward a permanent has, printed or given to it, each of which triggers on its own (CR 702.21b):
-  // `n` for a mana cost, `alt` for a cost that is not mana. Those with a cost that is not mana come first.
+  /**
+   * Every instance of ward a permanent has, printed or given to it, each of which triggers on its own (CR 702.21b):
+   * `n` for a mana cost, `alt` for a cost that is not mana. Those with a cost that is not mana come first.
+   */
   ward(permanent: Perm): { n?: number; alt?: CardDef['wardAlt'] }[] {
     const cardDef = this.defOf(permanent);
     const boosts = this.granting(permanent);
@@ -665,10 +733,12 @@ export class GameState {
     ];
   }
 
-  // Whether the quality named after "hexproof from" or "protection from" describes a permanent or a card. `ctrl` is
-  // who controls it, which a permanent says itself; "player:P<n>" is a quality of everything that player controls,
-  // as "protection from each of your opponents" is written.
-  // A permanent that has left is described as it last existed (its Lki).
+  /**
+   * Whether the quality named after "hexproof from" or "protection from" describes a permanent or a card. `ctrl` is
+   * who controls it, which a permanent says itself; "player:P<n>" is a quality of everything that player controls,
+   * as "protection from each of your opponents" is written.
+   * A permanent that has left is described as it last existed (its Lki).
+   */
   describes(quality: string, what?: Perm | Lki | CardDef, ctrl?: number): boolean {
     if (quality === 'everything') {
       return true;
@@ -705,8 +775,10 @@ export class GameState {
     return names.some(name => cardDef.types.includes(name) || cardDef.subtypes.includes(name));
   }
 
-  // Whether one of these keywords ("hexproof from red", "protection from creatures") covers the source, which `ctrl`
-  // controls when it is a card and not a permanent.
+  /**
+   * Whether one of these keywords ("hexproof from red", "protection from creatures") covers the source, which `ctrl`
+   * controls when it is a card and not a permanent.
+   */
   guards(kws: Set<string>, prefix: string, what?: Perm | Lki | CardDef, ctrl?: number) {
     for (const keyword of kws) {
       if (keyword.startsWith(prefix) && this.describes(keyword.slice(prefix.length), what, ctrl)) {
@@ -720,7 +792,9 @@ export class GameState {
     return this.typeLine(permanent).subs;
   }
 
-  // "Strange new worlds" and "Federation" counts.
+  /**
+   * "Strange new worlds" and "Federation" counts.
+   */
   snw(playerIndex: number) {
     return new Set(
       this.battlefield
@@ -739,12 +813,16 @@ export class GameState {
     ).size;
   }
 
-  // Effects that last past the end of the turn, such as "until your next turn" or "until this card is cast from
-  // exile". `until` says when the effect is over; it is asked every time the effect would apply, so an effect that
-  // ends on an event stops at that moment, and the list is swept at the start of each turn.
+  /**
+   * Effects that last past the end of the turn, such as "until your next turn" or "until this card is cast from
+   * exile". `until` says when the effect is over; it is asked every time the effect would apply, so an effect that
+   * ends on an event stops at that moment, and the list is swept at the start of each turn.
+   */
   lasting: { until: (game: any) => boolean; boost: (permanent: Perm) => Boost | undefined; ts?: number }[] = [];
 
-  // What happened this turn (see TurnLog), and the rules effects have set up for a while (see Restriction).
+  /**
+   * What happened this turn (see TurnLog), and the rules effects have set up for a while (see Restriction).
+   */
   turnLog: TurnLog = newTurnLog();
 
   restrictions: Restriction[] = [];
@@ -752,8 +830,10 @@ export class GameState {
     this.restrictions.push(rule);
   }
 
-  // Why something is not allowed: the first answer of the hook `hook` of a permanent, or of a restriction's `kind`.
-  // The hook is called as (game, source, ...args) and a restriction's test as (game, ...args).
+  /**
+   * Why something is not allowed: the first answer of the hook `hook` of a permanent, or of a restriction's `kind`.
+   * The hook is called as (game, source, ...args) and a restriction's test as (game, ...args).
+   */
   protected barred(hook: string, kind: keyof Restriction, ...args: any[]): string | null {
     for (const source of this.holders(`h:${hook}`)) {
       const why = (this.defOf(source).h as any)?.[hook]?.(this, source, ...args);
@@ -771,7 +851,9 @@ export class GameState {
   }
 
   phased: Perm[] = [];
-  // Tests set this to stop the engine passing or choosing on a player's behalf.
+  /**
+   * Tests set this to stop the engine passing or choosing on a player's behalf.
+   */
   fullControl = false;
 
   extraTurns: number[] = [];
@@ -780,12 +862,18 @@ export class GameState {
 
   atCleanup: (() => void)[] = [];
 
-  // Abilities that cards in exile have been given, by card id.
+  /**
+   * Abilities that cards in exile have been given, by card id.
+   */
   exileAbs = new Map<string, { by: number; ab: any; ref?: CardRef }>();
-  // Abilities that cards in graveyards have been given (see giveCardAbility), by card id.
+  /**
+   * Abilities that cards in graveyards have been given (see giveCardAbility), by card id.
+   */
   gyAbs = new Map<string, { by: number; ab: any; until?: (game: any) => boolean }[]>();
 
-  // The player an Aura with "enchant player" is attached to.
+  /**
+   * The player an Aura with "enchant player" is attached to.
+   */
   enchantedPlayer(permanent: Perm): number | undefined {
     const found = permanent.attached?.match(/^P([01])$/);
     return found ? +found[1] : undefined;
@@ -816,7 +904,9 @@ export class GameState {
     return types.includes(type) || subs.includes(type);
   }
 
-  // Whether a permanent is legendary right now: an effect may make it so or not, and otherwise its card says.
+  /**
+   * Whether a permanent is legendary right now: an effect may make it so or not, and otherwise its card says.
+   */
   isLegendary(permanent: Perm): boolean {
     const set = byStamp([...this.typeMods(permanent), ...this.boosts(permanent)]).findLast(
       boost => boost.legendary !== undefined,
@@ -824,7 +914,9 @@ export class GameState {
     return set ?? (!permanent.nonLegend && this.defOf(permanent).legendary);
   }
 
-  // A permanent's card types and subtypes as they are right now, effects that change them included.
+  /**
+   * A permanent's card types and subtypes as they are right now, effects that change them included.
+   */
   kindsOf(permanent: Perm): string[] {
     const { types, subs } = this.typeLine(permanent);
     return [...new Set([...types, ...subs])];
@@ -836,40 +928,56 @@ export class GameState {
   }
 
   inCombatDamage = false;
-  // Permissions effects have handed out to play a card from exile or a graveyard, by card id.
+  /**
+   * Permissions effects have handed out to play a card from exile or a graveyard, by card id.
+   */
   grants = new Map<string, Grant>();
-  // CR 406.3: cards in exile face down, each with the seats that may look at it. Nobody else is shown what it is,
-  // in game.view or in the log. Push a seat onto a card's list for "you may look at that card".
+  /**
+   * CR 406.3: cards in exile face down, each with the seats that may look at it. Nobody else is shown what it is,
+   * in game.view or in the log. Push a seat onto a card's list for "you may look at that card".
+   */
   hidden = new Map<Card, number[]>();
-  // Whether the seat may see what the card is (null is the spectator, who sees everything).
+  /**
+   * Whether the seat may see what the card is (null is the spectator, who sees everything).
+   */
   sees(seat: number | null, card: Card) {
     const lookers = this.hidden.get(card);
     return seat === null || !lookers || lookers.includes(seat);
   }
-  // CR 400.7: the permission is for the card as the object it is in that zone, so it is gone once the card leaves the
-  // zone, even if it comes back. A card that is not in that zone when it is granted one gets none.
-  // ponytail: `terms` is kept as given (a caller may compare it or have getters on it), with the object added to it.
+  /**
+   * CR 400.7: the permission is for the card as the object it is in that zone, so it is gone once the card leaves the
+   * zone, even if it comes back. A card that is not in that zone when it is granted one gets none.
+   * ponytail: `terms` is kept as given (a caller may compare it or have getters on it), with the object added to it.
+   */
   grant(card: Card, terms: Grant) {
     const ref = this.ref(card);
     terms.ref = ref?.zone === terms.zone ? ref : undefined;
     this.grants.set(card.id, terms);
   }
-  // The permission an effect has handed out for this card, while it still holds for the card as it is now.
+  /**
+   * The permission an effect has handed out for this card, while it still holds for the card as it is now.
+   */
   granted(card: Card): Grant | undefined {
     const terms = this.grants.get(card.id);
     return terms && this.same(terms.ref) ? terms : undefined;
   }
-  // The object a card is now, in the zone it is in (see CardRef), or undefined when it is in none of them.
+  /**
+   * The object a card is now, in the zone it is in (see CardRef), or undefined when it is in none of them.
+   */
   ref(card: Card): CardRef | undefined {
     const zone = this.whereIs(card)?.name;
     return zone && { card, zc: card.zc ?? 0, zone };
   }
-  // Whether the card is still the object `ref` describes: it has not been put into any zone since, and is still in
-  // that zone.
+  /**
+   * Whether the card is still the object `ref` describes: it has not been put into any zone since, and is still in
+   * that zone.
+   */
   same(ref?: CardRef) {
     return !!ref && (ref.card.zc ?? 0) === ref.zc && this.whereIs(ref.card)?.name === ref.zone;
   }
-  // The zone a card is in, by name and as the list itself.
+  /**
+   * The zone a card is in, by name and as the list itself.
+   */
   whereIs(card: Card): { name: Zone; cards: Card[] } | undefined {
     for (const player of this.players) {
       for (const name of ['hand', 'graveyard', 'exile', 'library'] as const) {
@@ -881,7 +989,9 @@ export class GameState {
     return undefined;
   }
 
-  // A number on an effect is either printed or computed when the effect resolves.
+  /**
+   * A number on an effect is either printed or computed when the effect resolves.
+   */
   amt(value: any, ctx: { ctrl: number; source?: string; x?: number }): number {
     if (typeof value !== 'string') {
       return value ?? 0;
@@ -891,7 +1001,9 @@ export class GameState {
     return neg ? -val : val;
   }
 
-  // The computed amounts a card can name in place of a printed number.
+  /**
+   * The computed amounts a card can name in place of a printed number.
+   */
   protected namedAmount(key: string, ctx: { ctrl: number; source?: string; x?: number }): number {
     const me = ctx.ctrl;
     const src = this.perm(ctx.source);
@@ -933,8 +1045,10 @@ export class GameState {
     }
   }
 
-  // Every effect on a permanent that is not about its types, in timestamp order: its own, the lasting ones, and what
-  // the static abilities of other permanents give it, each with the timestamp of its source.
+  /**
+   * Every effect on a permanent that is not about its types, in timestamp order: its own, the lasting ones, and what
+   * the static abilities of other permanents give it, each with the timestamp of its source.
+   */
   protected boosts(permanent: Perm): Boost[] {
     const out = [...this.own(permanent)];
     const creature = this.isCreature(permanent);
@@ -978,12 +1092,14 @@ export class GameState {
     return byStamp(out);
   }
 
-  // Layer 6 (CR 613.1f): the keywords of its card, then what each effect gives and takes away, in timestamp order.
-  // An effect from before the permanent lost all abilities gives it no ability any more. What such an effect says
-  // the permanent can't or must do is not an ability of the permanent, though the engine keeps it with the keywords
-  // ("can't attack or block" from an Aura), so that part of it stays.
-  // ponytail: a keyword a mechanic gives (a counter's, say) counts as older than every effect that takes one keyword
-  // away; `lost` tells the mechanic when the permanent last lost all abilities, so it can leave out what is older.
+  /**
+   * Layer 6 (CR 613.1f): the keywords of its card, then what each effect gives and takes away, in timestamp order.
+   * An effect from before the permanent lost all abilities gives it no ability any more. What such an effect says
+   * the permanent can't or must do is not an ability of the permanent, though the engine keeps it with the keywords
+   * ("can't attack or block" from an Aura), so that part of it stays.
+   * ponytail: a keyword a mechanic gives (a counter's, say) counts as older than every effect that takes one keyword
+   * away; `lost` tells the mechanic when the permanent last lost all abilities, so it can leave out what is older.
+   */
   kws(permanent: Perm): Set<string> {
     const cardDef = this.defOf(permanent);
     const k = new Set(cardDef.keywords);
@@ -1018,9 +1134,11 @@ export class GameState {
     return k;
   }
 
-  // Layers 7a and 7b (CR 613.4a-b): base power and toughness are what the latest effect to set them says, whether
-  // that is an effect on the permanent or another permanent's `types` hook, and else what the card defines.
-  // Layer 7c (CR 613.4c) is in power() and toughness(), which add the counters and every effect that changes them.
+  /**
+   * Layers 7a and 7b (CR 613.4a-b): base power and toughness are what the latest effect to set them says, whether
+   * that is an effect on the permanent or another permanent's `types` hook, and else what the card defines.
+   * Layer 7c (CR 613.4c) is in power() and toughness(), which add the counters and every effect that changes them.
+   */
   protected basePT(permanent: Perm): [number, number] {
     const cardDef = this.defOf(permanent);
     return (
@@ -1156,7 +1274,9 @@ export class GameState {
     );
   }
 
-  // `aim` says what the targets are for: the event behind a triggered ability, and the spell that is choosing.
+  /**
+   * `aim` says what the targets are for: the event behind a triggered ability, and the spell that is choosing.
+   */
   candidates(spec: TargetSpec, ctrl: number, source?: string, aim: Aim = {}): string[] {
     const src = this.perm(source);
     // CR 113.7a: an ability whose source has left the battlefield chooses as that source last existed.
@@ -1247,15 +1367,19 @@ export class GameState {
     }
   }
 
-  // What an item on the stack brings to the choice of its targets: the event it answers, its X, and the card that is
-  // choosing, which is the spell itself, or the card whose ability was activated from a hand, graveyard or exile.
+  /**
+   * What an item on the stack brings to the choice of its targets: the event it answers, its X, and the card that is
+   * choosing, which is the spell itself, or the card whose ability was activated from a hand, graveyard or exile.
+   */
   protected aimOf(item: StackItem): Aim {
     const card: Card | undefined = item.source ? undefined : item.paid?.card;
     return { ev: item.ev, x: item.x, by: item.card ? this.spellDef(item) : (item.by ?? (card && def(card.name))) };
   }
 
-  // `keep` is what the slots held before, when new targets are chosen for something on the stack: a target left as it
-  // was does not have to be legal (CR 115.7d).
+  /**
+   * `keep` is what the slots held before, when new targets are chosen for something on the stack: a target left as it
+   * was does not have to be legal (CR 115.7d).
+   */
   protected checkTargets(
     mode: Mode,
     given: any,
@@ -1293,7 +1417,9 @@ export class GameState {
     return chosen;
   }
 
-  // CR 601.2d: how a divided effect is shared out, announced with the targets. One target takes all of it.
+  /**
+   * CR 601.2d: how a divided effect is shared out, announced with the targets. One target takes all of it.
+   */
   protected shares(
     mode: Mode,
     targets: (string | null)[],
@@ -1334,8 +1460,10 @@ export class GameState {
     return modes[idx];
   }
 
-  // CR 601.2c and 603.3d: every target that must be chosen has a candidate, and required slots that may not share
-  // a target have as many different candidates as there are slots.
+  /**
+   * CR 601.2c and 603.3d: every target that must be chosen has a candidate, and required slots that may not share
+   * a target have as many different candidates as there are slots.
+   */
   protected targetable(modes: Mode[], ctrl: number, source?: string, aim?: Aim) {
     return modes.some(mode => {
       const needed = mode.targets.filter(spec => !spec.optional);
@@ -1373,8 +1501,10 @@ export class GameState {
     });
   }
 
-  // How a mode that divides an amount says so: the total when it is known now, a printed number or a count of the
-  // game such as the lands its controller has, and `divideX` when the total is the X still to be chosen.
+  /**
+   * How a mode that divides an amount says so: the total when it is known now, a printed number or a count of the
+   * game such as the lands its controller has, and `divideX` when the total is the X still to be chosen.
+   */
   protected divideView(divide: number | string, ctrl: number, source?: string) {
     let total: number | undefined;
     if (typeof divide === 'number') {
@@ -1389,12 +1519,16 @@ export class GameState {
     };
   }
 
-  // What a unit of mana in a pool may be spent on and what spending it does, for mana an effect added with a
-  // restriction or a rider (see the `mana` op). Unrestricted mana has no entry.
+  /**
+   * What a unit of mana in a pool may be spent on and what spending it does, for mana an effect added with a
+   * restriction or a rider (see the `mana` op). Unrestricted mana has no entry.
+   */
   poolRules = new WeakMap<string[], ManaUnit>();
 
-  // The cards whose abilities a permanent's own effects, and the Auras and Equipment attached to it, have given it
-  // (see Boost.gains).
+  /**
+   * The cards whose abilities a permanent's own effects, and the Auras and Equipment attached to it, have given it
+   * (see Boost.gains).
+   */
   gained(permanent: Perm): CardDef[] {
     const names: string[] = [];
     const lost = this.lostAt(permanent);
@@ -1413,7 +1547,9 @@ export class GameState {
     return names.map(name => def(name));
   }
 
-  // The cards whose abilities a permanent has from `abilitiesOf` hooks (see Hooks), with or without the triggered ones.
+  /**
+   * The cards whose abilities a permanent has from `abilitiesOf` hooks (see Hooks), with or without the triggered ones.
+   */
   borrowed(permanent: Perm, triggered = false): CardDef[] {
     const out: CardDef[] = [];
     for (const source of this.holders('h:abilitiesOf')) {
@@ -1425,7 +1561,9 @@ export class GameState {
     return out;
   }
 
-  // Why a permanent's `cantActivate` hook or a restriction stops this player activating the ability.
+  /**
+   * Why a permanent's `cantActivate` hook or a restriction stops this player activating the ability.
+   */
   protected activateBan(playerIndex: number, holder: any, ability: Activated) {
     if (!this.holders('h:cantActivate').size && !this.restrictions.some(rule => rule.activate)) {
       return null;
@@ -1433,8 +1571,10 @@ export class GameState {
     return this.barred('cantActivate', 'activate', playerIndex, holder, ability);
   }
 
-  // Whether a creature may use its {T} abilities although it has not been under its controller's control since
-  // their most recent turn began: haste, or a `tapAsHaste` hook.
+  /**
+   * Whether a creature may use its {T} abilities although it has not been under its controller's control since
+   * their most recent turn began: haste, or a `tapAsHaste` hook.
+   */
   ignoresSickness(permanent: Perm) {
     return (
       this.kws(permanent).has('haste') ||
@@ -1442,11 +1582,13 @@ export class GameState {
     );
   }
 
-  // An ability's mana cost as it is activated, in the order of CR 601.2f: the X chosen (each {X} adds that much
-  // generic mana), then every increase, then every reduction (its own `less`, then the `abilityTax` hooks that take
-  // mana off), generic mana never below zero. `holder` is the permanent whose ability it is, or { card } for a card
-  // in a hand, graveyard or exile, and `targets` are those chosen; each hook is told the X, the targets and the cost
-  // so far (see Hooks.abilityTax).
+  /**
+   * An ability's mana cost as it is activated, in the order of CR 601.2f: the X chosen (each {X} adds that much
+   * generic mana), then every increase, then every reduction (its own `less`, then the `abilityTax` hooks that take
+   * mana off), generic mana never below zero. `holder` is the permanent whose ability it is, or { card } for a card
+   * in a hand, graveyard or exile, and `targets` are those chosen; each hook is told the X, the targets and the cost
+   * so far (see Hooks.abilityTax).
+   */
   abilityCost(
     playerIndex: number,
     ability: Activated,
@@ -1471,18 +1613,24 @@ export class GameState {
     return generic === cost.generic ? cost : { ...cost, generic: Math.max(0, generic) };
   }
 
-  // A permanent as a record of what made some mana (see ManaSource).
+  /**
+   * A permanent as a record of what made some mana (see ManaSource).
+   */
   manaSource(permanent: Perm): ManaSource {
     return { id: permanent.id, name: this.nameOf(permanent), types: this.kindsOf(permanent), token: permanent.token };
   }
 
-  // A permanent that "can't be sacrificed" (that keyword) is not, whatever would sacrifice it; and a cost that
-  // sacrifices it can't be paid with it (CR 118.3), which is why every cost and choice of what to sacrifice asks this.
+  /**
+   * A permanent that "can't be sacrificed" (that keyword) is not, whatever would sacrifice it; and a cost that
+   * sacrifices it can't be paid with it (CR 118.3), which is why every cost and choice of what to sacrifice asks this.
+   */
   canSacrifice(permanent: Perm) {
     return !this.kws(permanent).has(CANT_SACRIFICE);
   }
 
-  // Whether mana with this restriction may be spent on what the tags describe (see spendTags and abilityTag).
+  /**
+   * Whether mana with this restriction may be spent on what the tags describe (see spendTags and abilityTag).
+   */
   protected maySpend({ only }: Pick<ManaUnit, 'only'>, tags: string[]) {
     if (!only) {
       return true;
@@ -1493,9 +1641,11 @@ export class GameState {
     return only === 'notHand' ? !tags.includes('hand') : tags.includes(only);
   }
 
-  // The units of mana a player could pay with, each one mana: what is in their pool, then what their untapped
-  // permanents' mana abilities add. `prefer` is the player's own choice of sources, permanent ids and "pool:<index>"
-  // entries, and only those are offered when it is given.
+  /**
+   * The units of mana a player could pay with, each one mana: what is in their pool, then what their untapped
+   * permanents' mana abilities add. `prefer` is the player's own choice of sources, permanent ids and "pool:<index>"
+   * entries, and only those are offered when it is given.
+   */
   protected sources(playerIndex: number, exclude: string[], tag?: string, prefer?: string[]) {
     const tags = (tag ?? '').split(' ');
     const spendable = (unit: ManaUnit) => this.maySpend(unit, tags);
@@ -1735,10 +1885,12 @@ export class GameState {
     );
   }
 
-  // Chooses units to pay a cost, `extra` more generic mana and the cost of any mana ability it uses (see ManaUnit).
-  // Returns null when they cannot. What gives something up is used only when nothing less can pay: first the sources
-  // that cost nothing, then abilities that cost mana, then life the player can spare, then a sacrifice, then
-  // improvise and delve, and last a life payment that would leave the player with none.
+  /**
+   * Chooses units to pay a cost, `extra` more generic mana and the cost of any mana ability it uses (see ManaUnit).
+   * Returns null when they cannot. What gives something up is used only when nothing less can pay: first the sources
+   * that cost nothing, then abilities that cost mana, then life the player can spare, then a sacrifice, then
+   * improvise and delve, and last a life payment that would leave the player with none.
+   */
   protected plan(
     playerIndex: number,
     cost: Cost,
@@ -1789,10 +1941,12 @@ export class GameState {
     return null;
   }
 
-  // One try at a plan with these units, that pays no more than `spare` life. `payers` finds what may pay for a mana
-  // ability's own cost: mana that may be spent on an ability of that permanent, which leaves out convoke, improvise
-  // and delve (CR 702.51a) and mana meant for the spell alone. `helpFirst` is the ability whose cost could not be
-  // paid in the order given, so this try has what can't pay for it pay for the spell first.
+  /**
+   * One try at a plan with these units, that pays no more than `spare` life. `payers` finds what may pay for a mana
+   * ability's own cost: mana that may be spent on an ability of that permanent, which leaves out convoke, improvise
+   * and delve (CR 702.51a) and mana meant for the spell alone. `helpFirst` is the ability whose cost could not be
+   * paid in the order given, so this try has what can't pay for it pay for the spell first.
+   */
   private planWith(
     playerIndex: number,
     given: ManaPlan,
@@ -1879,8 +2033,10 @@ export class GameState {
     return chosen;
   }
 
-  // The units, from those given, that pay a cost and `extra` more generic mana, each with the colour it is spent
-  // as; null when they cannot. `taken` are units already spent on something else.
+  /**
+   * The units, from those given, that pay a cost and `extra` more generic mana, each with the colour it is spent
+   * as; null when they cannot. `taken` are units already spent on something else.
+   */
   protected fit(units: ManaPlan, cost: Cost, extra: number, taken: ManaPlan): ManaPlan | null {
     const used = new Array(units.length).fill(false);
     for (const unit of units) {
@@ -1945,9 +2101,11 @@ export class GameState {
     return chosen;
   }
 
-  // CR 601.2g-h: a player chooses how to pay. `colors` lists colours the mana spent must include (as converge and
-  // "if {U}{U} was spent" ask): each takes a hybrid symbol that allows it, or one generic mana, as a symbol of its
-  // own. Returns null when the cost cannot include them all.
+  /**
+   * CR 601.2g-h: a player chooses how to pay. `colors` lists colours the mana spent must include (as converge and
+   * "if {U}{U} was spent" ask): each takes a hybrid symbol that allows it, or one generic mana, as a symbol of its
+   * own. Returns null when the cost cannot include them all.
+   */
   protected spending(cost: Cost, colors: string[]): Cost | null {
     const pips = cost.pips.map(pip => [...pip]);
     const claimed = pips.map(() => false);

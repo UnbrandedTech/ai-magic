@@ -9,19 +9,25 @@ import { type Card, err, type Perm } from '../engine/types.ts';
 const FLAG = 'sneak';
 const COSTS = new Map<string, Cost>();
 
-// What a sneak cast remembers: what the returned creature was attacking, and the turn it happened.
+/**
+ * What a sneak cast remembers: what the returned creature was attacking, and the turn it happened.
+ */
 interface Paid {
   target?: string;
   turn: number;
   fresh: boolean;
 }
 
-// Marks a card as having sneak with this cost.
+/**
+ * Marks a card as having sneak with this cost.
+ */
 export const withSneak = (cardDef: CardDef, cost: string) => {
   COSTS.set(cardDef.name, parseCost(cost));
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
-// A card that gives other cards sneak (Hooks.sneak) switches the mechanic on with this.
+/**
+ * A card that gives other cards sneak (Hooks.sneak) switches the mechanic on with this.
+ */
 export const givesSneak = (cardDef: CardDef) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
@@ -49,9 +55,13 @@ const sneakable = (game: any, playerIndex: number): Card[] => [
   ...game.players[playerIndex].hand,
   ...(game.holders('h:sneak').size ? game.players[playerIndex].graveyard : []),
 ];
-// Whether this spell's sneak cost was paid, for an instant or sorcery; a truthy answer says what is being attacked.
+/**
+ * Whether this spell's sneak cost was paid, for an instant or sorcery; a truthy answer says what is being attacked.
+ */
 export const sneakPaid = (ctx: any): Paid | undefined => ctx.item?.sneak;
-// Whether this permanent's sneak cost was paid, and if `thisTurn` is set, whether that happened this turn.
+/**
+ * Whether this permanent's sneak cost was paid, and if `thisTurn` is set, whether that happened this turn.
+ */
 export const sneakedIn = (game: any, permanent: any, thisTurn = false) =>
   permanent?.sneaked !== undefined && (!thisTurn || permanent.sneaked === game.turn);
 

@@ -34,11 +34,13 @@ async function search(other: string): Promise<any[]> {
 const image = (card: any): string | undefined => (card.image_uris ?? card.card_faces?.[0]?.image_uris)?.normal;
 const FORMATS = ['standard', 'pioneer', 'modern', 'legacy', 'pauper', 'vintage', 'commander'];
 
-// The tokens of a set's token sheets by token name, with the art and rules of the first printing there (see
-// TokenData in cards.ts, which compiles a token from them). A name whose printings differ in what they are or do,
-// as creature tokens' do, is marked `ambiguous`. For Standard, the sheets of the sets it has more than a few cards
-// of; a handful of reprints from older sets are not worth a request. `node src/data.ts tokens <set>` downloads
-// these alone, beside the cards already downloaded.
+/**
+ * The tokens of a set's token sheets by token name, with the art and rules of the first printing there (see
+ * TokenData in cards.ts, which compiles a token from them). A name whose printings differ in what they are or do,
+ * as creature tokens' do, is marked `ambiguous`. For Standard, the sheets of the sets it has more than a few cards
+ * of; a handful of reprints from older sets are not worth a request. `node src/data.ts tokens <set>` downloads
+ * these alone, beside the cards already downloaded.
+ */
 export async function fetchTokens(set: string, cards: any[]) {
   const tokens: Record<string, any> = {};
   const counts: Record<string, number> = {};
@@ -74,7 +76,9 @@ export async function fetchTokens(set: string, cards: any[]) {
   return Object.keys(tokens).length;
 }
 
-// `set` is a Scryfall set code, or "standard" for every card that is legal in Standard, whatever set it is from.
+/**
+ * `set` is a Scryfall set code, or "standard" for every card that is legal in Standard, whatever set it is from.
+ */
 export async function fetchData(set: string) {
   mkdirSync(DIR, { recursive: true });
   const cards = (await search(set === 'standard' ? 'f:standard' : `set:${set}`)).map(card => ({
@@ -106,7 +110,9 @@ export async function fetchData(set: string) {
 
 // The set's cards and token art, downloaded first if this checkout does not have them yet.
 const filesOf = (set: string) => [new URL(`${set}.json`, DIR), new URL(`${set}.tokens.json`, DIR)];
-// Downloads the set's files if this checkout does not have them yet, without reading them.
+/**
+ * Downloads the set's files if this checkout does not have them yet, without reading them.
+ */
 export async function ensureData(set: string) {
   if (!filesOf(set).every(fileUrl => existsSync(fileUrl))) {
     console.error(

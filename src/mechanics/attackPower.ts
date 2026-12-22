@@ -7,8 +7,10 @@ const FLAG = 'attackPower';
 export const attackPowerCard = (cardDef: { flags?: string[] }) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
-// The total power of each attack declared this turn, in order. While the attack is being announced its own total is
-// already the last one, so an ability that triggers on it can read it here.
+/**
+ * The total power of each attack declared this turn, in order. While the attack is being announced its own total is
+ * already the last one, so an ability that triggers on it can read it here.
+ */
 export const attackTotals = (game: any): number[] => game.turnLog.attackPower ?? [];
 
 // Sets up the listener for this turn, once. It only listens: it notes each attack's total and never triggers, and the

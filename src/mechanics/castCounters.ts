@@ -10,7 +10,9 @@ const FLAG = 'castCounters';
 export const withCastCounters = (cardDef: CardDef) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
-// Marks a spell on the stack: the permanent it becomes enters with these counters.
+/**
+ * Marks a spell on the stack: the permanent it becomes enters with these counters.
+ */
 export const castWithCounters = (game: any, item: StackItem, counters: Record<string, number>) => {
   if (!item.card) {
     return;

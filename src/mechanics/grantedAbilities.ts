@@ -5,7 +5,9 @@ import type { Activated } from '../cards.ts';
 import type { Mechanic } from '../engine/mechanics.ts';
 import type { Perm } from '../engine/types.ts';
 
-// What each such card gives, by the card's name. A set file adds its cards here as it finishes them.
+/**
+ * What each such card gives, by the card's name. A set file adds its cards here as it finishes them.
+ */
 export const GRANTED = new Map<string, Activated[]>();
 
 export const grantedAbilities: Mechanic = {

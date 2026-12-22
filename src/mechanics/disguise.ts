@@ -50,7 +50,9 @@ TOKENS[MANIFESTED] = {
 };
 
 const COSTS = new Map<CardDef, Cost | null>();
-// The disguise cost printed on a card, or null when it has none.
+/**
+ * The disguise cost printed on a card, or null when it has none.
+ */
 export function disguiseOf(cardDef: CardDef): Cost | null {
   if (!COSTS.has(cardDef)) {
     const found = cardDef.text.match(/^Disguise ((?:\{[^}]+\})+)/m);
@@ -60,21 +62,29 @@ export function disguiseOf(cardDef: CardDef): Cost | null {
 }
 
 export const isFaceDown = (permanent: Perm) => permanent.face === FACE_DOWN || permanent.face === MANIFESTED;
-// The card a face-down permanent really is.
+/**
+ * The card a face-down permanent really is.
+ */
 export const hiddenDef = (permanent: Perm) => def(permanent.as ?? permanent.card.name);
 const permanentCard = (cardDef: CardDef) => !cardDef.types.includes('instant') && !cardDef.types.includes('sorcery');
 
-// "As this permanent is turned face up": what a card does at that moment, by card name. It is not a trigger.
+/**
+ * "As this permanent is turned face up": what a card does at that moment, by card name. It is not a trigger.
+ */
 export const AS_TURNED_UP = new Map<string, (game: Game, permanent: Perm, x: number) => void>();
-// A permanent with this flag stops its controller's opponents turning permanents face up during its controller's turn.
+/**
+ * A permanent with this flag stops its controller's opponents turning permanents face up during its controller's turn.
+ */
 export const LOCK = 'faceDownLock';
 // A permanent can't be turned face up while a LOCK applies to it or while it has "can't be turned face up".
 const locked = (game: Game, permanent: Perm) =>
   game.flagged(LOCK).some((source: Perm) => source.ctrl !== permanent.ctrl && game.active === source.ctrl) ||
   game.kws(permanent).has("can't be turned face up");
 
-// Turns a face-down permanent face up. An instant or sorcery card stays face down (CR 708.9). `x` is the value
-// chosen for X in the cost that was paid, for abilities that ask.
+/**
+ * Turns a face-down permanent face up. An instant or sorcery card stays face down (CR 708.9). `x` is the value
+ * chosen for X in the cost that was paid, for abilities that ask.
+ */
 export function turnUp(game: Game, permanent: Perm, x = 0) {
   if (!isFaceDown(permanent) || !game.here(permanent) || !permanentCard(hiddenDef(permanent))) {
     return false;
@@ -92,7 +102,9 @@ export function turnUp(game: Game, permanent: Perm, x = 0) {
   return true;
 }
 
-// Cloak: the card goes onto the battlefield face down under that player's control.
+/**
+ * Cloak: the card goes onto the battlefield face down under that player's control.
+ */
 export function cloak(game: Game, playerIndex: number, card: Card): Perm | undefined {
   if (!game.take(card)) {
     return undefined;
@@ -102,10 +114,12 @@ export function cloak(game: Game, playerIndex: number, card: Card): Perm | undef
   return permanent;
 }
 
-// Manifest dread: the player looks at the top two cards of their library, puts one of them onto the battlefield face
-// down as a 2/2 creature and the other into their graveyard. `then` receives the face-down permanent, if there was a
-// card to manifest, and the cards put into the graveyard this way, and the `manifestDread` event names the same as
-// `perm` and `cards`. Like a cloaked card, it can be turned face up for its mana cost when it is a creature card.
+/**
+ * Manifest dread: the player looks at the top two cards of their library, puts one of them onto the battlefield face
+ * down as a 2/2 creature and the other into their graveyard. `then` receives the face-down permanent, if there was a
+ * card to manifest, and the cards put into the graveyard this way, and the `manifestDread` event names the same as
+ * `perm` and `cards`. Like a cloaked card, it can be turned face up for its mana cost when it is a creature card.
+ */
 export function manifestDread(
   game: Game,
   playerIndex: number,
@@ -138,7 +152,9 @@ export function manifestDread(
   );
 }
 
-// Generic mana a card's disguise cost is reduced by, by card name.
+/**
+ * Generic mana a card's disguise cost is reduced by, by card name.
+ */
 export const DISGUISE_LESS = new Map<string, (game: Game, permanent: Perm) => number>();
 
 // The costs its controller may pay to turn this face-down permanent face up.

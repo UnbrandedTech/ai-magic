@@ -21,7 +21,9 @@ export const setSpeed = (game: Game, playerIndex: number, speed: number) => {
   player.speed = speed;
   game.event(`${player.name}'s speed is now ${speed}${speed >= MAX_SPEED ? ' (max speed)' : ''}.`);
 };
-// A player with no speed starts at 1. Life an opponent lost earlier in the turn does not count towards the next.
+/**
+ * A player with no speed starts at 1. Life an opponent lost earlier in the turn does not count towards the next.
+ */
 export const startEngines = (game: Game, playerIndex: number) => {
   if (speedOf(game, playerIndex)) {
     return;

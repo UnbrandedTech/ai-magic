@@ -9,13 +9,17 @@ const COSTS = new Map<string, Cost>();
 // Permanents that give web-slinging to their controller's spells: the cost, and the spells that get it.
 const GIVERS = new Map<string, { cost: Cost; test: (spellDef: CardDef) => boolean }>();
 
-// What a web-slinging cast remembers: the mana value of the creature that was returned.
+/**
+ * What a web-slinging cast remembers: the mana value of the creature that was returned.
+ */
 interface Paid {
   mv: number;
   fresh: boolean;
 }
 
-// Marks a card as having web-slinging with this cost.
+/**
+ * Marks a card as having web-slinging with this cost.
+ */
 export const withWebSlinging = (cardDef: CardDef, cost: string) => {
   COSTS.set(cardDef.name, parseCost(cost));
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
@@ -33,14 +37,20 @@ export const withWebSlinging = (cardDef: CardDef, cost: string) => {
     }
   };
 };
-// Marks a permanent as giving web-slinging with this cost to the spells its controller casts that pass the test.
+/**
+ * Marks a permanent as giving web-slinging with this cost to the spells its controller casts that pass the test.
+ */
 export const givesWebSlinging = (cardDef: CardDef, cost: string, test: (spellDef: CardDef) => boolean) => {
   GIVERS.set(cardDef.name, { cost: parseCost(cost), test });
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
-// Whether this spell was cast using web-slinging; a truthy answer carries the returned creature's mana value.
+/**
+ * Whether this spell was cast using web-slinging; a truthy answer carries the returned creature's mana value.
+ */
 export const webSlungSpell = (ctx: any): Paid | undefined => ctx.item?.webSlung;
-// The same for a permanent that was cast using web-slinging.
+/**
+ * The same for a permanent that was cast using web-slinging.
+ */
 export const webSlung = (permanent: any): Paid | undefined => permanent?.webSlung;
 
 const tapped = (game: any, playerIndex: number): Perm[] =>

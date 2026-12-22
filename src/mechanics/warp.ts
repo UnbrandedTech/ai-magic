@@ -13,7 +13,9 @@ const SUFFIX = ' (warp)';
 const lastWarp = new WeakMap<object, number>();
 
 export const warpedThisTurn = (game: any) => lastWarp.get(game) === game.turn;
-// True for a permanent that was cast for its warp cost, and for a spell on the stack that was.
+/**
+ * True for a permanent that was cast for its warp cost, and for a spell on the stack that was.
+ */
 export const wasWarped = (thing: Perm | { face?: string }) => !!thing.face?.endsWith(SUFFIX);
 
 // The warped face of a card: a copy of its definition as it stands, with the warp cost as its mana cost.
@@ -36,13 +38,17 @@ const warpFace = (cardDef: CardDef, cost: string) => {
   return face;
 };
 
-// Gives a finished card warp with this cost. Call it after the card's other abilities are in place, because the
-// warped face is a copy of the definition as it stands.
+/**
+ * Gives a finished card warp with this cost. Call it after the card's other abilities are in place, because the
+ * warped face is a copy of the definition as it stands.
+ */
 export const withWarp = (cardDef: CardDef, cost: string) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
   cardDef.faces = [...(cardDef.faces ?? []), warpFace(cardDef, cost)];
 };
-// A card that gives other cards warp (Hooks.warp) switches the mechanic on with this.
+/**
+ * A card that gives other cards warp (Hooks.warp) switches the mechanic on with this.
+ */
 export const givesWarp = (cardDef: CardDef) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
 };
@@ -71,7 +77,9 @@ const granted = (game: any, playerIndex: number, card: Card): string | undefined
 
 // The warped cards exiled by warp's own trigger, as the objects they became there (card and zone-change stamp).
 const exiledWarped = new WeakMap<object, Map<Card, number>>();
-// Whether a card is a warped card in exile (CR 702.185c): exiled by warp and in exile since.
+/**
+ * Whether a card is a warped card in exile (CR 702.185c): exiled by warp and in exile since.
+ */
 export const isWarpedInExile = (game: any, card: Card) =>
   exiledWarped.get(game)?.get(card) === (card.zc ?? 0) && game.players[card.owner].exile.includes(card);
 

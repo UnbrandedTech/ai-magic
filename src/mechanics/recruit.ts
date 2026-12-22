@@ -21,7 +21,9 @@ export const recruitNow = (game: any, playerIndex: number) => {
   });
 };
 
-// The effect a card's ability uses to recruit; the card is marked with recruitCard so the mechanic is switched on.
+/**
+ * The effect a card's ability uses to recruit; the card is marked with recruitCard so the mechanic is switched on.
+ */
 export const recruitFx: Effect = { op: FLAG };
 export const recruitCard = (cardDef: { flags?: string[] }) => {
   cardDef.flags = [...(cardDef.flags ?? []), FLAG];
