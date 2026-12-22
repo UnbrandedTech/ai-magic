@@ -38,8 +38,18 @@ import {
   namedToken,
   names,
   OPP,
+  onAttackAny,
+  onAttacks,
+  onCast,
+  onCombatDamage,
+  onCreatureDies,
+  onCreatureEnters,
+  onDies,
+  onEndStep,
+  onEtb,
   oneColorMana,
   onStack,
+  onUpkeep,
   pairs,
   prepSpell,
   sacOne,
@@ -82,9 +92,8 @@ function finishCards() {
   // ------------------------------------------------------------------ white
 
   defineCard('Enlightened Confidant', cardDef =>
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         lineWith(cardDef, 'end step'),
         [],
@@ -111,9 +120,8 @@ function finishCards() {
     ),
   );
   defineCard('Flickering Hound', cardDef =>
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         lineWith(cardDef, 'Whenever'),
         [battlefield('other creature you control', { optional: true })],
@@ -134,9 +142,8 @@ function finishCards() {
     ),
   );
   defineCard('Graft Surgeon', cardDef =>
-    trig(
+    onDies(
       cardDef,
-      'dies',
       makeMode(
         lineWith(cardDef, 'dies'),
         [battlefield('creature you control', { optional: true })],
@@ -328,9 +335,8 @@ function finishCards() {
     ),
   );
   defineCard('Plan for All Outcomes', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [battlefield('other nonland permanent', { optional: true })],
@@ -357,9 +363,8 @@ function finishCards() {
     });
   });
   defineCard('Seasoned Cryomancer', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [],
@@ -398,9 +403,8 @@ function finishCards() {
     ),
   );
   defineCard('Sphinx of False Conclusions', cardDef =>
-    trig(
+    onDies(
       cardDef,
-      'dies',
       makeMode(
         lineWith(cardDef, 'dies'),
         [],
@@ -684,9 +688,8 @@ function finishCards() {
     ];
   });
   defineCard('Craterclaw Colossus', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [],
@@ -700,9 +703,8 @@ function finishCards() {
     ),
   );
   defineCard('Curse-Marred Demon', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [],
@@ -867,9 +869,8 @@ function finishCards() {
     ),
   );
   defineCard('Stingcaster Mage', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [
@@ -996,9 +997,8 @@ function finishCards() {
   );
   defineCard('Infinite Coursework', cardDef => {
     flag(cardDef, 'freeze');
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [],
@@ -1201,9 +1201,8 @@ function finishCards() {
     ),
   );
   defineCard('Craftwork Crusher', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       pairs([
         scripted('~ deals 4 damage to target creature or planeswalker.'),
         makeMode(CADET.text ?? 'Create a Cadet token.', [], CADET),
@@ -1294,9 +1293,8 @@ function finishCards() {
     ),
   );
   defineCard('Ferocity of the Hunt', cardDef =>
-    trig(
+    onCreatureDies(
       cardDef,
-      'creatureDies',
       makeMode(
         lineWith(cardDef, 'dies'),
         [],
@@ -1317,9 +1315,8 @@ function finishCards() {
     ),
   );
   defineCard('Ingris Stingerquill', cardDef =>
-    trig(
+    onAttacks(
       cardDef,
-      'attacks',
       makeMode(
         lineWith(cardDef, 'attacks'),
         [],
@@ -1367,9 +1364,8 @@ function finishCards() {
   };
   const targetsOf = (item: any) => (item.targets ?? []).filter(Boolean) as string[];
   const teyo = (cardDef: CardDef, keyword: string) =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters').split(' (')[0],
         [battlefield('permanent you control')],
@@ -1417,17 +1413,15 @@ function finishCards() {
     ),
   );
   defineCard('Mind Meanderer', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(lineWith(cardDef, 'enters').split(' (')[0], [THEIR_CREATURE], { op: 'fight', t: 'self', t2: 0 }),
     ),
   );
   defineCard('Null Summoner', cardDef => {
     cardDef.triggers = []; // the exiled card has to be remembered for the second ability, so the compiled trigger is replaced
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [OPP],
@@ -1482,9 +1476,8 @@ function finishCards() {
     ),
   );
   defineCard('Primal Witchstalker', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters').split(' (')[0],
         [],
@@ -1534,7 +1527,7 @@ function finishCards() {
     ),
   );
   defineCard('Solarium Sentry', cardDef =>
-    trig(cardDef, 'cast', scripted('You gain 2 life.'), {
+    onCast(cardDef, scripted('You gain 2 life.'), {
       when: (_game, source, event) => event.player !== source.ctrl && event.d.mv <= 2,
     }),
   );
@@ -1675,9 +1668,8 @@ function finishCards() {
   // ------------------------------------------------------------------ artifacts and lands
 
   defineCard('Codie, Ravenous Codex', cardDef => {
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         lineWith(cardDef, 'prepared spell'),
         [],
@@ -1730,9 +1722,8 @@ function finishCards() {
     ),
   );
   defineCard('Eye of Jace', cardDef =>
-    trig(
+    onUpkeep(
       cardDef,
-      'upkeep',
       makeMode(
         lineWith(cardDef, 'upkeep').split(' (')[0],
         [],
@@ -1855,7 +1846,7 @@ function finishCards() {
     loyal(cardDef, '−10', -10, [], emblem(cardDef, { anthems: [{ p: 2, t: 2, kws: [] }] }));
   });
   defineCard('Danitha, Sword of Hope', cardDef =>
-    trig(cardDef, 'cast', scripted('Draw a card.'), {
+    onCast(cardDef, scripted('Draw a card.'), {
       once: true,
       when: (game, source, event) =>
         event.player === source.ctrl &&
@@ -1899,9 +1890,8 @@ function finishCards() {
   });
   defineCard('Yuriko, Blade of the Mighty', cardDef => {
     flag(cardDef, 'noSpellsInCombat');
-    trig(
+    onAttacks(
       cardDef,
-      'attacks',
       makeMode(
         lineWith(cardDef, 'alone'),
         [],
@@ -1964,9 +1954,8 @@ function finishCards() {
     loyal(cardDef, '−6', -6, [], emblem(cardDef, { triggers: [{ on: 'cast', modes: [scripted('Draw a card.')] }] }));
   });
   defineCard('Fblthp, Impossibly Lost', cardDef =>
-    trig(
+    onCombatDamage(
       cardDef,
-      'combatDamage',
       makeMode(
         cardDef.text.split(' (')[0],
         [],
@@ -2000,9 +1989,8 @@ function finishCards() {
     ),
   );
   defineCard('Hapatra, the Desert Frost', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters').split(' (')[0],
         [THEIR_CREATURE],
@@ -2126,7 +2114,7 @@ function finishCards() {
   // ------------------------------------------------------------------ legends: black
 
   defineCard('Danitha, Spear of Agony', cardDef =>
-    trig(cardDef, 'cast', scripted('Put a +1/+1 counter on ~.'), {
+    onCast(cardDef, scripted('Put a +1/+1 counter on ~.'), {
       when: (game, source, event) =>
         event.player === source.ctrl &&
         targetsOf(event.item).some(
@@ -2229,7 +2217,7 @@ function finishCards() {
         [],
         fn((game, ctx) => burn(game, ctx, 1 - ctx.ctrl, 1)),
       );
-    trig(cardDef, 'creatureEnters', ping(lineWith(cardDef, 'creature an opponent controls enters')), {
+    onCreatureEnters(cardDef, ping(lineWith(cardDef, 'creature an opponent controls enters')), {
       when: (_game, source, event) => event.perm.ctrl !== source.ctrl,
     });
     trig(cardDef, 'loyalty', ping(lineWith(cardDef, 'activates a loyalty ability')), {
@@ -2285,9 +2273,8 @@ function finishCards() {
     );
   });
   defineCard('Mabel, Bitter Recluse', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [battlefield('another creature or planeswalker')],
@@ -2373,9 +2360,8 @@ function finishCards() {
     );
   });
   defineCard('Arni, Renowned Champion', cardDef =>
-    trig(
+    onCreatureEnters(
       cardDef,
-      'creatureEnters',
       makeMode(
         lineWith(cardDef, 'enters'),
         [],
@@ -2422,9 +2408,8 @@ function finishCards() {
     );
   });
   defineCard('Jiang Yanggu, Alone', cardDef =>
-    trig(
+    onAttacks(
       cardDef,
-      'attacks',
       makeMode(
         lineWith(cardDef, 'alone'),
         [],
@@ -2499,7 +2484,7 @@ function finishCards() {
 
   const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
   defineCard('Edgar, Moonlit Sovereign', cardDef =>
-    trig(cardDef, 'endStep', scripted('Put two +1/+1 counters on ~.'), {
+    onEndStep(cardDef, scripted('Put two +1/+1 counters on ~.'), {
       when: (game, source, event) => event.player === source.ctrl && !game.players[source.ctrl].stats.spells,
     }),
   );
@@ -2510,9 +2495,8 @@ function finishCards() {
       t: 0,
       kws: [],
     }));
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [],
@@ -2542,7 +2526,7 @@ function finishCards() {
     );
   });
   defineCard('Garruk, Curse Breaker', cardDef => {
-    trig(cardDef, 'creatureEnters', scripted('Draw a card.'), {
+    onCreatureEnters(cardDef, scripted('Draw a card.'), {
       when: (game, source, event) => event.perm.ctrl === source.ctrl && game.power(event.perm) >= 4,
     });
     loyal(
@@ -2586,18 +2570,16 @@ function finishCards() {
     toughness: 3,
   });
   defineCard('Jiang Yanggu, Never Alone', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [],
         fn((game, ctx) => createNamed(game, ctx.ctrl, MOWU)),
       ),
     );
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         lineWith(cardDef, 'end step'),
         [],
@@ -2618,9 +2600,8 @@ function finishCards() {
     ),
   );
   defineCard('Pia, Aether Ascetic', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [],
@@ -2677,9 +2658,8 @@ function finishCards() {
     ),
   );
   defineCard('Yoshimaru, Scrappy Stray', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters').split(' (')[0],
         [battlefield('another creature you control'), THEIR_CREATURE],
@@ -2695,9 +2675,8 @@ function finishCards() {
   // ------------------------------------------------------------------ legends: several colours
 
   defineCard('Hapatra, the Desert Fang', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [THEIR_CREATURE],
@@ -2712,9 +2691,8 @@ function finishCards() {
     ),
   );
   defineCard('Karn, Gilded Guardian', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         [],
@@ -2730,9 +2708,8 @@ function finishCards() {
     ),
   );
   defineCard('Kiora of Salt and Sand', cardDef =>
-    trig(
+    onAttackAny(
       cardDef,
-      'attackAny',
       makeMode(
         lineWith(cardDef, 'Whenever you attack'),
         [battlefield('attacking creature')],
@@ -2806,9 +2783,8 @@ function finishCards() {
     ),
   );
   defineCard('Vraska, the Cutting Glare', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters').split(' (')[0],
         [battlefield('permanent an opponent controls')],
@@ -2905,9 +2881,8 @@ function finishCards() {
     ),
   );
   defineCard('Uldaros Theorix', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         lineWith(cardDef, 'enters'),
         // "Up to one target nonland card of each card type": one optional target for each type a card can have.

@@ -4,6 +4,7 @@ import type { CardDef } from '../../cards.ts';
 import { def, parseCost } from '../../cards.ts';
 import { mine } from './board.ts';
 import type { G } from './define.ts';
+import { names } from './zones.ts';
 
 // Additional costs for `cardDef.addCost` and for the `add` of a permission to cast: discard cards, pay life.
 export { discardCost, lifeCost } from '../../cards.ts';
@@ -28,7 +29,8 @@ export const tapN = (n: number, what: string, test: (game: G, x: any) => boolean
     ),
 });
 
-// Cost: sacrifice one permanent you control that passes the test. What was sacrificed is remembered in `paid`.
+// Cost: sacrifice one permanent you control that passes the test. What was sacrificed is remembered in `paid`, as
+// its definition (`def`) and its subtypes.
 export const sacOne = (what: string, test: (game: G, x: any, permanent: any) => boolean) => ({
   can: (game: G, permanent: any, playerIndex: number) =>
     mine(game, playerIndex, x => test(game, x, permanent) && game.canSacrifice(x)).length > 0,
@@ -40,7 +42,7 @@ export const sacOne = (what: string, test: (game: G, x: any, permanent: any) => 
       1,
       1,
       ([x]: any[]) => {
-        paid.subtypes = game.subtypes(x);
+        Object.assign(paid, { def: game.defOf(x), subtypes: game.subtypes(x) });
         game.sacrifice(x);
         next();
       },
@@ -64,6 +66,7 @@ export const exileFromGraveyard = (n: number, test: (cardDef: CardDef) => boolea
         for (const card of cards) {
           game.move(card, 'exile');
         }
+        game.event(`${game.pname(playerIndex)} exiles ${names(cards)} from their graveyard.`);
         next();
       },
     ),

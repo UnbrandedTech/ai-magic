@@ -11,6 +11,7 @@ import {
   ability,
   battlefield,
   bearerAttacks,
+  blink,
   both,
   type Ctx,
   createNamed,
@@ -37,7 +38,18 @@ import {
   namedToken,
   names,
   OPP,
+  onAttackAny,
+  onAttacks,
+  onCast,
+  onCombatDamage,
+  onCreatureDies,
+  onCreatureEnters,
+  onDies,
+  onEndStep,
+  onEnters,
+  onEtb,
   onStack,
+  onUpkeep,
   pairs,
   sacOne,
   scripted,
@@ -95,19 +107,6 @@ function finishCards() {
       },
     );
   };
-  // Exiles a permanent and returns its card to the battlefield at the beginning of the next end step.
-  const blink = (game: G, permanent: any, ctx: Ctx) => {
-    const { card } = permanent;
-    const { token } = permanent;
-    game.leave(permanent, 'exile');
-    if (!token) {
-      game.later(ctx.ctrl, ctx.name, `Return ${card.name} to the battlefield under its owner's control.`, () => {
-        if (game.players[card.owner].exile.includes(card) && game.take(card)) {
-          game.enter(card, card.owner);
-        }
-      });
-    }
-  };
   const noMaxHand = (game: G, playerIndex: number) => {
     game.players[playerIndex].noMax = game.turn + 1;
   };
@@ -139,7 +138,7 @@ function finishCards() {
     ),
   );
   defineCard('Federation Field Medic', cardDef =>
-    trig(cardDef, 'etb', [
+    onEtb(cardDef, [
       scripted(cardDef.text.slice(52, 129)),
       makeMode(
         cardDef.text.slice(132, 192),
@@ -350,7 +349,7 @@ function finishCards() {
         ...mode.effects,
       ],
     });
-    trig(cardDef, 'upkeep', [
+    onUpkeep(cardDef, [
       once(
         makeMode(cardDef.text.slice(79, 179), [battlefield(cardDef.text.slice(103, 158), { optional: true })], {
           op: 'bounce',
@@ -406,7 +405,7 @@ function finishCards() {
     ),
   );
   defineCard("Subcommander T'Pol", cardDef =>
-    trig(cardDef, 'etb', [
+    onEtb(cardDef, [
       makeMode(
         cardDef.text.slice(53, 99),
         [onStack('an activated or triggered ability on the stack', item => item.kind === 'ability')],
@@ -462,8 +461,8 @@ function finishCards() {
         }),
       ),
     ];
-    trig(cardDef, 'etb', modes);
-    trig(cardDef, 'attacks', modes);
+    onEtb(cardDef, modes);
+    onAttacks(cardDef, modes);
   });
   // ponytail: the exiled cards are not hidden from the other player, since the engine has no face-down exile.
   defineCard('Vulcan Mind-Meld', cardDef =>
@@ -492,9 +491,8 @@ function finishCards() {
     ),
   );
   defineCard('Wesley Crusher, Starfleet Cadet', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       pairs([
         makeMode(
           cardDef.text.slice(49, 113),
@@ -530,7 +528,7 @@ function finishCards() {
     'Commander Raffi Musiker',
     cardDef =>
       cardDef.triggers.length ||
-      trig(cardDef, 'etb', [
+      onEtb(cardDef, [
         makeMode(
           cardDef.text.slice(46, 108),
           [graveyardTarget('a card in a graveyard', () => true, false, true)],
@@ -698,9 +696,8 @@ function finishCards() {
     );
   });
   defineCard('Tell Me What You See', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         ['Target opponent may have you draw a card.', cardDef.text.slice(72, 122)].join(' '),
         [OPP],
@@ -797,8 +794,8 @@ function finishCards() {
       ok: (game: G, _source: any, ctrl: number) => !game.players[ctrl].hand.length,
     }));
     cardDef.triggers = cardDef.triggers.filter(trigger => !['etb', 'attacks'].includes(trigger.on));
-    trig(cardDef, 'etb', [...modes, ...more]);
-    trig(cardDef, 'attacks', [...modes, ...more]);
+    onEtb(cardDef, [...modes, ...more]);
+    onAttacks(cardDef, [...modes, ...more]);
   });
   defineCard('Dominion Infiltration', cardDef => {
     const slot = battlefield('creature an opponent controls', { optional: true });
@@ -937,7 +934,7 @@ function finishCards() {
   );
   defineCard('Dr. Leonard "Bones" McCoy', cardDef => {
     cardDef.triggers = cardDef.triggers.filter(trigger => trigger.on !== 'etb');
-    trig(cardDef, 'etb', [
+    onEtb(cardDef, [
       makeMode(
         cardDef.text.slice(44, 117),
         [
@@ -1116,9 +1113,8 @@ function finishCards() {
   // ------------------------------------------------------------------ white
 
   defineCard('Andromedan Automatons', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         'You may search your library for any number of cards named Andromedan Automatons, reveal them, put them into your hand, then shuffle.',
         [],
@@ -1142,12 +1138,12 @@ function finishCards() {
     game.hasType(event.perm, 'artifact') &&
     game.isCreature(event.perm);
   defineCard('Antagonist Incorporator', cardDef =>
-    trig(cardDef, 'combatDamage', scripted(['You may pay {1}.', cardDef.text.slice(110, 173)].join(' ')), {
+    onCombatDamage(cardDef, scripted(['You may pay {1}.', cardDef.text.slice(110, 173)].join(' ')), {
       when: artifactCreatureHits,
     }),
   );
   defineCard('Hive Mind Coprocessor', cardDef =>
-    trig(cardDef, 'combatDamage', scripted(['You may pay 1 life.', cardDef.text.slice(113, 136)].join(' ')), {
+    onCombatDamage(cardDef, scripted(['You may pay 1 life.', cardDef.text.slice(113, 136)].join(' ')), {
       when: artifactCreatureHits,
     }),
   );
@@ -1163,9 +1159,8 @@ function finishCards() {
     ),
   );
   defineCard('Captain Benjamin Sisko', cardDef => {
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         "Create a 1/1 red Officer creature token for each dilemma you've faced this turn.",
         [],
@@ -1218,7 +1213,7 @@ function finishCards() {
     );
   });
   defineCard('Captain Jean-Luc Picard', cardDef => {
-    trig(cardDef, 'cast', scripted('Create a 1/1 red Officer creature token.'), {
+    onCast(cardDef, scripted('Create a 1/1 red Officer creature token.'), {
       when: (game, source, event) =>
         yours(game, source, event) && (event.d.types.includes('creature') || event.d.subtypes.includes('Spacecraft')),
     });
@@ -1250,9 +1245,8 @@ function finishCards() {
     return (mission ?? game.lki(ctx.source))?.counters.quest ?? 0;
   };
   defineCard('Conquest Mission', cardDef =>
-    trig(
+    onEnters(
       cardDef,
-      'enters',
       makeMode(
         cardDef.text,
         [],
@@ -1279,14 +1273,13 @@ function finishCards() {
   });
   defineCard('Dr. McCoy, Surly Surgeon', cardDef => flag(cardDef, 'shieldCounters'));
   defineCard('Excalbian Gamemaster', cardDef =>
-    trig(cardDef, 'creatureDies', scripted('Put a +1/+1 counter on target creature you control.'), {
+    onCreatureDies(cardDef, scripted('Put a +1/+1 counter on target creature you control.'), {
       when: (_game, source, event) => event.perm === source || event.perm.ctrl === source.ctrl,
     }),
   );
   defineCard('Ghost of Illyria', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text.split('\n').at(-1)!,
         [battlefield('other nonland permanent you control', { optional: true })],
@@ -1325,9 +1318,8 @@ function finishCards() {
       ),
       { when: () => true },
     );
-    trig(
+    onUpkeep(
       cardDef,
-      'upkeep',
       makeMode(
         'You win the game.',
         [],
@@ -1337,16 +1329,15 @@ function finishCards() {
     );
   });
   defineCard('Rutherford, Upgraded Ensign', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text.split('\n')[0],
         [],
         fn((game, ctx) => dig(game, ctx.ctrl, 6, x => x.types.includes('artifact'), { rest: 'bottom' })),
       ),
     );
-    trig(cardDef, 'cast', scripted('Put a +1/+1 counter on target creature.'), {
+    onCast(cardDef, scripted('Put a +1/+1 counter on target creature.'), {
       when: (game, source, event) => yours(game, source, event) && event.d.subtypes.includes('Spacecraft'),
     });
   });
@@ -1356,9 +1347,8 @@ function finishCards() {
     }),
   );
   defineCard('Troubling Tribbles', cardDef =>
-    trig(
+    onUpkeep(
       cardDef,
-      'upkeep',
       makeMode(
         "Create a token that's a copy of Troubling Tribbles.",
         [],
@@ -1410,9 +1400,8 @@ function finishCards() {
       );
   });
   defineCard('Ensign Pavel Chekov', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text,
         [],
@@ -1447,9 +1436,8 @@ function finishCards() {
       attach: { p: 1, t: 1, kws: [] },
       equip: parseCost('{2}'),
     });
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text.split('\n')[0],
         [],
@@ -1478,9 +1466,8 @@ function finishCards() {
     );
   });
   defineCard('H.M.S. Bounty, Unlikely Timeship', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         'You may search your library for a Whale card, reveal it, put it into your hand, then shuffle.',
         [],
@@ -1495,9 +1482,8 @@ function finishCards() {
         ),
       ),
     );
-    trig(
+    onCombatDamage(
       cardDef,
-      'combatDamage',
       makeMode(
         cardDef.text.split('\n')[1],
         [],
@@ -1518,9 +1504,8 @@ function finishCards() {
     );
   });
   defineCard('Hoshi Sato, Exolinguist', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text,
         [],
@@ -1529,7 +1514,7 @@ function finishCards() {
     ),
   );
   defineCard('Lieutenant Commander Data', cardDef => {
-    trig(cardDef, 'cast', scripted('Put a +1/+1 counter on ~.'), {
+    onCast(cardDef, scripted('Put a +1/+1 counter on ~.'), {
       when: (_game, _source, event) => !event.d.types.includes('creature'),
     });
     const withCounters = (game: G, playerIndex: number) => creatures(game, playerIndex).filter(hasCounter);
@@ -1588,9 +1573,8 @@ function finishCards() {
   });
   defineCard('Marooned', cardDef => {
     flag(cardDef, 'freeze');
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(['You may pay {3}.', cardDef.text.slice(69, 104)].join(' '), [], {
         op: 'ifDo',
         may: true,
@@ -1614,7 +1598,7 @@ function finishCards() {
           game.event(`${game.pname(ctrl)} chooses ${n} for Nyota Uhura.`);
         },
       );
-    trig(cardDef, 'cast', scripted('Draw a card.'), {
+    onCast(cardDef, scripted('Draw a card.'), {
       when: (_game, source, event) => event.player !== source.ctrl && event.d.mv === source.note,
     });
   });
@@ -1693,9 +1677,8 @@ function finishCards() {
   // ------------------------------------------------------------------ black
 
   defineCard('Blastoneuron', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text.split('\n')[0],
         [
@@ -1742,9 +1725,8 @@ function finishCards() {
     ),
   );
   defineCard('Death Is Irrelevant', cardDef =>
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         'Assimilate target creature card from a graveyard.',
         [graveyardTarget('a creature card in a graveyard', x => x.types.includes('creature'), false)],
@@ -1777,9 +1759,8 @@ function finishCards() {
   });
   defineCard('Georgiou, Terran Emperor', cardDef => {
     flag(cardDef, 'noLifeLoss');
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         cardDef.text.split('\n')[1],
         [],
@@ -1838,7 +1819,7 @@ function finishCards() {
       [],
       fn((game, ctx) => game.life(ctx.ev.player, -3)),
     );
-    trig(cardDef, 'cast', punish, {
+    onCast(cardDef, punish, {
       when: (_game, source, event) => event.player !== source.ctrl && event.d.name === source.note,
     });
     trig(cardDef, 'activated', punish, {
@@ -1865,9 +1846,8 @@ function finishCards() {
         : [];
   });
   defineCard('Salt Vampire', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text,
         [OPP],
@@ -1917,13 +1897,12 @@ function finishCards() {
         }
       }),
     );
-    trig(cardDef, 'etb', mode);
-    trig(cardDef, 'combatDamage', mode, { when: (_game, source, event) => event.perm === source });
+    onEtb(cardDef, mode);
+    onCombatDamage(cardDef, mode, { when: (_game, source, event) => event.perm === source });
   });
   defineCard('Vengeance Mission', cardDef =>
-    trig(
+    onCreatureDies(
       cardDef,
-      'creatureDies',
       makeMode(
         cardDef.text,
         [OPP],
@@ -2121,9 +2100,8 @@ function finishCards() {
     );
   });
   defineCard('Q, Stacking the Deck', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text,
         [],
@@ -2195,17 +2173,17 @@ function finishCards() {
     hooks(cardDef).less = (game, playerIndex) => (game.active !== playerIndex && game.combat?.attackers.length ? 2 : 0);
   });
   defineCard('Sarcophagus, Ship of the Dead', cardDef =>
-    trig(cardDef, 'creatureDies', scripted('Put a charge counter on ~.'), {
+    onCreatureDies(cardDef, scripted('Put a charge counter on ~.'), {
       when: (game, source) => !game.isCreature(source),
     }),
   );
   defineCard('Starfleet Security', cardDef =>
-    trig(cardDef, 'dies', scripted('Investigate.'), {
+    onDies(cardDef, scripted('Investigate.'), {
       when: (game, source, event) => event.perm === source && game.active === source.ctrl,
     }),
   );
   defineCard('Targ Wrangler', cardDef =>
-    trig(cardDef, 'endStep', scripted('Sacrifice a nonland permanent.'), {
+    onEndStep(cardDef, scripted('Sacrifice a nonland permanent.'), {
       when: (game, source, event) => yours(game, source, event) && source.used.attacked === game.turn,
     }),
   );
@@ -2256,9 +2234,8 @@ function finishCards() {
     ),
   );
   defineCard('Worf, Intelligence Contractor', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text,
         [battlefield('creature an opponent controls with mana value 3 or less', { optional: true })],
@@ -2334,9 +2311,8 @@ function finishCards() {
     const porthos = tokenName('Porthos', 1, 1, ['G'], ['Dog'], false, []);
     TOKENS[porthos].legendary = true;
     cardDef.triggers = cardDef.triggers.filter(trigger => trigger.on !== 'etb');
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         'Create Porthos, a legendary 1/1 green Dog creature token.',
         [],
@@ -2346,9 +2322,8 @@ function finishCards() {
   });
   defineCard('Captain Kathryn Janeway', cardDef => {
     flag(cardDef, 'extraLand');
-    trig(
+    onCreatureEnters(
       cardDef,
-      'creatureEnters',
       makeMode(
         'That creature explores.',
         [],
@@ -2458,9 +2433,8 @@ function finishCards() {
     const murf = tokenName('Murf', 0, 1, ['G'], ['Ooze', 'Slug'], false, ['indestructible']);
     TOKENS[murf].legendary = true;
     cardDef.triggers = cardDef.triggers.filter(trigger => trigger.on !== 'etb');
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         'Create Murf, a legendary 0/1 green Ooze Slug creature token with indestructible.',
         [],
@@ -2474,9 +2448,8 @@ function finishCards() {
   });
   const newPlanet = (game: G, playerIndex: number) => createNamed(game, playerIndex, 'New Planet', { tapped: true });
   defineCard('Stable Wormhole', cardDef =>
-    trig(
+    onAttackAny(
       cardDef,
-      'attackAny',
       makeMode(
         cardDef.text,
         [],
@@ -2485,9 +2458,8 @@ function finishCards() {
     ),
   );
   defineCard('Support Mission', cardDef =>
-    trig(
+    onCreatureEnters(
       cardDef,
-      'creatureEnters',
       makeMode(
         cardDef.text,
         [],
@@ -2501,9 +2473,8 @@ function finishCards() {
     ),
   );
   defineCard('Temporal Conqueror', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text,
         [],
@@ -2533,13 +2504,12 @@ function finishCards() {
       [],
       fn((game, ctx) => discover(game, ctx, 5)),
     );
-    trig(cardDef, 'etb', mode);
-    trig(cardDef, 'attacks', mode);
+    onEtb(cardDef, mode);
+    onAttacks(cardDef, mode);
   });
   defineCard('U.S.S. Voyager, Lone Wanderer', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text.split('\n')[0],
         [],
@@ -2621,8 +2591,8 @@ function finishCards() {
         game.leave(permanent, 'exile');
       }),
     );
-    trig(cardDef, 'etb', mode);
-    trig(cardDef, 'attacks', mode);
+    onEtb(cardDef, mode);
+    onAttacks(cardDef, mode);
   });
   defineCard('The City on the Edge of Forever', cardDef => {
     const plain = tokenName('Human', 0, 1, ['W'], ['Human'], false, []);
@@ -2671,9 +2641,8 @@ function finishCards() {
     zoneAb(cardDef, 'graveyard', cardDef.text.split('\n').at(-1)!, '{2}', 'bottom', scripted('You gain 2 life.')),
   );
   defineCard('Dathon, His Heart Open', cardDef => {
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         cardDef.text.split('\n')[0],
         [],
@@ -2710,9 +2679,8 @@ function finishCards() {
     );
   });
   defineCard('The Doctor, EMH', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text,
         [battlefield('creature')],
@@ -2780,9 +2748,8 @@ function finishCards() {
       game.hasType(permanent, 'Spacecraft') && { kws: ['hexproof'] };
   });
   defineCard('Hit It!', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text.split('\n').at(-1)!,
         [],
@@ -2829,9 +2796,8 @@ function finishCards() {
       game.combat.attackers.push({ id: permanent.id, blockers: [], blocked: game.step !== 'declareAttackers' });
       game.event(`${game.label(permanent)} enters tapped and attacking.`);
     };
-    trig(
+    onCreatureEnters(
       cardDef,
-      'creatureEnters',
       makeMode(
         'It gets +1/+1 until end of turn.',
         [],
@@ -2892,7 +2858,7 @@ function finishCards() {
         : [];
   });
   defineCard('Phlox, Unorthodox Doctor', cardDef =>
-    trig(cardDef, 'combatDamage', scripted('Draw a card.'), {
+    onCombatDamage(cardDef, scripted('Draw a card.'), {
       when: (game, source, event) =>
         event.perm.ctrl === source.ctrl && game.isCreature(event.perm) && hasCounter(event.perm),
     }),
@@ -2919,9 +2885,8 @@ function finishCards() {
     ),
   );
   defineCard('Spock, Always Your Friend', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text,
         [],
@@ -2956,9 +2921,8 @@ function finishCards() {
     );
   });
   defineCard('Zero, Incorporeal Sensate', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         cardDef.text.split('\n').at(-1)!,
         [OPP],
@@ -3009,9 +2973,8 @@ function finishCards() {
     );
   });
   defineCard('Crystalline Entity', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         'Destroy all nonartifact creatures.',
         [],
@@ -3058,8 +3021,8 @@ function finishCards() {
         game.enterAll(entering.map((card: any) => ({ card, ctrl: ctx.ctrl })));
       }),
     );
-    trig(cardDef, 'etb', mode);
-    trig(cardDef, 'upkeep', mode);
+    onEtb(cardDef, mode);
+    onUpkeep(cardDef, mode);
   });
   defineCard('Engineered Explosives', cardDef => {
     hooks(cardDef).entering = (game, permanent) => game.putCounters(permanent, 'charge', permanent.cast?.colors ?? 0);

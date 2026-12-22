@@ -19,11 +19,14 @@ import {
   createNamed,
   creatures,
   defineCard,
+  dig,
+  discardCost,
   distinct,
   eitherCost,
   eot,
   exileFromGraveyard,
   flag,
+  flicker,
   fn,
   type G,
   graveyardTarget,
@@ -42,6 +45,14 @@ import {
   namedToken,
   names,
   OPP,
+  onAttackAny,
+  onAttacks,
+  onCast,
+  onCreatureDies,
+  onDies,
+  onEndStep,
+  onEtb,
+  onUpkeep,
   prepSpell,
   rest,
   scripted,
@@ -153,14 +164,6 @@ function finishCards() {
   // "... this creature becomes prepared", for a trigger with nothing else to it.
   const becomesPrepared = (cardDef: CardDef, on: string, has: string, extra: Partial<Trigger> = {}) =>
     trig(cardDef, on, makeMode(row(cardDef, has), [], PREPARE), extra);
-  // Exiles a permanent and returns its card to the battlefield under its owner's control.
-  const flicker = (game: G, permanent: any, extra: any = {}) => {
-    const { card, token } = permanent;
-    game.leave(permanent, 'exile');
-    if (!token && game.players[card.owner].exile.includes(card) && game.take(card)) {
-      game.enter(card, card.owner, extra);
-    }
-  };
   // Puts cards on the bottom of their owner's library in an order that player chooses.
   const bottomInOrder = (game: G, me: number, cards: any[]) => {
     if (cards.length < 2) {
@@ -212,7 +215,7 @@ function finishCards() {
       return !!permanent && game.isCreature(permanent);
     });
   const onRepartee = (cardDef: CardDef, mode: Mode = does(cardDef, 'Repartee')) =>
-    trig(cardDef, 'cast', mode, { when: repartee });
+    onCast(cardDef, mode, { when: repartee });
   const yourSpell = (_game: G, source: any, event: any) => event.player === source.ctrl && isSpellCard(event.d);
   const lesson = (cardDef: CardDef) => flag(cardDef, 'paradigm');
   // Increment: you cast a spell and the mana spent on it is greater than this creature's power or its toughness.
@@ -220,9 +223,8 @@ function finishCards() {
   const outgrown = (game: G, permanent: any, item: any) =>
     manaSpent(item.spent) > Math.min(game.power(permanent), game.toughness(permanent));
   const increment = (cardDef: CardDef) =>
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         row(cardDef, 'Increment'),
         [],
@@ -240,9 +242,8 @@ function finishCards() {
 
   defineCard('The Dawning Archaic', cardDef => {
     hooks(cardDef).less = (game, playerIndex) => spellCards(game, playerIndex).length;
-    trig(
+    onAttacks(
       cardDef,
-      'attacks',
       makeMode(
         row(cardDef, 'attacks'),
         [graveyardTarget('an instant or sorcery card in your graveyard', isSpellCard)],
@@ -355,9 +356,8 @@ function finishCards() {
     ),
   );
   defineCard('Emeritus of Truce // Swords to Plowshares', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [{ zone: 'player' }],
@@ -564,9 +564,8 @@ function finishCards() {
     lesson(cardDef);
   });
   defineCard('Emeritus of Ideation // Ancestral Recall', cardDef =>
-    trig(
+    onAttacks(
       cardDef,
-      'attacks',
       makeMode(
         row(cardDef, 'attacks'),
         [],
@@ -721,9 +720,8 @@ function finishCards() {
     distinct(cardDef);
   });
   defineCard('Matterbending Mage', cardDef =>
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         row(cardDef, 'Whenever'),
         [],
@@ -816,7 +814,7 @@ function finishCards() {
   // ------------------------------------------------------------------ black
 
   defineCard('Arnyn, Deathbloom Botanist', cardDef =>
-    trig(cardDef, 'creatureDies', does(cardDef, 'dies'), {
+    onCreatureDies(cardDef, does(cardDef, 'dies'), {
       // As the creature last existed on the battlefield (CR 603.10a), with whatever left beside it still counted.
       when: (_game, source, event) =>
         event.perm.ctrl === source.ctrl && (event.lki.power <= 1 || event.lki.toughness <= 1),
@@ -892,9 +890,8 @@ function finishCards() {
   );
   defineCard('Forum Necroscribe', cardDef => onRepartee(cardDef));
   defineCard('Grave Researcher // Reanimate', cardDef => {
-    trig(
+    onUpkeep(
       cardDef,
-      'upkeep',
       makeMode(
         row(cardDef, 'upkeep'),
         [],
@@ -927,18 +924,16 @@ function finishCards() {
   defineCard('Melancholic Poet', cardDef => onRepartee(cardDef));
   defineCard("Moseo, Vein's New Dean", cardDef => {
     const token = pest(cardDef);
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [],
         fn((game, ctx) => createNamed(game, ctx.ctrl, token)),
       ),
     );
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         row(cardDef, 'Infusion'),
         [
@@ -961,9 +956,8 @@ function finishCards() {
     );
   });
   defineCard("Poisoner's Apprentice", cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'Infusion'),
         [battlefield('creature an opponent controls')],
@@ -1109,9 +1103,8 @@ function finishCards() {
     );
   });
   defineCard('Tragedy Feaster', cardDef =>
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         row(cardDef, 'Infusion'),
         [],
@@ -1328,9 +1321,8 @@ function finishCards() {
     ),
   );
   defineCard('Mica, Reader of Ruins', cardDef =>
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         row(cardDef, 'Whenever you cast'),
         [],
@@ -1447,48 +1439,12 @@ function finishCards() {
 
   // ------------------------------------------------------------------ green
 
-  // Looks at the top n cards, may reveal up to `max` that pass the test, and puts the rest on the bottom at random.
-  const dig = (
-    game: G,
-    me: number,
-    n: number,
-    max: number,
-    what: string,
-    test: (cardDef: CardDef) => boolean,
-    take: (card: any) => void,
-  ) => {
-    const player = game.players[me];
-    const top = player.library.splice(0, n);
-    if (!top.length) {
-      return;
-    }
-    game.pickCards(
-      me,
-      `You look at ${names(top)}. You may reveal ${what} from among them; the rest go on the bottom of your library in a random order.`,
-      top.filter((card: any) => test(def(card.name))),
-      0,
-      max,
-      (cards: any[]) => {
-        if (cards.length) {
-          game.event(`${player.name} reveals ${names(cards)}.`);
-        }
-        game.bottomRandom(
-          me,
-          top.filter((card: any) => !cards.includes(card)),
-        );
-        for (const card of cards) {
-          take(card);
-        }
-      },
-    );
-  };
   const creatureOrLand = (cardDef: CardDef) => isCreatureCard(cardDef) || isLand(cardDef);
 
   defineCard('Ambitious Augmenter', cardDef => {
     increment(cardDef);
-    trig(
+    onDies(
       cardDef,
-      'dies',
       makeMode(
         row(cardDef, 'dies'),
         [],
@@ -1582,9 +1538,8 @@ function finishCards() {
   );
   defineCard('Emeritus of Abundance // Regrowth', cardDef => {
     const landed = (game: G, me: number) => game.lands(me).length >= 8;
-    trig(
+    onAttacks(
       cardDef,
-      'attacks',
       makeMode(
         row(cardDef, 'attacks'),
         [],
@@ -1620,15 +1575,11 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const two = gained(game, ctx.ctrl);
-          dig(
-            game,
-            ctx.ctrl,
-            4,
-            two ? 2 : 1,
-            two ? 'up to two creature and/or land cards' : 'a creature or land card',
-            creatureOrLand,
-            card => game.players[ctx.ctrl].hand.push(card),
-          );
+          dig(game, ctx.ctrl, 4, creatureOrLand, {
+            what: two ? 'up to two creature and/or land cards' : 'a creature or land card',
+            max: two ? 2 : 1,
+            take: card => game.players[ctx.ctrl].hand.push(card),
+          });
         }),
       ),
     ),
@@ -1649,9 +1600,8 @@ function finishCards() {
   });
   defineCard('Pestbrood Sloth', cardDef => {
     const token = pest(cardDef);
-    trig(
+    onDies(
       cardDef,
-      'dies',
       makeMode(
         row(cardDef, 'dies'),
         [],
@@ -1751,12 +1701,16 @@ function finishCards() {
         cardDef.text,
         [],
         fn((game, ctx) =>
-          dig(game, ctx.ctrl, 5, 2, 'up to two creature and/or land cards', creatureOrLand, card => {
-            if (isLand(def(card.name))) {
-              game.enter(card, ctx.ctrl, { tapped: true });
-            } else {
-              game.players[ctx.ctrl].hand.push(card);
-            }
+          dig(game, ctx.ctrl, 5, creatureOrLand, {
+            what: 'up to two creature and/or land cards',
+            max: 2,
+            take: card => {
+              if (isLand(def(card.name))) {
+                game.enter(card, ctx.ctrl, { tapped: true });
+              } else {
+                game.players[ctx.ctrl].hand.push(card);
+              }
+            },
           }),
         ),
       ),
@@ -1791,15 +1745,6 @@ function finishCards() {
   };
   // The turn through which "until the end of your next turn" lasts for a player.
   const nextTurnOf = (game: G, me: number) => game.turn + (game.active === me ? 2 : 1);
-  // Cost: discard a card, or exile a card from your graveyard that passes a test.
-  const discardOne = {
-    can: (game: G, _permanent: any, playerIndex: number) => game.players[playerIndex].hand.length > 0,
-    pay: (game: G, _permanent: any, playerIndex: number, _paid: any, next: () => void) =>
-      game.pickCards(playerIndex, 'Choose a card to discard.', game.players[playerIndex].hand, 1, 1, (cards: any[]) => {
-        game.discardCards(playerIndex, cards);
-        next();
-      }),
-  };
   // An ability a card has while it is in a graveyard that returns it from there. CR 400.7: it does nothing once the
   // card has left the graveyard, even if it has come back since, so the card is remembered as it was activated.
   const fromGraveyard = (cardDef: CardDef, line: string, to: (game: G, ctx: Ctx) => void) => {
@@ -1894,9 +1839,8 @@ function finishCards() {
     );
   });
   defineCard('Aziza, Mage Tower Captain', cardDef =>
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         row(cardDef, 'Whenever'),
         [],
@@ -1966,9 +1910,8 @@ function finishCards() {
     );
   });
   defineCard('Colossus of the Blood Age', cardDef =>
-    trig(
+    onDies(
       cardDef,
-      'dies',
       makeMode(
         row(cardDef, 'dies'),
         [],
@@ -2077,9 +2020,8 @@ function finishCards() {
     ),
   );
   defineCard("Geometer's Arthropod", cardDef =>
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         row(cardDef, 'Whenever'),
         [],
@@ -2107,7 +2049,7 @@ function finishCards() {
   );
   defineCard('Hardened Academic', cardDef => {
     const line = row(cardDef, 'Discard a card');
-    ability(cardDef, line, { extra: discardOne }, worded(line, '~ gains lifelink until end of turn.'));
+    ability(cardDef, line, { extra: discardCost(1) }, worded(line, '~ gains lifelink until end of turn.'));
     trig(cardDef, 'leftGraveyard', does(cardDef, 'leave your graveyard'));
   });
   defineCard('Inkling Mascot', cardDef => onRepartee(cardDef));
@@ -2289,7 +2231,7 @@ function finishCards() {
     spell(cardDef, ...modes);
   });
   defineCard('Nita, Forum Conciliator', cardDef => {
-    trig(cardDef, 'cast', does(cardDef, "don't own"), {
+    onCast(cardDef, does(cardDef, "don't own"), {
       when: (_game, source, event) =>
         event.player === source.ctrl && !!event.item.card && event.item.card.owner !== source.ctrl,
     });
@@ -2345,9 +2287,8 @@ function finishCards() {
     );
   });
   defineCard('Old-Growth Educator', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'Infusion'),
         [],
@@ -2361,30 +2302,24 @@ function finishCards() {
     ),
   );
   defineCard('Paradox Surveyor', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [],
         fn((game, ctx) =>
-          dig(
-            game,
-            ctx.ctrl,
-            5,
-            1,
-            'a land card or a card with {X} in its mana cost',
-            found => isLand(found) || !!found.cost.x,
-            card => game.players[ctx.ctrl].hand.push(card),
-          ),
+          dig(game, ctx.ctrl, 5, found => isLand(found) || !!found.cost.x, {
+            what: 'a land card or a card with {X} in its mana cost',
+            max: 1,
+            take: card => game.players[ctx.ctrl].hand.push(card),
+          }),
         ),
       ),
     ),
   );
   defineCard('Practiced Scrollsmith', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [
@@ -2420,9 +2355,8 @@ function finishCards() {
     distinct(cardDef);
   });
   defineCard('Prismari, the Inspiration', cardDef =>
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         row(cardDef, 'storm'),
         [],
@@ -2452,7 +2386,7 @@ function finishCards() {
   );
   defineCard('Quandrix, the Proof', cardDef => {
     cardDef.castTrig = [makeMode(row(cardDef, 'Cascade'), [], fn(cascade))];
-    trig(cardDef, 'cast', makeMode(row(cardDef, 'from your hand'), [], fn(cascade)), {
+    onCast(cardDef, makeMode(row(cardDef, 'from your hand'), [], fn(cascade)), {
       when: (game, source, event) => yourSpell(game, source, event) && event.item.from === 'hand',
     });
   });
@@ -2498,9 +2432,8 @@ function finishCards() {
   });
   defineCard('Scolding Administrator', cardDef => {
     onRepartee(cardDef);
-    trig(
+    onDies(
       cardDef,
-      'dies',
       makeMode(
         row(cardDef, 'dies'),
         [battlefield('creature', { optional: true })],
@@ -2597,13 +2530,12 @@ function finishCards() {
         }),
       ),
     );
-    trig(cardDef, 'etb', loot);
-    trig(cardDef, 'attacks', loot);
+    onEtb(cardDef, loot);
+    onAttacks(cardDef, loot);
   });
   defineCard('Stirring Honormancer', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [],
@@ -2682,7 +2614,7 @@ function finishCards() {
 
   defineCard('Biblioplex Tomekeeper', cardDef => {
     const creature = battlefield('creature', { optional: true });
-    trig(cardDef, 'etb', [
+    onEtb(cardDef, [
       makeMode(bullet(cardDef, 0), [creature], { op: 'prepare', t: 0 }),
       makeMode(
         bullet(cardDef, 1),
@@ -2734,9 +2666,8 @@ function finishCards() {
     // ponytail: the quoted ability is the land's own trigger, answering only while the effect above applies, so an
     // effect that took its abilities away before it became a creature takes this one away too.
     const quoted = cardDef.text.match(/"([^"]+)"/)![1];
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         quoted,
         [],
@@ -2754,7 +2685,7 @@ function finishCards() {
     );
   });
   defineCard('Mage Tower Referee', cardDef =>
-    trig(cardDef, 'cast', does(cardDef, 'multicolored'), {
+    onCast(cardDef, does(cardDef, 'multicolored'), {
       when: (_game, source, event) => event.player === source.ctrl && coloursOf(event.d).size > 1,
     }),
   );
@@ -2794,9 +2725,8 @@ function finishCards() {
     });
   });
   defineCard('Tablet of Discovery', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [],
@@ -2850,9 +2780,8 @@ function finishCards() {
       .replace(/^~ also /, '~ ');
     const plain = small ?? scripted(first).effects;
     const more = big ?? scripted(bigText).effects;
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         line,
         targets,
@@ -2928,9 +2857,8 @@ function finishCards() {
   defineCard('Elemental Mascot', cardDef => opus(cardDef, undefined, [{ op: 'impulse', n: 1 }]));
   defineCard('Spectacular Skywhale', cardDef => opus(cardDef));
   defineCard('Aberrant Manawurm', cardDef =>
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         row(cardDef, 'Whenever'),
         [],
@@ -3110,9 +3038,8 @@ function finishCards() {
 
   defineCard('Rancorous Archaic', convergeCounters);
   defineCard('Sundering Archaic', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'Converge'),
         [
@@ -3148,9 +3075,8 @@ function finishCards() {
     );
   });
   defineCard('Transcendent Archaic', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'Converge'),
         [],
@@ -3206,9 +3132,8 @@ function finishCards() {
   );
   defineCard('Magmablood Archaic', cardDef => {
     convergeCounters(cardDef);
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         row(cardDef, 'Whenever'),
         [],
@@ -3239,9 +3164,8 @@ function finishCards() {
   );
   defineCard('Wildgrowth Archaic', cardDef => {
     convergeCounters(cardDef);
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         row(cardDef, 'Whenever'),
         [],
@@ -3288,15 +3212,14 @@ function finishCards() {
   // "At the beginning of your end step, if ..., ...": the condition is the test, and the rest of the line the effect.
   const yourEndStep = (cardDef: CardDef, test: (game: G, me: number) => boolean) => {
     const line = row(cardDef, 'At the beginning of your end step');
-    trig(cardDef, 'endStep', worded(line, rest(rest(tidy(cardDef, line)))), {
+    onEndStep(cardDef, worded(line, rest(rest(tidy(cardDef, line)))), {
       when: (game, source, event) => event.player === source.ctrl && test(game, source.ctrl),
     });
   };
 
   defineCard('Ennis, Debate Moderator', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [battlefield('other creature you control', { optional: true })],
@@ -3330,9 +3253,8 @@ function finishCards() {
   });
   defineCard('Primary Research', cardDef => yourEndStep(cardDef, leftGraveyard));
   defineCard('Living History', cardDef =>
-    trig(
+    onAttackAny(
       cardDef,
-      'attackAny',
       makeMode(row(cardDef, 'Whenever you attack'), [battlefield('attacking creature')], {
         op: 'pump',
         t: 0,
@@ -3370,9 +3292,8 @@ function finishCards() {
   });
   defineCard('Essenceknit Scholar', cardDef => {
     const token = pest(cardDef);
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [],
@@ -3557,7 +3478,7 @@ function finishCards() {
       ),
       { when: (_game, self, event) => event.player === self.ctrl && event.first && spellCard(event.card) },
     );
-    trig(cardDef, 'upkeep', does(cardDef, "opponent's upkeep"), {
+    onUpkeep(cardDef, does(cardDef, "opponent's upkeep"), {
       when: (_game, self, event) => event.player !== self.ctrl,
     });
   });
@@ -3653,12 +3574,9 @@ function finishCards() {
     });
   });
   defineCard('Diary of Dreams', cardDef => {
-    trig(
-      cardDef,
-      'cast',
-      makeMode(row(cardDef, 'page counter'), [], { op: 'counters', t: 'self', n: 1, kind: 'page' }),
-      { when: yourSpell },
-    );
+    onCast(cardDef, makeMode(row(cardDef, 'page counter'), [], { op: 'counters', t: 'self', n: 1, kind: 'page' }), {
+      when: yourSpell,
+    });
     const line = row(cardDef, '{5}, {T}');
     ability(cardDef, line, { mana: '{5}', tap: true }, makeMode(line, [], { op: 'draw', n: 1 }));
     const [own] = cardDef.activated.slice(-1);
@@ -3667,9 +3585,8 @@ function finishCards() {
   });
   defineCard('Strixhaven Skycoach', cardDef => {
     withCrew(cardDef, 2);
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [],
@@ -3766,9 +3683,8 @@ function finishCards() {
     );
   });
   defineCard('Petrified Hamlet', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'enters'),
         [],

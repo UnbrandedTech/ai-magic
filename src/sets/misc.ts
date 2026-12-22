@@ -35,10 +35,22 @@ import {
   modified,
   namedToken,
   names,
+  onAttackAny,
+  onAttacks,
+  onCast,
+  onCreatureDies,
+  onCreatureEnters,
+  onDies,
+  onEndStep,
+  onEnters,
+  onEtb,
+  onLeaves,
   onStack,
+  onUpkeep,
   rest,
   row,
   scripted,
+  scryFx,
   search,
   spell,
   sub,
@@ -186,61 +198,9 @@ function finishCards() {
       }
     });
   };
-  // CR 701.22: scry. The player sends cards to the bottom, then orders what stays on top and what went down.
-  const scry = (game: G, me: number, n: number) => {
-    const player = game.players[me];
-    const top = player.library.slice(0, n);
-    const options = (cards: any[]) => cards.map(card => ({ id: card.id, label: card.name }));
-    const finish = () => {
-      game.bump(me, 'scried');
-      game.emit('scry', { player: me });
-    };
-    if (!top.length) {
-      finish();
-      return;
-    }
-    const order = (cards: any[], where: string, then: (ordered: any[]) => void) =>
-      cards.length < 2
-        ? then(cards)
-        : game.choose(
-            me,
-            `List these cards in the order they go on the ${where} of your library, the first one uppermost.`,
-            options(cards),
-            cards.length,
-            cards.length,
-            (ids: string[]) => then(ids.map(id => cards.find(card => card.id === id))),
-          );
-    game.choose(
-      me,
-      `Scry ${n}: you look at ${names(top)}. Choose the cards to put on the bottom of your library; the rest stay on top.`,
-      options(top),
-      0,
-      top.length,
-      (ids: string[]) => {
-        player.library.splice(0, top.length);
-        order(
-          top.filter((card: any) => !ids.includes(card.id)),
-          'top',
-          kept =>
-            order(
-              top.filter((card: any) => ids.includes(card.id)),
-              'bottom',
-              sunk => {
-                player.library.unshift(...kept);
-                player.library.push(...sunk);
-                game.event(`${player.name} scries ${n} and puts ${sunk.length} card(s) on the bottom.`);
-                finish();
-              },
-            ),
-        );
-      },
-      true,
-    );
-  };
   // Puts cards onto the battlefield tapped, together.
   const enterTapped = (game: G, ctrl: number, cards: any[]) =>
     game.enterAll(cards.map((card: any) => ({ card, ctrl, tapped: true })));
-  const scryFx = (n: number) => fn((game, ctx) => scry(game, ctx.ctrl, n));
   const mayDraw = fn((game, ctx) => game.may(ctx.ctrl, `${ctx.name}: draw a card?`, () => game.draw(ctx.ctrl, 1)));
   // "If that creature would die this turn, exile it instead", for the creature in the first target.
   const exileInstead = fn((game, ctx) => {
@@ -302,9 +262,7 @@ function finishCards() {
   triLand('Opulent Palace');
   triLand('Sandsteppe Citadel');
   triLand('Mystic Monastery');
-  defineCard('Temple of Enlightenment', cardDef =>
-    trig(cardDef, 'etb', makeMode(rest(row(cardDef, 'scry')), [], scryFx(1))),
-  );
+  defineCard('Temple of Enlightenment', cardDef => onEtb(cardDef, makeMode(rest(row(cardDef, 'scry')), [], scryFx(1))));
   defineCard('Fabled Passage', cardDef => {
     const line = row(cardDef, 'Search');
     ability(
@@ -396,7 +354,7 @@ function finishCards() {
     ),
   );
   defineCard('Mentor of the Meek', cardDef =>
-    trig(cardDef, 'creatureEnters', scripted(rest(row(cardDef, 'Whenever'))), {
+    onCreatureEnters(cardDef, scripted(rest(row(cardDef, 'Whenever'))), {
       when: (game, self, event) => otherOfMine(game, self, event) && game.power(event.perm) <= 2,
     }),
   );
@@ -478,9 +436,8 @@ function finishCards() {
       /^(attacks|attackAny|equippedAttacks|attack8)$/.test(on)
         ? 1
         : 0;
-    trig(
+    onUpkeep(
       cardDef,
-      'upkeep',
       makeMode(rest(text('Jeskai')), [], tokenOf(text('Jeskai')), {
         op: 'pump',
         t: 'made',
@@ -503,7 +460,7 @@ function finishCards() {
         sub(game, permanent, 'Vampire') &&
         attackers(game).includes(permanent) && { kws: ['deathtouch', 'lifelink'] },
     );
-    trig(cardDef, 'creatureDies', scripted(rest(row(cardDef, 'dies'))), {
+    onCreatureDies(cardDef, scripted(rest(row(cardDef, 'dies'))), {
       when: (game, self, event) => event.perm.ctrl === self.ctrl && sub(game, event.perm, 'Vampire'),
     });
   });
@@ -542,9 +499,8 @@ function finishCards() {
 
   defineCard("Garruk's Uprising", cardDef => {
     const big = (game: G, ctrl: number) => creatures(game, ctrl).some((permanent: any) => game.power(permanent) >= 4);
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         rest(row(cardDef, 'When ~ enters')),
         [],
@@ -556,7 +512,7 @@ function finishCards() {
       ),
       { when: (game, self, event) => entersSelf(game, self, event) && big(game, self.ctrl) },
     );
-    trig(cardDef, 'creatureEnters', makeMode(rest(row(cardDef, 'Whenever')), [], { op: 'draw', n: 1 }), {
+    onCreatureEnters(cardDef, makeMode(rest(row(cardDef, 'Whenever')), [], { op: 'draw', n: 1 }), {
       when: (game, self, event) => event.perm.ctrl === self.ctrl && game.power(event.perm) >= 4,
     });
   });
@@ -584,9 +540,8 @@ function finishCards() {
     manaForEach(cardDef, 'G', (game, permanent) => mine(game, permanent.ctrl, other => sub(game, other, 'Elf')).length);
   });
   defineCard('Armored Kincaller', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         rest(clean(cardDef)),
         [],
@@ -711,8 +666,8 @@ function finishCards() {
         }
       }),
     );
-    trig(cardDef, 'etb', mode);
-    trig(cardDef, 'attacks', mode);
+    onEtb(cardDef, mode);
+    onAttacks(cardDef, mode);
   });
   defineCard('Patchwork Banner', cardDef => {
     typeAsEnters(cardDef);
@@ -725,7 +680,7 @@ function finishCards() {
         sub(game, permanent, source.note) && { p: 1, t: 1 },
     );
   });
-  defineCard('Solemn Simulacrum', cardDef => trig(cardDef, 'dies', makeMode(rest(row(cardDef, 'dies')), [], mayDraw)));
+  defineCard('Solemn Simulacrum', cardDef => onDies(cardDef, makeMode(rest(row(cardDef, 'dies')), [], mayDraw)));
 
   // ------------------------------------------------------------------ pieces for the cards below
 
@@ -789,7 +744,7 @@ function finishCards() {
         return { name, text: text.join(' — ') };
       });
   const temple = (name: string) =>
-    defineCard(name, cardDef => trig(cardDef, 'etb', makeMode(rest(row(cardDef, 'scry')), [], scryFx(1))));
+    defineCard(name, cardDef => onEtb(cardDef, makeMode(rest(row(cardDef, 'scry')), [], scryFx(1))));
   const kickerOf = (cardDef: CardDef) => {
     const cost = manaIn(row(cardDef, 'Kicker'));
     cardDef.kicker = { mana: parseCost(cost), text: cost };
@@ -835,9 +790,8 @@ function finishCards() {
     cheaper(cardDef, spellDef => spellDef.subtypes.includes('Villain')),
   );
   defineCard('Superior Foes of Spider-Man', cardDef =>
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         rest(row(cardDef, 'Whenever')),
         [],
@@ -870,9 +824,8 @@ function finishCards() {
     ),
   );
   defineCard('Prowler, Clawed Thief', cardDef =>
-    trig(
+    onEnters(
       cardDef,
-      'enters',
       makeMode(
         rest(row(cardDef, 'Whenever')),
         [],
@@ -883,9 +836,8 @@ function finishCards() {
     ),
   );
   defineCard('Aunt May', cardDef =>
-    trig(
+    onCreatureEnters(
       cardDef,
-      'creatureEnters',
       makeMode(
         rest(clean(cardDef)),
         [],
@@ -900,9 +852,7 @@ function finishCards() {
       { when: otherOfMine },
     ),
   );
-  defineCard('City Pigeon', cardDef =>
-    trig(cardDef, 'leaves', scripted(rest(row(cardDef, 'leaves'))), { when: itself }),
-  );
+  defineCard('City Pigeon', cardDef => onLeaves(cardDef, scripted(rest(row(cardDef, 'leaves'))), { when: itself }));
   defineCard('Costume Closet', cardDef => {
     const line = row(cardDef, 'Move');
     ability(
@@ -924,13 +874,13 @@ function finishCards() {
       ),
       { sorcery: true },
     );
-    trig(cardDef, 'leaves', makeMode(rest(row(cardDef, 'Whenever')), [], { op: 'counters', n: 1, t: 'self' }), {
+    onLeaves(cardDef, makeMode(rest(row(cardDef, 'Whenever')), [], { op: 'counters', n: 1, t: 'self' }), {
       when: (game, self, event) => event.perm.ctrl === self.ctrl && modified(game, event.perm),
     });
   });
   defineCard('Daily Bugle Reporters', cardDef => {
     const [puff, journalism] = bullets(cardDef);
-    trig(cardDef, 'etb', [
+    onEtb(cardDef, [
       {
         ...makeMode(
           puff.text,
@@ -960,12 +910,11 @@ function finishCards() {
     const [heckle, worship] = bullets(cardDef);
     const tap = { ...makeMode(heckle.text, [creature()], { op: 'tap', t: 0 }), name: heckle.name };
     const untap = { ...makeMode(worship.text, [creature()], { op: 'untap', t: 0 }), name: worship.name };
-    trig(cardDef, 'etb', [tap, untap, both(tap, untap)]);
+    onEtb(cardDef, [tap, untap, both(tap, untap)]);
   });
   defineCard('Selfless Police Captain', cardDef =>
-    trig(
+    onLeaves(
       cardDef,
-      'leaves',
       makeMode(
         rest(row(cardDef, 'leaves')),
         [creature('creature you control')],
@@ -983,9 +932,8 @@ function finishCards() {
   defineCard('Spider-UK', cardDef => {
     withWebSlinging(cardDef, manaIn(row(cardDef, 'Web-slinging')));
     const two = (game: G, me: number) => (game.players[me].stats[ENTERED] ?? 0) >= 2;
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         rest(row(cardDef, 'end step')),
         [],
@@ -1026,9 +974,8 @@ function finishCards() {
     );
   });
   defineCard("Doc Ock's Henchmen", cardDef =>
-    trig(
+    onAttacks(
       cardDef,
-      'attacks',
       makeMode(
         rest(row(cardDef, 'attacks')),
         [],
@@ -1038,9 +985,8 @@ function finishCards() {
     ),
   );
   defineCard('Flying Octobot', cardDef =>
-    trig(
+    onEnters(
       cardDef,
-      'enters',
       makeMode(rest(row(cardDef, 'Whenever')).replace(/ This ability triggers only once each turn\.$/, ''), [], {
         op: 'counters',
         n: 1,
@@ -1213,7 +1159,7 @@ function finishCards() {
     ),
   );
   defineCard('Lurking Lizards', cardDef =>
-    trig(cardDef, 'cast', makeMode(rest(row(cardDef, 'Whenever')), [], { op: 'counters', n: 1, t: 'self' }), {
+    onCast(cardDef, makeMode(rest(row(cardDef, 'Whenever')), [], { op: 'counters', n: 1, t: 'self' }), {
       when: bigSpell,
     }),
   );
@@ -1265,9 +1211,8 @@ function finishCards() {
     );
   });
   defineCard('Mob Lookout', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         rest(clean(cardDef)),
         [creature('creature you control')],
@@ -1337,15 +1282,10 @@ function finishCards() {
   });
   defineCard('Rocket-Powered Goblin Glider', cardDef => {
     withMayhem(cardDef, manaIn(row(cardDef, 'Mayhem')));
-    trig(
-      cardDef,
-      'etb',
-      makeMode(rest(row(cardDef, 'enters')), [creature('creature you control')], { op: 'attach', t: 0 }),
-      {
-        when: (game, self, event) =>
-          entersSelf(game, self, event) && self.cast?.from === 'graveyard' && self.cast.by === self.card.owner,
-      },
-    );
+    onEtb(cardDef, makeMode(rest(row(cardDef, 'enters')), [creature('creature you control')], { op: 'attach', t: 0 }), {
+      when: (game, self, event) =>
+        entersSelf(game, self, event) && self.cast?.from === 'graveyard' && self.cast.by === self.card.owner,
+    });
   });
   defineCard('Spider-Mobile', cardDef => {
     withCrew(cardDef, 2);
@@ -1360,13 +1300,12 @@ function finishCards() {
         }
       }),
     );
-    trig(cardDef, 'attacks', mode);
+    onAttacks(cardDef, mode);
     trig(cardDef, 'blocks', mode, { when: itself });
   });
   defineCard('Hero in Training', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         rest(clean(cardDef)),
         [],
@@ -1383,9 +1322,8 @@ function finishCards() {
   // ------------------------------------------------------------------ other white cards
 
   defineCard('Moonshaker Cavalry', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         rest(row(cardDef, 'enters')),
         [],
@@ -1406,9 +1344,8 @@ function finishCards() {
     );
     // The Aura has usually left the battlefield by the time its ability resolves, so its card is kept here.
     const cards = new Map<string, any>();
-    trig(
+    onCreatureDies(
       cardDef,
-      'creatureDies',
       makeMode(
         rest(row(cardDef, 'dies')),
         [],
@@ -1458,9 +1395,8 @@ function finishCards() {
         next,
       );
     };
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         rest(row(cardDef, 'enters')),
         [],
@@ -1601,9 +1537,8 @@ function finishCards() {
   defineCard('Dragonmaster Outcast', cardDef => {
     const six = (game: G, me: number) => game.lands(me).length >= 6;
     const line = clean(cardDef);
-    trig(
+    onUpkeep(
       cardDef,
-      'upkeep',
       makeMode(
         rest(line),
         [],
@@ -1618,7 +1553,7 @@ function finishCards() {
   });
   defineCard('Lathliss, Dragon Queen', cardDef => {
     const made = row(cardDef, 'Whenever');
-    trig(cardDef, 'enters', makeMode(rest(made), [], dragonToken(made)), {
+    onEnters(cardDef, makeMode(rest(made), [], dragonToken(made)), {
       when: (game, self, event) => otherOfMineAny(self, event) && !event.perm.token && sub(game, event.perm, 'Dragon'),
     });
     const line = row(cardDef, 'until end of turn');
@@ -1638,9 +1573,8 @@ function finishCards() {
     );
   });
   defineCard('Rapacious Dragon', cardDef =>
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         rest(row(cardDef, 'enters')),
         [],
@@ -1659,9 +1593,8 @@ function finishCards() {
       enumerable: true,
       configurable: true,
     });
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         rest(row(cardDef, 'Whenever')),
         [],
@@ -1684,9 +1617,8 @@ function finishCards() {
   // ------------------------------------------------------------------ other green cards
 
   defineCard('Goldvein Hydra', cardDef =>
-    trig(
+    onDies(
       cardDef,
-      'dies',
       makeMode(
         rest(row(cardDef, 'dies')),
         [],
@@ -1792,9 +1724,8 @@ function finishCards() {
     ),
   );
   defineCard('The Goose Mother', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         rest(row(cardDef, 'half X')),
         [],
@@ -1809,9 +1740,8 @@ function finishCards() {
   defineCard('Tomik, Wielder of Law', cardDef => {
     hooks(cardDef).less = (game, playerIndex) =>
       mine(game, playerIndex, permanent => game.hasType(permanent, 'planeswalker')).length;
-    trig(
+    onAttackAny(
       cardDef,
-      'attackAny',
       makeMode(
         rest(row(cardDef, 'Whenever')),
         [],
@@ -1837,9 +1767,8 @@ function finishCards() {
     });
     const prime = (n: number) => n > 1 && Array.from({ length: n - 2 }, (_unused, i) => i + 2).every(k => n % k);
     const ready = (game: G, me: number) => (game.players[me].stats[LANDED] ?? 0) > 0 && prime(game.lands(me).length);
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         rest(line),
         [],
@@ -1859,9 +1788,8 @@ function finishCards() {
       const n = game.players[1 - permanent.ctrl].graveyard.length;
       return [n, n];
     };
-    trig(
+    onCast(
       cardDef,
-      'cast',
       makeMode(
         rest(row(cardDef, 'Whenever')),
         [],
@@ -1912,8 +1840,8 @@ function finishCards() {
     defineCard('Overlord of the Mistmoors', cardDef => {
       const line = row(cardDef, 'Whenever');
       const mode = { ...scripted(rest(line)), text: line };
-      trig(cardDef, 'etb', mode);
-      trig(cardDef, 'attacks', mode);
+      onEtb(cardDef, mode);
+      onAttacks(cardDef, mode);
       const [, n, cost] = row(cardDef, 'Impending').match(/Impending (\d+)\D*(\{.*\})/)!;
       impending(cardDef, +n, cost);
     });
@@ -2007,7 +1935,7 @@ function finishCards() {
           }),
         ),
       );
-      trig(cardDef, 'attacks', makeMode(rest(row(cardDef, 'attacks')), [], onAttack));
+      onAttacks(cardDef, makeMode(rest(row(cardDef, 'attacks')), [], onAttack));
     });
   restless(
     'Restless Anchorage',
@@ -2052,9 +1980,8 @@ function finishCards() {
   defineCard('Chimil, the Inner Sun', cardDef => {
     hooks(cardDef).noCounter = (_game, source, item) => item.kind === 'spell' && item.ctrl === source.ctrl;
     const n = +row(cardDef, 'discover').match(/discover (\d+)/)![1];
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         rest(row(cardDef, 'discover')),
         [],
@@ -2083,9 +2010,8 @@ function finishCards() {
         ? `${game.label(attacker)} has skulk, and ${game.label(blocker)} has greater power.`
         : null;
     const counted = (self: any) => (self?.counters['+1/+1'] ?? 0) > 0;
-    trig(
+    onUpkeep(
       cardDef,
-      'upkeep',
       makeMode(
         rest(row(cardDef, 'upkeep')),
         [],
@@ -2108,9 +2034,8 @@ function finishCards() {
       (target === source.ctrl || target?.ctrl === source.ctrl) && enchantedBy(game, attacker, source.ctrl)
         ? `${game.label(attacker)} is enchanted by an Aura ${game.pname(source.ctrl)} controls and can't attack them or their planeswalkers.`
         : null;
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         rest(row(cardDef, 'end step')),
         [],
@@ -2399,9 +2324,8 @@ function finishCards() {
       (game, source, permanent) => permanent.ctrl === source.ctrl && game.isCreature(permanent) && { kws: ['wither'] },
     );
     const line = row(cardDef, 'toughness was less than 1');
-    trig(
+    onCreatureDies(
       cardDef,
-      'creatureDies',
       { ...scripted(`D${line.slice(line.lastIndexOf(', ') + 3)}`), text: rest(line) },
       {
         when: (_game, self, event) => event.lki.ctrl !== self.ctrl && event.lki.toughness < 1,

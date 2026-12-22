@@ -15,6 +15,7 @@ import {
   after,
   battlefield,
   blankWhile,
+  blink,
   boost,
   bullets,
   COLORS,
@@ -25,6 +26,7 @@ import {
   createNamed,
   creatures,
   defineCard,
+  dig,
   discardCost,
   effectsOf,
   endOfTurn,
@@ -40,12 +42,17 @@ import {
   isPermanent,
   makeMode,
   manaSpent,
+  mill,
   millAndTake,
   mine,
   namedToken,
   names,
   noteAsEnters,
   OPP,
+  onAttacks,
+  onCast,
+  onEndStep,
+  onEtb,
   oneColorMana,
   onStack,
   pickOf,
@@ -55,6 +62,7 @@ import {
   row,
   sacOne,
   scripted,
+  scryFx,
   search,
   searchRevealed,
   show,
@@ -80,91 +88,6 @@ function finishCards() {
   const PLAYER: TargetSpec = { zone: 'player' };
   // The player a "target player" slot holds.
   const playerAt = (ctx: Ctx, slot = 0) => Number(ctx.targets[slot]?.slice(1));
-  // Asks the player to put cards in an order, one card at a time, and hands them back first to last.
-  const inOrder = (game: G, playerIndex: number, cards: any[], what: string, then: (ordered: any[]) => void) => {
-    const ordered: any[] = [];
-    const step = (left: any[]) => {
-      if (left.length < 2) {
-        then([...ordered, ...left]);
-        return;
-      }
-      game.pickCards(playerIndex, `Choose the card that goes ${what} next.`, left, 1, 1, ([card]: any[]) => {
-        ordered.push(card);
-        step(left.filter(other => other !== card));
-      });
-    };
-    step(cards);
-  };
-  // Scry: the player looks at the top cards, chooses which go to the bottom, and orders both groups.
-  const scry = (game: G, playerIndex: number, n: number) => {
-    const player = game.players[playerIndex];
-    const top = player.library.slice(0, n);
-    game.bump(playerIndex, 'scried');
-    game.emit('scry', { player: playerIndex });
-    game.pickCards(
-      playerIndex,
-      `Scry ${n}: you see ${names(top)}. Choose the cards to put on the bottom of your library.`,
-      top,
-      0,
-      top.length,
-      (down: any[]) => {
-        const keep = top.filter((card: any) => !down.includes(card));
-        inOrder(game, playerIndex, down, 'on the bottom of your library', bottoms => {
-          for (const card of bottoms) {
-            game.move(card, 'bottom');
-          }
-          inOrder(game, playerIndex, keep, 'on top of your library', tops => {
-            for (const card of [...tops].reverse()) {
-              game.move(card, 'top');
-            }
-          });
-        });
-      },
-    );
-  };
-  const scryFx = (n: number) => fn((game, ctx) => scry(game, ctx.ctrl, n));
-  // Looks at the top n cards, takes up to one that passes the test, and puts the rest on the bottom at random.
-  const dig = (
-    game: G,
-    playerIndex: number,
-    n: number,
-    test: (cardDef: CardDef) => boolean,
-    take: (card: any) => void = card => game.players[playerIndex].hand.push(card),
-  ) => {
-    const player = game.players[playerIndex];
-    const top = player.library.splice(0, n);
-    if (!top.length) {
-      return;
-    }
-    game.pickCards(
-      playerIndex,
-      `You see ${names(top)}. Choose up to one card to take; the rest go on the bottom of your library in a random order.`,
-      top.filter((card: any) => test(def(card.name))),
-      0,
-      1,
-      (cards: any[]) => {
-        for (const card of cards) {
-          top.splice(top.indexOf(card), 1);
-          game.event(`${player.name} reveals and takes ${card.name}.`);
-          take(card);
-        }
-        game.bottomRandom(playerIndex, top);
-      },
-    );
-  };
-  // Exiles a permanent and returns its card at the beginning of the next end step under its owner's control.
-  const blink = (game: G, permanent: any, ctx: Ctx) => {
-    const { card, token: wasToken } = permanent;
-    game.leave(permanent, 'exile');
-    if (wasToken) {
-      return;
-    }
-    game.later(ctx.ctrl, ctx.name, `Return ${card.name} to the battlefield under its owner's control.`, () => {
-      if (game.players[card.owner].exile.includes(card) && game.take(card)) {
-        game.enter(card, card.owner);
-      }
-    });
-  };
   // Puts a card from a graveyard onto the battlefield under a player's control.
   const raise = (game: G, id: string | null | undefined, ctrl: number, options: any = {}) => {
     const card = game.gyCard(id);
@@ -992,16 +915,6 @@ function finishCards() {
   // ------------------------------------------------------------------ black
 
   const died = (game: G, playerIndex: number) => (game.players[playerIndex].stats.died ?? 0) > 0;
-  const mill = (game: G, playerIndex: number, n: number) => {
-    const player = game.players[playerIndex];
-    const milled = player.library.splice(0, n);
-    for (const gone of milled) {
-      game.bury(gone);
-    }
-    game.bump(playerIndex, 'milled', milled.length);
-    game.event(`${player.name} mills ${names(milled)}.`);
-    return milled;
-  };
   const treasure = (game: G, ctx: Ctx, n = 1, extra: any = {}) =>
     game.exec({ op: 'token', token: 'Treasure', n, ...extra }, ctx);
   // "Any number of target players" in a two-player game: yourself, the opponent, both or neither.
@@ -3071,9 +2984,8 @@ function finishCards() {
 
   defineCard('Oltec Matterweaver', cardDef => {
     const [gnome, copy] = bullets(cardDef);
-    trig(
+    onCast(
       cardDef,
-      'cast',
       [
         scripted(gnome),
         makeMode(
@@ -4072,7 +3984,11 @@ function finishCards() {
     onCrime(
       cardDef,
       [],
-      [fn((game, ctx) => dig(game, ctx.ctrl, 5, isLand, card => game.enter(card, ctx.ctrl, { tapped: true })))],
+      [
+        fn((game, ctx) =>
+          dig(game, ctx.ctrl, 5, isLand, { take: card => game.enter(card, ctx.ctrl, { tapped: true }) }),
+        ),
+      ],
       true,
     ),
   );
@@ -4500,14 +4416,14 @@ function finishCards() {
             text: `${first}\n${second}`,
           })
         ];
-      trig(token, 'etb', makeMode(rest(first), [{ zone: 'any' }], { op: 'damage', n: 2, t: 0 }));
+      onEtb(token, makeMode(rest(first), [{ zone: 'any' }], { op: 'damage', n: 2, t: 0 }));
       token.mana.push({ colors: [...WUBRG] });
     }
     const make = (game: G, ctx: Ctx) => game.exec({ op: 'token', token: 'Meteorite', n: 1, tapped: true }, ctx);
     // Worded from the printed line, since clean() would turn the token's own "this token" into "~", Roxanne.
     const line = cardDef.text.split('\n').find(each => each.includes('enters or attacks'))!;
-    trig(cardDef, 'etb', makeMode(rest(line), [], fn(make)));
-    trig(cardDef, 'attacks', makeMode(rest(line), [], fn(make)));
+    onEtb(cardDef, makeMode(rest(line), [], fn(make)));
+    onAttacks(cardDef, makeMode(rest(line), [], fn(make)));
     // "Add one mana of any type that artifact token produced": one unit that may be any of the types it made.
     hooks(cardDef).manaMade = (game, source, event) =>
       event.player === source.ctrl && event.perm.token && game.hasType(event.perm, 'artifact') && event.produced.length
@@ -4620,9 +4536,8 @@ function finishCards() {
 
   defineCard("Collector's Cage", cardDef => {
     const hideaway = Number(row(cardDef, /^Hideaway /).slice(9));
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, /^Hideaway /),
         [],
@@ -4717,7 +4632,7 @@ function finishCards() {
     );
   });
   defineCard('Fortune, Loyal Steed', cardDef => {
-    trig(cardDef, 'etb', makeMode(rest(row(cardDef, 'scry 2')), [], scryFx(2)));
+    onEtb(cardDef, makeMode(rest(row(cardDef, 'scry 2')), [], scryFx(2)));
     const line = rest(row(cardDef, 'while saddled'));
     // Fortune is remembered as the permanent that attacked: if it has left the battlefield by the end of combat,
     // only the creature that saddled it is exiled and returned.
@@ -4822,9 +4737,8 @@ function finishCards() {
       ),
       makeMode(third, [], { op: 'token', token: bird, n: 1 }),
     ];
-    trig(
+    onCast(
       cardDef,
-      'cast',
       [
         makeMode('Choose no modes.', []),
         ...combos(modes, 1, 3).map(mode => ({
@@ -4927,9 +4841,8 @@ function finishCards() {
   });
   defineCard('Prairie Dog', cardDef => {
     const quiet = (game: G, me: number) => !game.players[me].stats['castFrom:hand'];
-    trig(
+    onEndStep(
       cardDef,
-      'endStep',
       makeMode(
         row(cardDef, 'end step'),
         [],
@@ -4956,9 +4869,8 @@ function finishCards() {
     );
   });
   defineCard('Rest in Peace', cardDef => {
-    trig(
+    onEtb(
       cardDef,
-      'etb',
       makeMode(
         row(cardDef, 'exile all graveyards'),
         [],
@@ -5100,7 +5012,7 @@ function finishCards() {
     i === 0 ? makeMode(text, [copyable], copyFx()) : makeMode(text, [singleTarget()], retargetFx()),
   );
   defineCard('Ertha Jo, Frontier Mentor', cardDef => {
-    trig(cardDef, 'etb', makeMode(rest(row(cardDef, 'enters')), [], mercenary(cardDef)));
+    onEtb(cardDef, makeMode(rest(row(cardDef, 'enters')), [], mercenary(cardDef)));
     trig(
       cardDef,
       'activated',

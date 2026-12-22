@@ -424,27 +424,9 @@ export class Effects extends Zones {
         this.emit('scry', { player: me });
         break;
       }
-      case 'scry': {
-        // CR 701.22: the player looks at the top n cards and puts any number of them on the bottom.
-        // ponytail: the cards keep their order on top and on the bottom; ask for an order if that ever matters.
-        const player = this.players[me];
-        const top = player.library.slice(0, n);
-        this.bump(me, 'scried');
-        this.emit('scry', { player: me });
-        this.pickCards(
-          me,
-          `Scry ${n}: you see ${top.map(card => card.name).join(', ') || 'nothing'}. Choose the cards to put on the bottom of your library.`,
-          top,
-          0,
-          top.length,
-          cards => {
-            for (const card of cards) {
-              this.move(card, 'bottom');
-            }
-          },
-        );
+      case 'scry':
+        this.scry(me, n);
         break;
-      }
       case 'counter': {
         const item = this.stack.find(entry => entry.id === (effect.id ?? ref));
         if (!item) {
@@ -685,6 +667,51 @@ export class Effects extends Zones {
   }
 
   // Asks for cards from a list and hands back the cards chosen. With nothing to choose from it answers at once.
+  // CR 701.22: the player looks at the top n cards of their library, puts any number of them on the bottom in any
+  // order and the rest back on top in any order; `then` runs once they are down. Every card that scries comes here,
+  // so that "whenever you scry" sees it.
+  scry(playerIndex: number, n: number, then: () => void = () => {}) {
+    const top = this.players[playerIndex].library.slice(0, Math.max(0, n));
+    // Asked although every card must be listed, since the order is the choice; one card needs no order.
+    const order = (cards: Card[], where: string, next: (ordered: Card[]) => void) =>
+      cards.length < 2
+        ? next(cards)
+        : this.choose(
+            playerIndex,
+            `List these cards in the order they go on the ${where} of your library, the first one uppermost.`,
+            this.cardOpts(cards),
+            cards.length,
+            cards.length,
+            ids => next(ids.map(id => cards.find(card => card.id === id)!)),
+            true,
+          );
+    this.pickCards(
+      playerIndex,
+      `Scry ${n}: you see ${top.map(card => card.name).join(', ') || 'nothing'}. Choose the cards to put on the bottom of your library.`,
+      top,
+      0,
+      top.length,
+      sunk =>
+        order(sunk, 'bottom', below => {
+          for (const card of below) {
+            this.move(card, 'bottom');
+          }
+          order(
+            top.filter(card => !sunk.includes(card)),
+            'top',
+            kept => {
+              for (const card of kept.toReversed()) {
+                this.move(card, 'top');
+              }
+              this.bump(playerIndex, 'scried');
+              this.emit('scry', { player: playerIndex });
+              then();
+            },
+          );
+        }),
+    );
+  }
+
   pickCards(
     playerIndex: number,
     prompt: string,

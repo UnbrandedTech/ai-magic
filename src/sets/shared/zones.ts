@@ -1,7 +1,7 @@
 // Cards in libraries, hands, graveyards and exile: searching and milling, looking at hidden cards, casting from
 // other zones, hand size, and what was put into a graveyard this turn.
 
-import type { CardDef, Mode, Trigger } from '../../cards.ts';
+import type { CardDef, Effect, Mode, Trigger } from '../../cards.ts';
 import { def } from '../../cards.ts';
 import { isPermanent } from './board.ts';
 import type { Ctx, G } from './define.ts';
@@ -80,11 +80,20 @@ export const search = searching(false);
 
 export const searchRevealed = searching(true);
 
+// Mills n cards through the engine, so that the `mill` hooks apply, says which cards they were and returns them.
+export const mill = (game: G, playerIndex: number, n: number): any[] => {
+  const cards = game.mill(playerIndex, n);
+  game.event(`${game.players[playerIndex].name} mills ${names(cards)}.`);
+  return cards;
+};
+
+// "Scry n" as an effect of a mode.
+export const scryFx = (n: number): Effect => ({ op: 'scry', n });
+
 // Mills n cards, then lets the player take a permanent card from among them.
 export const millAndTake = (game: G, playerIndex: number, n: number) => {
   const player = game.players[playerIndex];
-  const cards = game.mill(playerIndex, n);
-  game.event(`${player.name} mills ${names(cards)}.`);
+  const cards = mill(game, playerIndex, n);
   game.pickCards(
     playerIndex,
     'You may put a permanent card from among the milled cards into your hand.',
@@ -180,3 +189,78 @@ export const descended = (game: G, playerIndex: number) => descendCount(game, pl
 // Casts the card without paying its mana cost, and exiles it in place of anywhere else it would go.
 export const castThenExile = (game: G, playerIndex: number, card: any) =>
   game.castFree(playerIndex, card, { exileAfter: true });
+
+// Exiles the permanent, then returns the card to the battlefield under its owner's control once the rest of the
+// spell or ability has been carried out. A token exiled this way ceases to exist. `extra` is called with what the
+// card enters as, and `counters` are the counters it enters with.
+export const blink = (game: G, permanent: any, ctx: Ctx, extra: (returned: any) => void = () => {}, counters?: any) => {
+  const { card, token: wasToken } = permanent;
+  game.leave(permanent, 'exile');
+  if (wasToken) {
+    return;
+  }
+  game.later(ctx.ctrl, ctx.name, `Return ${card.name} to the battlefield under its owner's control.`, () => {
+    if (game.players[card.owner].exile.includes(card) && game.take(card)) {
+      game.enter(card, card.owner, { counters, afterEntering: extra });
+    }
+  });
+};
+
+// Exiles the permanent and returns the card to the battlefield under its owner's control at once, with any option
+// of enter() in `extra`. Returns what the card enters as, which is nothing for a token.
+export const flicker = (game: G, permanent: any, extra: any = {}) => {
+  const { card, token: wasToken } = permanent;
+  game.leave(permanent, 'exile');
+  if (wasToken || !game.players[card.owner].exile.includes(card) || !game.take(card)) {
+    return undefined;
+  }
+  return game.enter(card, card.owner, extra);
+};
+
+// "Look at the top n cards of your library. You may reveal a card that passes the test from among them and put it
+// into your hand. Put the rest on the bottom of your library in a random order." `what` names that card for the
+// prompt, `max` is how many may be taken when that is more than one, and `take` does something else with each card
+// taken than putting it into the hand. The player is shown the cards even when none of them can be taken.
+export const dig = (
+  game: G,
+  playerIndex: number,
+  n: number,
+  test: (cardDef: CardDef) => boolean,
+  options: { what?: string; max?: number; take?: (card: any) => void } = {},
+) => {
+  const player = game.players[playerIndex];
+  const top = player.library.splice(0, n);
+  if (!top.length) {
+    return;
+  }
+  const {
+    max = 1,
+    what = max > 1 ? `up to ${max} cards` : 'a card',
+    take = (card: any) => player.hand.push(card),
+  } = options;
+  const finish = (cards: any[]) => {
+    if (cards.length) {
+      game.event(`${player.name} reveals ${names(cards)}.`);
+    }
+    for (const card of cards) {
+      top.splice(top.indexOf(card), 1);
+      take(card);
+    }
+    game.bottomRandom(playerIndex, top);
+  };
+  const fits = top.filter((card: any) => test(def(card.name)));
+  if (!fits.length) {
+    show(game, playerIndex, `You look at ${names(top)}. They go on the bottom of your library in a random order.`, () =>
+      finish([]),
+    );
+    return;
+  }
+  game.pickCards(
+    playerIndex,
+    `You look at ${names(top)}. You may reveal ${what} from among them; the rest go on the bottom of your library in a random order.`,
+    fits,
+    0,
+    max,
+    finish,
+  );
+};
