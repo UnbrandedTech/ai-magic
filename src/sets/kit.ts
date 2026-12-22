@@ -402,16 +402,21 @@ export const zoneAb = (
     ab: { cost: { mana: parseCost(mana), card }, text, modes: [mode], sorcery },
   });
 };
-// The permanent loses all abilities for as long as `source` stays on the battlefield. Every effect of this kind is
-// listed in `blankers`, so the abilities come back only when the last one ends, and a loss that was already there
-// (for good or until end of turn) is put back then.
+// The permanent loses all abilities for as long as it stays on the battlefield (use eot(permanent, { blank: true })
+// for "until end of turn"). Each loss is an effect of its own with its own timestamp (CR 613.7), so an ability the
+// permanent is given later stays and one it was given earlier goes. Returns the effect, for a loss that ends sooner.
+export const loseAll = (permanent: any) => {
+  const loss = { p: 0, t: 0, kws: [], blank: true };
+  permanent.perma = [...(permanent.perma ?? []), loss];
+  return loss;
+};
+// The permanent loses all abilities for as long as `source` stays on the battlefield. The loss is part of the
+// source's static ability, so it has the source's timestamp, and what that ability gives the permanent stays.
 export const blankWhile = (permanent: any, source: any) => {
-  if (!permanent.blankers?.length) permanent.blankBefore = permanent.blank;
-  permanent.blankers = [...(permanent.blankers ?? []), source.id];
-  permanent.blank = true;
+  const loss: Partial<Boost> = loseAll(permanent);
+  loss.ts = source.ts;
   (source.onLeave ??= []).push(() => {
-    permanent.blankers = permanent.blankers.filter((id: string) => id !== source.id);
-    if (!permanent.blankers.length) permanent.blank = permanent.blankBefore;
+    permanent.perma = permanent.perma?.filter((boost: any) => boost !== loss);
   });
 };
 // Cost: tap n untapped permanents you control that pass the test.

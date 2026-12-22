@@ -582,7 +582,7 @@ test('Abigale takes the abilities of another creature and gives it three keyword
   until(game, x => x.pending?.kind === 'targets', 'the target');
   ok(game, 0, { type: 'choose_targets', targets: [percher.id] });
   settle(game);
-  assert.equal(percher.blank, true);
+  assert.ok(game.blanked(percher));
   assert.deepEqual(
     ['flying', 'first strike', 'lifelink'].map(kind => game.kws(percher).has(kind)),
     [true, true, true],
@@ -794,7 +794,7 @@ test('Noggle the Mind makes its creature a colorless 1/1 Noggle with no abilitie
   assert.deepEqual(stats(game, wayfinder), [1, 1]);
   assert.deepEqual(game.colorsOf(wayfinder), []);
   assert.deepEqual(game.subtypes(wayfinder), ['Noggle']);
-  assert.equal(wayfinder.blank, true);
+  assert.ok(game.blanked(wayfinder));
 });
 
 test('Sygg gives a combat damage draw as it enters and protection from colors until your next turn on its back', () => {

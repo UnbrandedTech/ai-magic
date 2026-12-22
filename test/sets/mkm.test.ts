@@ -313,7 +313,7 @@ test('Hedge Whisperer animates a land until it untaps, and tapping it again does
   assert.deepEqual(game.colorsOf(land), ['G']);
   assert.equal(game.kws(land).has('haste'), true);
   assert.equal(game.subtypes(land).includes('Boar'), true);
-  whisperer.blank = true;
+  whisperer.perma = [{ p: 0, t: 0, kws: [], blank: true }];
   assert.equal(game.isCreature(land), true, 'the effect outlasts the abilities of the creature that made it');
   game.untap(whisperer);
   assert.equal(game.isCreature(land), false);

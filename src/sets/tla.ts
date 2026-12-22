@@ -1379,7 +1379,7 @@ function finishCards() {
           const hit = game.battlefield.filter(
             (permanent: any) => game.isCreature(permanent) && game.defOf(permanent).mv <= (ctx.x ?? 0),
           );
-          for (const permanent of hit) permanent.blank = game.turn;
+          for (const permanent of hit) eot(permanent, { blank: true });
           game.destroyAll(hit);
         }),
       ],

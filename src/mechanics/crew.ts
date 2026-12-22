@@ -43,7 +43,7 @@ export const crew: Mechanic = {
   abilities(game, permanent, cardDef, out) {
     const printed = CREW.get(cardDef.name);
     // A Vehicle that has lost all its abilities has no crew ability either.
-    if (printed === undefined || permanent.blank === true || permanent.blank === game.turn) return;
+    if (printed === undefined || game.blanked(permanent)) return;
     const need = printed.n;
     out.push({
       cost: {

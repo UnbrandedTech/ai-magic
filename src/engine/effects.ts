@@ -871,8 +871,7 @@ export class Effects extends Zones {
   controlFor(permanent: Perm, playerIndex: number, until: (game: any) => boolean) {
     if (!this.here(permanent)) return;
     permanent.baseCtrl ??= { ctrl: permanent.ctrl, ts: 0 };
-    // Halfway past the latest id handed out: later than anything that has entered, earlier than what enters next.
-    (permanent.control ??= []).push({ ts: this.n + 0.5, ctrl: playerIndex, until });
+    (permanent.control ??= []).push({ ts: this.stamp(), ctrl: playerIndex, until });
     this.controlled.add(permanent);
     this.controlEffects();
   }
@@ -894,8 +893,7 @@ export class Effects extends Zones {
       for (const effect of permanent.control ?? []) if (effect.ts >= best.ts) best = effect;
       for (const source of givers) {
         const who = this.defOf(source).h?.control?.(this, source, permanent);
-        const stamp = Number(source.id.slice(1));
-        if (who !== undefined && stamp >= best.ts) best = { ctrl: who, ts: stamp };
+        if (who !== undefined && source.ts! >= best.ts) best = { ctrl: who, ts: source.ts! };
       }
       if (best.ctrl !== permanent.ctrl) {
         permanent.baseCtrl = base;

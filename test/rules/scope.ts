@@ -32,8 +32,6 @@ export const DEFINITIONS = [
 
 // Rules that do apply to the games this engine runs, where the engine simplifies or stops short.
 export const GAPS: Record<string, string> = {
-  '613':
-    'There is no full layer system. Effects that change types, abilities, power and toughness are applied in a fixed order with no timestamps or dependencies, which is right for the supported cards and wrong where layer order would decide.',
   '616':
     'Replacement and prevention effects apply in battlefield order. The affected player does not choose the order.',
   '733':

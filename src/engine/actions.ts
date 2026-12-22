@@ -747,7 +747,7 @@ export class Actions extends Effects {
       }
     }
     // Abilities an effect or another permanent's static ability gives it, after its own so those keep their numbers.
-    for (const boost of this.boosts(permanent)) {
+    for (const boost of this.granting(permanent)) {
       if (boost.abilities) out.push(...boost.abilities);
       for (const name of boost.gains ?? []) out.push(...this.printedAbilities(permanent, def(name)));
     }

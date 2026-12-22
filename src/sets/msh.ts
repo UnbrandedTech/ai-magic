@@ -3676,7 +3676,7 @@ function finishCards() {
       ),
     );
     boost(cardDef, (game, source, permanent) => {
-      if (permanent !== source || source.blank || !source.mods.some((mod: any) => mod.suit)) return undefined;
+      if (permanent !== source || game.blanked(source) || !source.mods.some((mod: any) => mod.suit)) return undefined;
       const n = mine(game, source.ctrl, each => game.hasType(each, 'artifact')).length;
       return { p: n, t: n };
     });
@@ -4788,7 +4788,7 @@ function finishCards() {
           until: () => !game.here(land),
           boost: (permanent: any) =>
             permanent === land &&
-            !land.blank &&
+            !game.blanked(land) &&
             (land.used.entered === game.turn ||
               mine(game, land.ctrl, each => game.hasType(each, 'land') && !!game.defOf(each).basic).length > 0)
               ? { p: 0, t: 0, kws: [], mana: [colors] }

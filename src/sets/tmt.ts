@@ -2837,7 +2837,7 @@ function finishCards() {
   const upTo = (n: number) => anyNumber(battlefield('creature'), n);
   const onEach = (n: number, effect: Effect): Effect[] =>
     Array.from({ length: n }, (_, slot) => ({ ...effect, t: slot }));
-  const blanked = (game: G, permanent: any) => permanent.blank === true || permanent.blank === game.turn;
+  const blanked = (game: G, permanent: any) => game.blanked(permanent);
   // Removes n counters of a kind from the permanent whose ability this is, as a cost.
   const removeCounters = (kind: string, n: number) => ({
     can: (_game: G, permanent: any) => (permanent.counters[kind] ?? 0) >= n,

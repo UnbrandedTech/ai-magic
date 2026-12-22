@@ -62,7 +62,9 @@ export interface Mechanic {
     x?: number, // the X chosen for an ability with {X} in its cost
   ): Activation | undefined;
   isCreature?(game: Game, permanent: Perm, cardDef: CardDef): boolean;
-  keywords?(game: Game, permanent: Perm, cardDef: CardDef, out: Set<string>): void;
+  // `lost` is the timestamp at which the permanent last lost all abilities (-1 when it has not), for a mechanic
+  // that knows when it gave a keyword and leaves out one that is older.
+  keywords?(game: Game, permanent: Perm, cardDef: CardDef, out: Set<string>, lost: number): void;
   entering?(game: Game, permanent: Perm, cardDef: CardDef): void; // as the permanent enters, before its triggers
   entered?(game: Game, permanent: Perm, cardDef: CardDef): void; // after its enters triggers are queued
   step?(game: Game, step: string, playerIndex: number): void; // as a step begins, before its triggers

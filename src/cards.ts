@@ -110,6 +110,9 @@ export interface Boost {
   gains?: string[];
   // CR 509.1c: it blocks this combat if able, or with an attacker's id, it blocks that attacker if able.
   mustBlock?: true | string;
+  // CR 613.7: when the effect began, which the engine fills in (see GameState.stampNew). Effects of one layer apply
+  // in this order.
+  ts?: number;
 }
 // Hand-written rules for cards the pattern matcher cannot express. `g` is the game, `s` the permanent with the rule.
 export interface Hooks {

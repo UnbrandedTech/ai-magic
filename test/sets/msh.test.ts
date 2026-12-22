@@ -706,7 +706,7 @@ test('Storm stops flyers attacking you or blocking your creatures and gives targ
   lands(game, 0, 'Mountain', 1);
   put(game, 0, 'Storm, Windrider');
   const bear = put(game, 0, 'The Sentry, Golden Guardian');
-  bear.blank = true;
+  bear.perma = [{ p: 0, t: 0, kws: [], blank: true }];
   const flyer = put(game, 1, 'Bear Cub', { kws: ['flying'] });
   cast(game, 0, 'Shock', { targets: [bear.id] });
   settle(game);

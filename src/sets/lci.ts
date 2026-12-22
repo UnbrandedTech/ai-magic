@@ -2574,10 +2574,7 @@ function finishCards() {
         game.lasting.push({
           until: (now: G) => !now.here(source),
           boost: (permanent: any) =>
-            source.blank !== true &&
-            source.blank !== game.turn &&
-            permanent.ctrl === source.ctrl &&
-            game.isCreature(permanent)
+            !game.blanked(source) && permanent.ctrl === source.ctrl && game.isCreature(permanent)
               ? { p: 0, t: 0, kws: [], mana: [['R', 'G', 'W']] }
               : undefined,
         });

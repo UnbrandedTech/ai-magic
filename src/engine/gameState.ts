@@ -70,6 +70,17 @@ export type ManaPlan = {
 const COLOR_WORDS: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 // What a card is registered under on the battlefield; worked out once per card definition.
 const KEYS = new WeakMap<CardDef, string[]>();
+// The entries among a permanent's keywords that are rules about it and not abilities it has.
+const NOT_AN_ABILITY = /^(can't|can |must |prevent|deals no |doesn't |exile instead)/;
+
+// The list in timestamp order (CR 613.7), which most lists are in already. Ties keep the order they came in.
+function byStamp<T extends { ts?: number }>(list: T[]): T[] {
+  for (let i = 1; i < list.length; i += 1) {
+    if (list[i - 1].ts! > list[i].ts!) return [...list].sort((one, other) => one.ts! - other.ts!);
+  }
+  return list;
+}
+
 function keysOf(cardDef: CardDef) {
   let k = KEYS.get(cardDef);
   if (!k) {
@@ -160,6 +171,7 @@ export class GameState {
   put(...permanents: Perm[]) {
     this.fresh();
     for (const permanent of permanents) {
+      permanent.ts = this.stamp(); // CR 613.7d
       this.field.push(permanent);
       this.index(permanent);
     }
@@ -183,6 +195,7 @@ export class GameState {
   // itself again, which changes what it is registered under.
   turnFace(permanent: Perm, face: string | undefined) {
     permanent.face = face;
+    permanent.ts = this.stamp(); // CR 613.7: a permanent that turns to another face is stamped anew
     this.stale = true;
   }
   here(permanent: Perm) {
@@ -219,6 +232,7 @@ export class GameState {
       mods: [],
       token: true,
       used: {},
+      ts: this.stamp(),
     };
     this.rules.push({ source, until, keys: keysOf(cardDef).filter(k => !k.startsWith('on:')) });
     return source;
@@ -394,16 +408,18 @@ export class GameState {
 
   protected typedDefs = new Map<string, CardDef>();
 
+  // The card a permanent is before any effect of layer 4 or later: the face it shows, or what it is a copy of.
+  protected faceDef(permanent: Perm): CardDef {
+    return def(permanent.face ?? permanent.as ?? permanent.card.name);
+  }
+
   defOf(permanent: Perm): CardDef {
-    const cardDef = def(permanent.face ?? permanent.as ?? permanent.card.name);
-    let subs: string[] | undefined;
-    if (permanent.blank !== true && permanent.blank !== this.turn) {
-      // The quick answer first: this is asked more than anything else.
-      if (!permanent.mods?.length && !permanent.perma?.length && !this.holders('h:types').size) return cardDef;
-      const mods = this.typeMods(permanent);
-      if (!mods.some(boost => boost.blank)) return cardDef;
-      subs = mods.findLast(boost => boost.subs)?.subs;
-    }
+    const cardDef = this.faceDef(permanent);
+    // The quick answer first: this is asked more than anything else.
+    if (!permanent.mods?.length && !permanent.perma?.length && !this.holders('h:types').size) return cardDef;
+    const mods = this.typeMods(permanent);
+    if (!mods.some(boost => boost.blank)) return cardDef;
+    const subs = mods.findLast(boost => boost.subs)?.subs;
     // CR 113.10-style "loses all abilities": the same card with nothing printed in its text box. With its subtypes
     // set by an effect, a land keeps the mana abilities of the basic land types it has now (CR 305.7).
     const key = subs ? `${cardDef.name}|${subs.join(' ')}` : cardDef.name;
@@ -421,13 +437,49 @@ export class GameState {
 
   protected blanks = new Map<string, CardDef>();
 
-  own(permanent: Perm) {
+  // CR 613.7: the clock that timestamps come from. A permanent takes one as it enters the battlefield, as it becomes
+  // attached and as it turns to another face, and an effect takes one when it is made. Within a layer the effects
+  // apply in this order, so the latest has the last word.
+  protected clock = 0;
+  stamp() {
+    this.stampNew();
+    this.clock += 1;
+    return this.clock;
+  }
+  // Effects are put on a permanent's lists and on `lasting` without a timestamp, and are given one here: before the
+  // next timestamp is handed out, and before they are first read. An exception of a copy effect is part of what the
+  // permanent copies (layer 1), so it is older than every other effect.
+  // ponytail: effects made between two calls are stamped in the order of the lists (each permanent's `perma`, its
+  // `mods`, then `lasting`) and not in the order they were made; stamp them where they are made if two effects of
+  // one instruction ever have to be told apart.
+  protected stampNew() {
+    const next = (effect: { ts?: number; copiable?: boolean }) => {
+      if (effect.ts !== undefined) return;
+      if (!effect.copiable) this.clock += 1;
+      effect.ts = effect.copiable ? 0 : this.clock;
+    };
+    for (const permanent of this.battlefield) {
+      permanent.perma?.forEach(next);
+      permanent.mods?.forEach(next);
+    }
+    this.lasting.forEach(next);
+  }
+
+  // The effects on the permanent itself, in timestamp order.
+  own(permanent: Perm): Boost[] {
     // A stand-in for a card that is not on the battlefield, which some questions are asked about, has no effects.
     const mods = permanent.mods ?? [];
-    const all = permanent.perma?.length ? [...permanent.perma, ...mods] : mods;
-    return all.some(boost => boost.whileCounter)
-      ? all.filter(boost => !boost.whileCounter || (permanent.counters[boost.whileCounter] ?? 0) > 0)
-      : all;
+    let all = permanent.perma?.length ? [...permanent.perma, ...mods] : mods;
+    if (!all.length) return all;
+    if (all.some(boost => boost.ts === undefined)) {
+      this.stampNew();
+      // A permanent that has left the battlefield is still asked about.
+      for (const boost of all) boost.ts ??= boost.copiable ? 0 : this.stamp();
+    }
+    if (all.some(boost => boost.whileCounter)) {
+      all = all.filter(boost => !boost.whileCounter || (permanent.counters[boost.whileCounter] ?? 0) > 0);
+    }
+    return byStamp(all);
   }
 
   // How many permanents this player controls whose card carries the flag.
@@ -443,27 +495,97 @@ export class GameState {
     return [...this.holders(`flag:${flag}`)].filter(permanent => this.defOf(permanent).flags?.includes(flag));
   }
 
-  protected typing = false;
-  // The effects that change what a permanent is: its own, then what static abilities of other permanents say.
+  // The permanent whose type-changing effects are being gathered and the ones found so far, which is what a hook
+  // that asks about that permanent is told.
+  protected typing: { perm: Perm; seen: Partial<Boost>[] } | null = null;
+  // The effects that change what a permanent is, in timestamp order: its own, and what the static abilities of other
+  // permanents say (their `types` hooks). The readers below apply them layer by layer (CR 613.1): types and subtypes
+  // in layer 4, the loss of all abilities in layer 6, base power and toughness in layer 7b.
+  //
+  // CR 613.8: an effect waits for another of its layer that changes what it applies to or what it does. A hook that
+  // asks about the permanent is therefore told of every effect but its own, whatever their timestamps, and with more
+  // than one hook they are all asked a second time, so that the earlier ones hear what the later ones said.
+  // ponytail: two rounds stand in for the ordering by dependency; a chain of three hooks that each wait for the next
+  // would need a third. A hook that asks about a different permanent is told of that permanent's own effects only.
   protected typeMods(permanent: Perm): Partial<Boost>[] {
     const own = this.own(permanent);
     const givers = this.holders('h:types');
-    if (!givers.size || this.typing) return own;
-    // ponytail: a hook that asks what the permanent is gets the answer without these hooks, which stands in for
-    // the dependency rules of the layer system (CR 613.8).
-    this.typing = true;
-    const out: Partial<Boost>[] = [...own];
+    if (!givers.size) return own;
+    if (this.typing) return this.typing.perm === permanent ? this.typing.seen : own;
+    const sources = byStamp([...givers]);
+    const found = new Map<Perm, Partial<Boost>>();
+    const all = (but?: Perm) => {
+      const rest = [...found].flatMap(([source, change]) => (source === but ? [] : [change]));
+      return rest.length ? byStamp([...own, ...rest]) : own;
+    };
+    const typing = { perm: permanent, seen: own as Partial<Boost>[] };
+    this.typing = typing;
     try {
-      for (const source of givers) {
-        const change = this.defOf(source).h?.types?.(this, source, permanent);
-        if (change) out.push(change);
+      for (let round = sources.length > 1 ? 2 : 1; round > 0; round -= 1) {
+        for (const source of sources) {
+          typing.seen = all(source);
+          const change = this.typeChange(source, permanent);
+          if (change) found.set(source, change);
+          else found.delete(source);
+        }
       }
     } finally {
-      this.typing = false;
+      this.typing = null;
     }
-    return out;
+    return all();
   }
 
+  // What the `types` hook of one permanent says of another, with the timestamp of its source. CR 613.6: an effect
+  // that starts to apply in one layer goes on applying in the later ones, even if its source loses the ability on
+  // the way. So a source that has lost its abilities (layer 6) still does all that its hook says when that changes
+  // types (layer 4), and nothing when it would only start in layer 6 or later.
+  protected typeChange(source: Perm, permanent: Perm): Partial<Boost> | undefined {
+    const live = this.defOf(source).h?.types;
+    const change = (live ?? this.faceDef(source).h?.types)?.(this, source, permanent);
+    if (!change) return undefined;
+    const early = change.types || change.subs || change.add || change.legendary !== undefined;
+    return live || early ? { ...change, ts: source.ts } : undefined;
+  }
+
+  // Layer 4 (CR 613.1d): the permanent's card types and subtypes once every effect that changes them has applied, in
+  // timestamp order. An effect that sets them replaces what was there, what earlier effects added included
+  // (CR 205.1a), and an effect that adds keeps it. A card type is written in lower case and a subtype with a capital.
+  protected typeLine(permanent: Perm): { types: string[]; subs: string[] } {
+    const cardDef = this.defOf(permanent);
+    let { types, subtypes: subs } = cardDef;
+    if (!types.includes('creature') && this.mechanics.some(each => each.isCreature?.(this, permanent, cardDef))) {
+      types = [...types, 'creature'];
+    }
+    if (!permanent.mods?.length && !permanent.perma?.length && !this.holders('h:types').size) return { types, subs };
+    for (const mod of this.typeMods(permanent)) {
+      if (mod.types) types = mod.types;
+      if (mod.subs) subs = mod.subs;
+      for (const type of mod.add ?? []) {
+        if (type[0] !== type[0].toUpperCase()) types = types.includes(type) ? types : [...types, type];
+        else if (!subs.includes(type)) subs = [...subs, type];
+      }
+    }
+    return { types, subs };
+  }
+
+  // Layer 6 (CR 613.1f): the timestamp of the latest effect that takes all of the permanent's abilities away, or -1.
+  // The abilities it was given before then went with its own, and the ones it has been given since stay.
+  lostAt(permanent: Perm): number {
+    if (!permanent.mods?.length && !permanent.perma?.length && !this.holders('h:types').size) return -1;
+    return this.typeMods(permanent).findLast(boost => boost.blank)?.ts ?? -1;
+  }
+  // Whether an effect has the permanent without its abilities right now.
+  blanked(permanent: Perm) {
+    return this.lostAt(permanent) >= 0;
+  }
+  // The effects whose abilities the permanent has: every effect but those from before it lost all abilities.
+  protected granting(permanent: Perm): Boost[] {
+    const lost = this.lostAt(permanent);
+    const boosts = this.boosts(permanent);
+    return lost < 0 ? boosts : boosts.filter(boost => boost.ts! >= lost);
+  }
+
+  // Layer 5 (CR 613.1e), and the name: the latest effect that sets them has the last word.
   // ponytail: an effect that changes colours or the name is read here and nowhere else, so the few places that
   // still read the printed card (a spell's cost reductions, the Federation count) do not see it.
   colorsOf(permanent: Perm): string[] {
@@ -478,7 +600,7 @@ export class GameState {
   // `n` for a mana cost, `alt` for a cost that is not mana. Those with a cost that is not mana come first.
   ward(permanent: Perm): { n?: number; alt?: CardDef['wardAlt'] }[] {
     const cardDef = this.defOf(permanent);
-    const boosts = this.boosts(permanent);
+    const boosts = this.granting(permanent);
     return [
       ...[cardDef.wardAlt, ...boosts.map(boost => boost.wardAlt)].flatMap(alt => (alt ? [{ alt }] : [])),
       ...[cardDef.ward, ...boosts.map(boost => boost.ward)].flatMap(n => (n ? [{ n }] : [])),
@@ -521,11 +643,7 @@ export class GameState {
   }
 
   subtypes(permanent: Perm): string[] {
-    const own = this.typeMods(permanent);
-    return [
-      ...(own.findLast(boost => boost.subs)?.subs ?? this.defOf(permanent).subtypes),
-      ...own.flatMap(boost => boost.add ?? []),
-    ];
+    return this.typeLine(permanent).subs;
   }
 
   // "Strange new worlds" and "Federation" counts.
@@ -543,16 +661,14 @@ export class GameState {
         .filter(
           permanent => permanent.ctrl === playerIndex && this.isCreature(permanent) && !this.hasType(permanent, 'Borg'),
         )
-        .flatMap(permanent =>
-          this.subtypes(permanent).filter(type => !['Spacecraft', 'Equipment', 'artifact', 'creature'].includes(type)),
-        ),
+        .flatMap(permanent => this.subtypes(permanent).filter(type => !['Spacecraft', 'Equipment'].includes(type))),
     ).size;
   }
 
   // Effects that last past the end of the turn, such as "until your next turn" or "until this card is cast from
   // exile". `until` says when the effect is over; it is asked every time the effect would apply, so an effect that
   // ends on an event stops at that moment, and the list is swept at the start of each turn.
-  lasting: { until: (game: any) => boolean; boost: (permanent: Perm) => Boost | undefined }[] = [];
+  lasting: { until: (game: any) => boolean; boost: (permanent: Perm) => Boost | undefined; ts?: number }[] = [];
 
   // What happened this turn (see TurnLog), and the rules effects have set up for a while (see Restriction).
   turnLog: TurnLog = newTurnLog();
@@ -606,33 +722,21 @@ export class GameState {
   }
 
   isCreature(permanent: Perm) {
-    const mods = this.typeMods(permanent);
-    const set = mods.findLast(boost => boost.types)?.types;
-    return (
-      (set
-        ? set.includes('creature')
-        : this.defOf(permanent).types.includes('creature') ||
-          this.mechanics.some(mechanic => mechanic.isCreature?.(this, permanent, this.defOf(permanent)))) ||
-      mods.some(boost => boost.add?.includes('creature'))
-    );
+    return this.typeLine(permanent).types.includes('creature');
   }
 
   hasType(permanent: Perm, type: string) {
     const cardDef = this.defOf(permanent);
     // ponytail: an emblem is kept on the battlefield list so its abilities work, but it is not a permanent.
     if (cardDef.types.includes('emblem')) return type === 'emblem';
-    return (
-      type === 'permanent' ||
-      (type === 'creature'
-        ? this.isCreature(permanent)
-        : (this.typeMods(permanent).findLast(boost => boost.types)?.types ?? cardDef.types).includes(type)) ||
-      this.subtypes(permanent).includes(type)
-    );
+    if (type === 'permanent') return true;
+    const { types, subs } = this.typeLine(permanent);
+    return types.includes(type) || subs.includes(type);
   }
 
   // Whether a permanent is legendary right now: an effect may make it so or not, and otherwise its card says.
   isLegendary(permanent: Perm): boolean {
-    const set = [...this.typeMods(permanent), ...this.boosts(permanent)].findLast(
+    const set = byStamp([...this.typeMods(permanent), ...this.boosts(permanent)]).findLast(
       boost => boost.legendary !== undefined,
     )?.legendary;
     return set ?? (!permanent.nonLegend && this.defOf(permanent).legendary);
@@ -640,8 +744,8 @@ export class GameState {
 
   // A permanent's card types and subtypes as they are right now, effects that change them included.
   kindsOf(permanent: Perm): string[] {
-    const types = this.typeMods(permanent).findLast(boost => boost.types)?.types ?? this.defOf(permanent).types;
-    return [...new Set([...types, ...(this.isCreature(permanent) ? ['creature'] : []), ...this.subtypes(permanent)])];
+    const { types, subs } = this.typeLine(permanent);
+    return [...new Set([...types, ...subs])];
   }
 
   bump(playerIndex: number, key: string, n = 1) {
@@ -743,45 +847,66 @@ export class GameState {
     }
   }
 
+  // Every effect on a permanent that is not about its types, in timestamp order: its own, the lasting ones, and what
+  // the static abilities of other permanents give it, each with the timestamp of its source.
   protected boosts(permanent: Perm): Boost[] {
     const out = [...this.own(permanent)];
     const creature = this.isCreature(permanent);
     for (const lasting of this.lasting) {
+      if (lasting.ts === undefined) this.stampNew();
       const boost = !lasting.until(this) && lasting.boost(permanent);
-      if (boost) out.push(boost);
+      if (boost) out.push({ ...boost, ts: lasting.ts });
     }
     for (const source of this.holders('boost')) {
       const cardDef = this.defOf(source);
+      const { ts } = source;
       const boost = cardDef.h?.boost?.(this, source, permanent);
-      if (boost) out.push({ p: 0, t: 0, kws: [], ...boost });
-      if (source.attached === permanent.id && cardDef.attach) out.push(cardDef.attach);
+      if (boost) out.push({ p: 0, t: 0, kws: [], ...boost, ts });
+      if (source.attached === permanent.id && cardDef.attach) out.push({ ...cardDef.attach, ts });
       if (creature && source.ctrl === permanent.ctrl) {
         for (const anthem of cardDef.anthems) {
           if (
             (!anthem.other || source !== permanent) &&
             (!anthem.artifactOnly || this.hasType(permanent, 'artifact'))
           ) {
-            out.push(anthem);
+            out.push({ ...anthem, ts });
           }
         }
       }
+      // CR 613.6: what a source that has lost its abilities (layer 6) says still applies when it sets the name or
+      // the colours, which come before that, and then all of it does.
+      const face = cardDef.h?.boost ? undefined : this.faceDef(source).h?.boost;
+      const early = face?.(this, source, permanent);
+      if (early && (early.colors || early.name)) out.push({ p: 0, t: 0, kws: [], ...early, ts });
     }
-    return out;
+    return byStamp(out);
   }
 
+  // Layer 6 (CR 613.1f): the keywords of its card, then what each effect gives and takes away, in timestamp order.
+  // An effect from before the permanent lost all abilities gives it no ability any more. What such an effect says
+  // the permanent can't or must do is not an ability of the permanent, though the engine keeps it with the keywords
+  // ("can't attack or block" from an Aura), so that part of it stays.
+  // ponytail: a keyword a mechanic gives (a counter's, say) counts as older than every effect that takes one keyword
+  // away; `lost` tells the mechanic when the permanent last lost all abilities, so it can leave out what is older.
   kws(permanent: Perm): Set<string> {
     const cardDef = this.defOf(permanent);
     const k = new Set(cardDef.keywords);
-    for (const mechanic of this.mechanics) mechanic.keywords?.(this, permanent, cardDef, k);
+    const lost = this.lostAt(permanent);
+    for (const mechanic of this.mechanics) mechanic.keywords?.(this, permanent, cardDef, k, lost);
     if (cardDef.yourTurnKws && this.active === permanent.ctrl) for (const x of cardDef.yourTurnKws) k.add(x);
-    const boosts = this.boosts(permanent);
-    for (const boost of boosts) for (const x of boost.kws) k.add(x);
-    for (const boost of boosts) for (const name of boost.gains ?? []) for (const x of def(name).keywords) k.add(x);
-    for (const boost of boosts) for (const x of boost.lose ?? []) k.delete(x);
+    for (const boost of this.boosts(permanent)) {
+      const gone = boost.ts! < lost;
+      for (const x of boost.kws) if (!gone || NOT_AN_ABILITY.test(x)) k.add(x);
+      if (gone) continue;
+      for (const name of boost.gains ?? []) for (const x of def(name).keywords) k.add(x);
+      for (const x of boost.lose ?? []) k.delete(x);
+    }
     return k;
   }
 
-  // Base power and toughness: set by an effect on the permanent or by another permanent's `types` hook, else printed.
+  // Layers 7a and 7b (CR 613.4a-b): base power and toughness are what the latest effect to set them says, whether
+  // that is an effect on the permanent or another permanent's `types` hook, and else what the card defines.
+  // Layer 7c (CR 613.4c) is in power() and toughness(), which add the counters and every effect that changes them.
   protected basePT(permanent: Perm): [number, number] {
     const cardDef = this.defOf(permanent);
     return (
@@ -1083,11 +1208,14 @@ export class GameState {
   // (see Boost.gains).
   gained(permanent: Perm): CardDef[] {
     const names: string[] = [];
+    const lost = this.lostAt(permanent);
     for (const source of this.holders('boost')) {
-      if (source.attached === permanent.id) names.push(...(this.defOf(source).attach?.gains ?? []));
+      if (source.attached === permanent.id && source.ts! >= lost) {
+        names.push(...(this.defOf(source).attach?.gains ?? []));
+      }
     }
     if (permanent.mods?.length || permanent.perma?.length) {
-      for (const boost of this.own(permanent)) names.push(...(boost.gains ?? []));
+      for (const boost of this.own(permanent)) if (boost.ts! >= lost) names.push(...(boost.gains ?? []));
     }
     return names.map(name => def(name));
   }
@@ -1305,7 +1433,9 @@ export class GameState {
       });
       // Mana abilities a lasting effect has given this permanent, such as "{T}: Add {C}{C}".
       this.lasting.forEach((lasting, i) => {
-        const mana = (!lasting.until(this) && lasting.boost(permanent)?.mana) || [];
+        // A mana ability it was given before it lost all abilities is gone with the rest (CR 613.1f).
+        const has = !lasting.until(this) && (lasting.ts ?? 0) >= this.lostAt(permanent);
+        const mana = (has && lasting.boost(permanent)?.mana) || [];
         together(
           permanent,
           mana.map(colors => ({ colors })),

@@ -646,7 +646,7 @@ test("Tishana's Tidebinder counters an ability, and its creature loses all abili
     holdPriority: true,
   });
   const again = game.stack.at(-1);
-  dragon.blank = true;
+  dragon.perma = [{ p: 0, t: 0, kws: [], blank: true }];
   const second = game.enter(makeCard(game, 0, "Tishana's Tidebinder"), 0);
   until(game, x => x.pending?.kind === 'targets', 'a choice of targets');
   ok(game, 0, { type: 'choose_targets', targets: [again.id] });
@@ -667,7 +667,7 @@ test('Restless Reef becomes a 4/4 blue and black Shark that is still a land, and
   ok(game, 0, { type: 'choose_targets', targets: [game.stack.at(-1).id] });
   settle(game);
   assert.equal(game.isCreature(reef), false);
-  assert.equal(reef.blank, undefined);
+  assert.ok(!game.blanked(reef));
   for (const land of game.battlefield) land.tapped = false;
   ok(game, 0, { type: 'activate', permanent: reef.id, ability: abilityAt(game, reef, 'becomes') });
   settle(game);

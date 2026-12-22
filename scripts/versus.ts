@@ -185,7 +185,11 @@ function game(kit: any, name: string, seed: number): string[] {
         if (fate === 'destroyed') play.destroy(struck ?? mine);
         if (fate === 'exiled') play.leave(mine, 'exile');
         if (fate === 'copied and sacrificed' && play.createTokens(1, [{ copyOf: mine, n: 1 }])) play.sacrifice(mine);
-        if (fate === 'left without its abilities') mine.blank = true;
+        // An engine from before the layer system reads the flag, and one from after it reads the effect.
+        if (fate === 'left without its abilities') {
+          mine.blank = true;
+          mine.perma = [...(mine.perma ?? []), { p: 0, t: 0, kws: [], blank: true }];
+        }
         play.advance();
       }
       // The player the game is asking, or the one who controls them and so answers (see Turns.driver).

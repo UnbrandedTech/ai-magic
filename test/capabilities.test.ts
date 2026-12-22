@@ -575,7 +575,7 @@ test('a static ability gives other permanents an ability, takes a keyword away a
   assert.equal(game.abilities(bird).includes(granted), true);
   assert.deepEqual([...game.kws(bird)], ['reach']);
   assert.equal(game.hasType(bird, 'artifact'), true);
-  assert.deepEqual(game.subtypes(bird), ['Food', 'artifact']);
+  assert.deepEqual(game.subtypes(bird), ['Food']);
   assert.equal(game.power(bird), 1);
   assert.deepEqual(game.colorsOf(bird), ['B']);
   ok(game, 0, { type: 'activate', permanent: bird.id, ability: game.abilities(bird).indexOf(granted) });
@@ -1368,7 +1368,7 @@ test('crew counts what the crews hook says, records the crew and names each crea
   assert.deepEqual(crewedBy(game, ship), [pilot.id]);
   pilot.tapped = false;
   rejected(game, 0, { type: 'activate', permanent: ship.id, ability: 0 });
-  ship.blank = true;
+  ship.perma = [{ p: 0, t: 0, kws: [], blank: true }];
   assert.equal(
     game.abilities(ship).some((entry: any) => entry.kind === 'crew'),
     false,

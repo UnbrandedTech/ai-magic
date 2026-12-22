@@ -296,7 +296,7 @@ function finishCards() {
         [],
         fn(game => {
           for (const permanent of game.battlefield) {
-            if (game.isCreature(permanent)) permanent.blank = game.turn;
+            if (game.isCreature(permanent)) eot(permanent, { blank: true });
           }
         }),
       );

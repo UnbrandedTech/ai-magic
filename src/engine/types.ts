@@ -173,7 +173,8 @@ export interface Perm {
   face?: string;
   nonLegend?: boolean;
   onLeave?: (() => void)[];
-  blank?: number | true; // has lost all abilities: for that turn number, or until something clears it
+  ts?: number; // CR 613.7: its timestamp, from when it entered, last became attached or last turned to another face
+  counterTs?: Record<string, number>; // when the first counter of each kind it has now was put on it
   // How it was cast, if it was: by whom and from which zone, as well as what was chosen and paid.
   // `spent` is the colours of the mana spent to cast it, one letter per mana; `alt` says an alternative cost was paid.
   cast?: {

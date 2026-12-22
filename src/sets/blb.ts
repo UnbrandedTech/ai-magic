@@ -3763,19 +3763,14 @@ function finishCards() {
         : dealt.n;
   });
 
-  // The permanent loses all abilities until `over(game)` is true. Every effect of this kind is listed in `blankers`,
-  // as blankWhile's are, so the abilities come back only when the last one ends.
-  const blankFor = (game: G, permanent: any, ctrl: number, name: string, over: (inner: G) => boolean) => {
-    if (!permanent.blankers?.length) permanent.blankBefore = permanent.blank;
-    const rule = game.addRule(ctrl, name, {}, (inner: G) => {
-      if (!over(inner)) return false;
-      permanent.blankers = (permanent.blankers ?? []).filter((id: string) => id !== rule.id);
-      if (!permanent.blankers.length) permanent.blank = permanent.blankBefore;
-      return true;
-    });
-    permanent.blankers = [...(permanent.blankers ?? []), rule.id];
-    permanent.blank = true;
-  };
+  // The permanent loses all abilities until `over(game)` is true, as a rule with the timestamp of when it was made.
+  const blankFor = (game: G, permanent: any, ctrl: number, name: string, over: (inner: G) => boolean) =>
+    game.addRule(
+      ctrl,
+      name,
+      { h: { types: (_game: G, _source: any, each: any) => each === permanent && { blank: true } } },
+      over,
+    );
   // A lasting rule made of hooks, from a resolving spell or ability (see game.addRule).
   const lasting = (game: G, ctrl: number, name: string, parts: { h: Hooks }, until: (inner: G) => boolean) =>
     game.addRule(ctrl, name, parts, until);
@@ -3903,19 +3898,10 @@ function finishCards() {
     };
   });
   defineCard('Maha, Its Feathers Night', cardDef => {
-    // Only the toughness is set: the base power is what the effects applied before this one made it, in the
-    // engine's order, or else the creature's own. ponytail: that order puts every lasting effect after every
-    // permanent, whatever their timestamps, as README's "Known simplifications" says of the layer system.
-    hooks(cardDef).types = (game, source, permanent) => {
-      if (permanent.ctrl === source.ctrl || !game.isCreature(permanent)) return false;
-      let [power] = game.basePT(permanent);
-      for (const giver of game.holders('h:types')) {
-        if (giver === source) break;
-        const base = game.defOf(giver).h?.types?.(game, giver, permanent)?.base;
-        if (base) [power] = base;
-      }
-      return { base: [power, 1] };
-    };
+    // Only the toughness is set: the base power is what the other effects make it, or else the creature's own (a
+    // hook that asks about the permanent it is asked of is told of every effect but its own).
+    hooks(cardDef).types = (game, source, permanent) =>
+      permanent.ctrl !== source.ctrl && game.isCreature(permanent) && { base: [game.basePT(permanent)[0], 1] };
     wardBy(
       cardDef,
       (game, playerIndex) => game.players[playerIndex].hand,

@@ -34,6 +34,7 @@ import {
   hooks,
   isLand,
   isPermanent,
+  loseAll,
   lostControl,
   makeMode,
   millAndTake,
@@ -576,8 +577,8 @@ function finishCards() {
         fn((game, ctx) => {
           if (!ctx.targets[0]) return;
           for (const permanent of creatures(game, +ctx.targets[0][1])) {
-            permanent.blank = true;
-            permanent.perma = [...(permanent.perma ?? []), { p: 0, t: 0, kws: [], add: ['Coward'], base: [1, 1] }];
+            const change = { p: 0, t: 0, kws: [], blank: true, add: ['Coward'], base: [1, 1] };
+            permanent.perma = [...(permanent.perma ?? []), change];
           }
         }),
       ),
@@ -1773,7 +1774,7 @@ function finishCards() {
         fn((game, ctx) => {
           const { card, token } = ctx.ev.perm;
           if (token || !game.players[card.owner].graveyard.includes(card) || !game.take(card)) return;
-          game.enter(card, card.owner).blank = true;
+          loseAll(game.enter(card, card.owner));
         }),
       ),
       (_game, self, event) => event.perm === self && self.counters[MINUS] > 0,
@@ -3000,8 +3001,7 @@ function finishCards() {
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
           if (!permanent) return;
-          // For good: an effect that blanks it only while its source stays puts this loss back when it ends.
-          Object.assign(permanent, { blank: true, blankBefore: true });
+          loseAll(permanent);
           for (const kind of ['flying', 'first strike', 'lifelink']) game.putCounters(permanent, kind, 1);
         }),
       ),
@@ -3831,11 +3831,8 @@ function finishCards() {
   const drawOnCombatDamage = (game: G, permanent: any, text: string) => {
     game.whenever(permanent.ctrl, game.defOf(permanent).name, 'damage', [makeMode(text, [], { op: 'draw', n: 1 })]);
     const granted = game.turnTrigs.at(-1);
-    const { blank } = permanent;
-    const blankers = [...(permanent.blankers ?? [])];
-    const lost = () =>
-      (permanent.blank === true || permanent.blank === game.turn) &&
-      (permanent.blank !== blank || (permanent.blankers ?? []).some((id: string) => !blankers.includes(id)));
+    const since = game.stamp();
+    const lost = () => game.lostAt(permanent) > since;
     granted.test = (event: any) => {
       if (event.src !== permanent || lost() || !combatToPlayerOrWalker(game, event)) return false;
       granted.ctrl = permanent.ctrl;

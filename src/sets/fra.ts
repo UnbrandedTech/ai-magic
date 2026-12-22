@@ -918,7 +918,7 @@ function finishCards() {
         fn((game, ctx) => {
           const second = game.perm(ctx.targets[0]);
           const first = game.perm(ctx.targets[1]);
-          if (second) second.blank = game.turn;
+          if (second) eot(second, { blank: true });
           if (first && second) hit(game, first, second, game.power(first));
         }),
       ),

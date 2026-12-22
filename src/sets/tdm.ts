@@ -14,6 +14,7 @@ import {
   after,
   anyNumber,
   battlefield,
+  blankWhile,
   boost,
   both,
   type Ctx,
@@ -857,13 +858,7 @@ function finishCards() {
     hooks(cardDef).entering = (game, source) => {
       const host = game.perm(source.attached);
       if (!host) return;
-      host.blank = true;
-      (source.onLeave ??= []).push(() => {
-        const another = game.battlefield.some(
-          (other: any) => other !== source && other.attached === host.id && game.defOf(other).name === cardDef.name,
-        );
-        if (!another) delete host.blank;
-      });
+      blankWhile(host, source);
     };
   });
   defineCard('Highspire Bell-Ringer', cardDef => {

@@ -10,7 +10,10 @@ const NAMED = new RegExp(`\\b(${ALL.join('|')}) counters?\\b`, 'i');
 export const keywordCounters: Mechanic = {
   name: 'keywordCounters',
   uses: cardDef => NAMED.test(cardDef.text),
-  keywords(_game, permanent, _cardDef, out) {
-    for (const [kind, n] of Object.entries(permanent.counters)) if (n > 0 && ALL.includes(kind)) out.add(kind);
+  keywords(_game, permanent, _cardDef, out, lost) {
+    for (const [kind, n] of Object.entries(permanent.counters)) {
+      // CR 613.7: a counter put on before the permanent lost all abilities no longer gives its keyword.
+      if (n > 0 && ALL.includes(kind) && (lost < 0 || (permanent.counterTs?.[kind] ?? 0) > lost)) out.add(kind);
+    }
   },
 };

@@ -1166,6 +1166,146 @@ rule('724.6', 'a player who controls another cannot make them concede', () => {
   ok(game, 0, { type: 'concede' });
   assert.equal(game.winner, 1, 'the player who sent it is the one who conceded');
 });
+// CR 613: the layers. An effect is put on a permanent as the cards' own code does, and gets its timestamp there.
+const effect = (change: object) => ({ p: 0, t: 0, kws: [], ...change });
+const size = (game: any, permanent: any) => [game.power(permanent), game.toughness(permanent)];
+
+rule(
+  ['613.4b', '613.7'],
+  'effects that set base power and toughness apply in timestamp order, whether a spell or a static ability made them',
+  () => {
+    const game = newGame();
+    const bear = put(game, 0, 'Bear Cub');
+    bear.mods.push(effect({ base: [4, 4] }));
+    assert.deepEqual(size(game, bear), [4, 4]);
+    put(game, 0, 'March of the World Ooze');
+    assert.deepEqual(size(game, bear), [6, 6], 'the enchantment is the later of the two');
+    bear.mods.push(effect({ base: [1, 1] }));
+    assert.deepEqual(size(game, bear), [1, 1], 'and an effect made after it entered is later still');
+  },
+);
+rule(
+  ['613.4c', '613.4a'],
+  'counters and effects that change power and toughness apply after the ones that set them',
+  () => {
+    const game = newGame();
+    const bear = put(game, 0, 'Bear Cub');
+    game.putCounters(bear, '+1/+1', 1);
+    bear.mods.push(effect({ p: 2, t: 2 }));
+    bear.mods.push(effect({ base: [0, 1] }));
+    assert.deepEqual(size(game, bear), [3, 4]);
+  },
+);
+rule(
+  ['613.1f', '613.1'],
+  'a creature that loses all abilities loses the ones it was given before, and keeps the ones it is given after',
+  () => {
+    const game = newGame();
+    const angel = put(game, 0, 'Serra Angel');
+    put(game, 0, 'Abigale, Eloquent First-Year'); // a card that names keyword counters, so that they count
+    angel.mods.push(effect({ kws: ['trample', "can't block"] }));
+    game.putCounters(angel, 'lifelink', 1);
+    assert.deepEqual([...game.kws(angel)].sort(), ["can't block", 'flying', 'lifelink', 'trample', 'vigilance']);
+    angel.mods.push(effect({ blank: true }));
+    assert.deepEqual([...game.kws(angel)], ["can't block"], 'which an effect says of it, and is no ability of its own');
+    angel.mods.push(effect({ kws: ['haste'] }));
+    game.putCounters(angel, 'reach', 1);
+    assert.deepEqual([...game.kws(angel)].sort(), ["can't block", 'haste', 'reach']);
+  },
+);
+rule('613.7', 'an effect that takes one ability away and an effect that gives it apply in the order they began', () => {
+  const game = newGame();
+  const angel = put(game, 0, 'Serra Angel');
+  angel.mods.push(effect({ lose: ['flying'] }));
+  assert.equal(game.kws(angel).has('flying'), false);
+  angel.mods.push(effect({ kws: ['flying'] }));
+  assert.equal(game.kws(angel).has('flying'), true);
+  angel.mods.push(effect({ lose: ['flying'] }));
+  assert.equal(game.kws(angel).has('flying'), false);
+});
+rule(
+  '613.1d',
+  'an effect that sets card types replaces what earlier effects added, and a later one adds to it again',
+  () => {
+    const game = newGame();
+    const land = put(game, 0, 'Forest');
+    land.mods.push(effect({ add: ['creature', 'Elemental'], base: [3, 3] }));
+    assert.ok(game.isCreature(land) && game.hasType(land, 'land') && game.hasType(land, 'Elemental'));
+    land.mods.push(effect({ types: ['artifact'] }));
+    assert.ok(!game.isCreature(land) && !game.hasType(land, 'land') && game.hasType(land, 'artifact'));
+    assert.ok(game.hasType(land, 'Elemental'), 'the subtypes were not set');
+    land.mods.push(effect({ add: ['creature'] }));
+    assert.ok(game.isCreature(land) && game.hasType(land, 'artifact'));
+  },
+);
+rule(
+  '613.6',
+  'a creature that loses its abilities still changes types with the ability it had, since types come first',
+  () => {
+    const game = newGame();
+    const zhao = put(game, 0, 'Zhao, the Moon Slayer');
+    zhao.counters.conqueror = 1;
+    const land = put(game, 1, 'Crossroads Village');
+    assert.ok(game.hasType(land, 'Mountain'));
+    zhao.mods.push(effect({ blank: true }));
+    assert.equal(game.defOf(zhao).h, undefined);
+    // The effect began in the layer of types, so all of it goes on, the mana ability of CR 305.7 included.
+    assert.ok(game.hasType(land, 'Mountain'));
+    assert.deepEqual(
+      game.defOf(land).mana.map((unit: any) => unit.colors),
+      [['R']],
+    );
+  },
+);
+rule(['613.8', '613.8a'], 'an effect waits for a later effect of its layer that changes what it applies to', () => {
+  const game = newGame();
+  put(game, 0, 'March of the World Ooze');
+  // A spell makes one land a creature, and a static ability makes another one.
+  const [byEffect, byStatic] = [put(game, 0, 'Forest'), put(game, 0, 'Forest')];
+  byEffect.mods.push(effect({ add: ['creature'], base: [1, 1] }));
+  game.addRule(
+    0,
+    'Living Lands',
+    { h: { types: (_game: any, _source: any, each: any) => each === byStatic && { add: ['creature'] } } },
+    () => false,
+  );
+  for (const land of [byEffect, byStatic]) assert.ok(game.hasType(land, 'Ooze'), 'the creature is an Ooze as well');
+  assert.deepEqual(size(game, byStatic), [6, 6]);
+  assert.deepEqual(size(game, byEffect), [1, 1], 'whose base power and toughness the later effect sets');
+});
+rule(
+  '613.8',
+  'a static ability of a permanent that has lost its abilities gives nothing in the same layer or a later one',
+  () => {
+    const game = newGame();
+    const giver = put(game, 0, 'Command Subadjunct');
+    const other = put(game, 0, 'Data, New Life');
+    assert.equal(game.kws(other).has('vigilance'), true);
+    giver.mods.push(effect({ blank: true }));
+    assert.equal(game.kws(other).has('vigilance'), false);
+  },
+);
+rule('613.7', 'an Equipment takes a new timestamp as it becomes attached', () => {
+  const game = newGame();
+  const sword = put(game, 0, 'Aettir and Priwen');
+  const bear = put(game, 0, 'Bear Cub');
+  bear.mods.push(effect({ base: [1, 1] }));
+  game.attach(sword, bear);
+  assert.deepEqual(size(game, bear), [20, 20], 'it was attached after the other effect began');
+  bear.mods.push(effect({ base: [1, 1] }));
+  assert.deepEqual(size(game, bear), [1, 1]);
+});
+rule('613.1e', 'the latest effect to set a colour has the last word', () => {
+  const game = newGame();
+  const bear = put(game, 0, 'Bear Cub');
+  bear.perma = [effect({ colors: ['U'] })];
+  assert.deepEqual(game.colorsOf(bear), ['U']);
+  bear.mods.push(effect({ colors: ['B'] }));
+  assert.deepEqual(game.colorsOf(bear), ['B']);
+  bear.perma.push(effect({ colors: ['R'] }));
+  assert.deepEqual(game.colorsOf(bear), ['R'], 'though the effect that lasts is listed before the one for the turn');
+});
+
 // Nothing is left to resolve and nobody is being asked anything.
 const settled = (game: any) => !game.stack.length && !game.trigQ.length && !game.pending;
 

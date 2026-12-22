@@ -227,6 +227,7 @@ export class Zones extends GameState {
   // { perm, to } follows. `quiet` leaves out the line in the log, for a caller that says it its own way.
   attach(attachment: Perm, target: Perm, quiet = false) {
     attachment.attached = target.id;
+    attachment.ts = this.stamp(); // CR 613.7: an Aura or Equipment is stamped anew as it becomes attached
     if (!quiet) this.event(`${this.label(attachment)} is attached to ${this.label(target)}.`);
     this.emit('attached', { perm: attachment, to: target });
   }
@@ -614,7 +615,8 @@ export class Zones extends GameState {
         ...options.perma.map(boost => ({ p: 0, t: 0, kws: [], ...boost })),
       ];
     }
-    if (options.blank) permanent.blank = true;
+    // The loss comes first, so what the same effect gives it ("and has haste") is given after it.
+    if (options.blank) permanent.perma = [{ p: 0, t: 0, kws: [], blank: true }, ...(permanent.perma ?? [])];
     this.put(permanent);
     this.event(`${this.label(permanent)} enters the battlefield under ${this.pname(ctrl)}'s control.`);
     for (const [k, n] of Object.entries(options.counters ?? {})) this.putCounters(permanent, k, n);
@@ -709,6 +711,7 @@ export class Zones extends GameState {
     if (kind === '+1/+1' && byPlayer === permanent.ctrl && this.isCreature(permanent)) {
       count += this.players[permanent.ctrl].stats.extraPlusOne ?? 0;
     }
+    if (count > 0 && !((permanent.counters[kind] ?? 0) > 0)) (permanent.counterTs ??= {})[kind] = this.stamp();
     permanent.counters[kind] = (permanent.counters[kind] ?? 0) + count;
     if (count > 0) {
       this.turnLog.counters.push({
