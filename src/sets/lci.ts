@@ -939,7 +939,11 @@ function finishCards() {
         clean(cardDef),
         [graveyardTarget('a creature card in your graveyard', creatureCard)],
         fn((game, ctx) => {
-          ctx.raised = reanimate(game, ctx.targets[0], ctx.ctrl)?.id;
+          // It is known once it has entered, which is after the answer when it asks something as it enters.
+          const afterEntering = (entered: any) => {
+            ctx.raised = entered.id;
+          };
+          reanimate(game, ctx.targets[0], ctx.ctrl, { afterEntering });
         }),
         again,
         again,

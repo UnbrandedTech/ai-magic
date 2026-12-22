@@ -12,6 +12,7 @@ import {
   NO_COUNTERS,
   type Option,
   type Origin,
+  type Pending,
   type Perm,
   type StackItem,
   type ZoneRecord,
@@ -1419,6 +1420,13 @@ export class Zones extends GameState {
     );
   }
 
+  // Puts a question to a player. One that is asked while another waits, as when an effect goes on after putting a card
+  // onto the battlefield that asks something as it enters, comes after it instead of replacing it.
+  protected ask(question: Pending) {
+    if (this.pending) this.asks.push(question);
+    else this.pending = question;
+  }
+
   protected choose(
     player: number,
     prompt: string,
@@ -1433,7 +1441,7 @@ export class Zones extends GameState {
       callback(options.map(option => option.id));
       return;
     }
-    this.pending = {
+    this.ask({
       player,
       kind: 'choose',
       prompt,
@@ -1455,7 +1463,7 @@ export class Zones extends GameState {
         }
         callback(ids);
       },
-    };
+    });
   }
 
   // "Choose a card name" (CR 201.3). The player answers name_card with a name as free text, checked against the
@@ -1482,7 +1490,7 @@ export class Zones extends GameState {
         .find(name => ok(CARDS[name]));
       if (any) examples.push(any);
     }
-    this.pending = {
+    this.ask({
       player,
       kind: 'name',
       prompt: `${prompt} Answer with name_card and any card name, not only one of the examples.`,
@@ -1495,7 +1503,7 @@ export class Zones extends GameState {
         this.event(`${this.pname(player)} chooses the name ${found}.`);
         then(found);
       },
-    };
+    });
   }
 
   protected cardOpts = (cards: Card[]): Option[] => cards.map(card => ({ id: card.id, label: card.name }));

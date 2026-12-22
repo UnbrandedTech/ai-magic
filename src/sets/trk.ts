@@ -1002,7 +1002,11 @@ function finishCards() {
     const { hit, rest } = game.digUntil(me, isLand, n);
     game.event(`${game.pname(me)} reveals ${names([...rest, ...hit])}.`);
     game.bottomRandom(me, rest);
-    return hit.map((card: any) => game.enter(card, me, { tapped }));
+    // The list fills once they have entered, which is later when one of them asks something as it enters.
+    const found: any[] = [];
+    const afterEntering = (land: any) => found.push(land);
+    game.enterAll(hit.map((card: any) => ({ card, ctrl: me, tapped, afterEntering })));
+    return found;
   };
   const discover = (game: G, ctx: Ctx, n: number) => {
     const me = ctx.ctrl;

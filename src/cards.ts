@@ -2400,7 +2400,8 @@ function compile(rawCard: any): CardDef {
     }
     fail(line || 'modal');
   }
-  if (cardDef.keywords.includes('prowess')) cardDef.triggers.push(prowess());
+  // Each instance of prowess triggers on its own (CR 702.108b).
+  for (const keyword of cardDef.keywords) if (keyword === 'prowess') cardDef.triggers.push(prowess());
   if ((cardDef.types.includes('instant') || cardDef.types.includes('sorcery')) && !cardDef.modes) {
     fail('no spell effect');
   }

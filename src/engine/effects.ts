@@ -961,7 +961,7 @@ export class Effects extends Zones {
     const [view] = this.modeViews([item.mode], playerIndex, source, aim);
     // ponytail: a copy whose targets have all gone keeps the old ones and fizzles, since there is nothing to choose.
     if (view.targets.some(slot => !slot.optional && !slot.candidates.length)) return copy;
-    this.pending = {
+    this.ask({
       player: playerIndex,
       kind: 'targets',
       prompt: `You copied ${item.name}. Choose the copy's targets; send the original's (${item.targets.join(', ')}) to keep them.`,
@@ -970,7 +970,7 @@ export class Effects extends Zones {
         copy.targets = this.checkTargets(item.mode, answer.targets, playerIndex, source, aim, item.targets);
         this.wardTriggers(copy);
       },
-    };
+    });
     return copy;
   }
 
@@ -1024,7 +1024,7 @@ export class Effects extends Zones {
       // Only what has just become a target is announced, and changing a target is not a crime (CR 700.13).
       this.wardTriggers({ ...item, targets: moved, uncast: true });
     };
-    this.pending = {
+    this.ask({
       player: playerIndex,
       kind: 'targets',
       prompt: options.single
@@ -1032,7 +1032,7 @@ export class Effects extends Zones {
         : `Choose new targets for ${item.name}; send its current ones (${old.join(', ')}) to keep them.`,
       data: { modes: [view] },
       answer: answer => change(answer.targets),
-    };
+    });
   }
 
   // Where the card of a spell that leaves the stack goes when it would go to a graveyard: exile or the bottom of its

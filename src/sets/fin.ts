@@ -3160,7 +3160,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
-          const lands = player.graveyard.filter((each: any) => isLand(def(each.name)) && game.take(each));
+          const lands = player.graveyard.filter((each: any) => isLand(def(each.name)));
           game.enterAll(lands.map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })));
         }),
       ),

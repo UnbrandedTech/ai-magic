@@ -284,10 +284,15 @@ export const bearerAttacks = (cardDef: CardDef, mode: Mode, when?: Trigger['when
   cardDef.attach = { p: 0, t: 0, kws: [], ...cardDef.attach, gains: [name] };
 };
 // The Equipment of that name on the creature whose ability this is, for an ability that names the Equipment.
+// Once the creature has left, it is the one that was attached to it as it left.
 // ponytail: one that has been moved to another creature in the meantime is not found; remember which Equipment gave
 // the ability if something can ever attach it at instant speed.
-export const gearOf = (game: G, ctx: Ctx, cardDef: CardDef) =>
-  game.battlefield.find((x: any) => x.attached === ctx.source && game.nameOf(x) === cardDef.name);
+export const gearOf = (game: G, ctx: Ctx, cardDef: CardDef) => {
+  const last = game.lki(ctx.source)?.attachments;
+  return game.battlefield.find(
+    (x: any) => (last ? last.includes(x.id) : x.attached === ctx.source) && game.nameOf(x) === cardDef.name,
+  );
+};
 // "If one or more tokens would be created under your control, that many of these tokens are created instead", for the
 // tokens that pass the test. How they would have entered (tapped, attacking, with counters) stays.
 export const insteadTokens = (cardDef: CardDef, name: string, test: (game: G, spec: any) => boolean = () => true) => {

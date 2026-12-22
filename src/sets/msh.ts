@@ -501,7 +501,7 @@ function finishCards() {
     const aim = { by: game.spellDef(item) };
     const was: (string | null)[] = item.targets;
     const [view] = game.modeViews([item.mode], item.ctrl, item.source, aim);
-    game.pending = {
+    game.ask({
       player: me,
       kind: 'targets',
       prompt: `You may choose new targets for ${item.name}. Send its targets as they are (${was.map(id => id ?? 'none').join(', ')}) to keep them; an empty slot stays empty.`,
@@ -524,7 +524,7 @@ function finishCards() {
         // The new targets become targets (ward triggers), but changing targets is no crime.
         game.wardTriggers({ ...item, uncast: true, targets: changed });
       },
-    };
+    });
   };
 
   // ------------------------------------------------------------------ white

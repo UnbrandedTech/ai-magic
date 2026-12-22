@@ -123,6 +123,15 @@ test('Marvin pays for a filter ability he borrows with something other than hims
   assert.ok(borrowing('Plains'));
 });
 
+test('Marvin makes as much mana as the mana ability he borrows does', () => {
+  // The Bovine's one tap makes two mana, and it is tapped already, so Marvin alone has to pay for the {2}.
+  const { game, cast } = canCast('Prophetic Prism', ['Marvin, Murderous Mimic', 'Transdimensional Bovine'], x => {
+    named(x, 'Transdimensional Bovine')[0].tapped = true;
+  });
+  assert.ok(cast.ok, cast.error);
+  assert.ok(named(game, 'Marvin, Murderous Mimic')[0].tapped);
+});
+
 test('mana that a filter needs is not found in creatures that can only convoke or in mana kept for artifacts', () => {
   const game = newGame('Plains', 'Plains');
   for (let i = 0; i < 4; i += 1) put(game, 0, LION, { sick: true });
@@ -792,7 +801,7 @@ test('the controller chooses which of two replacements changes a token that is b
   assert.deepEqual(new Set([made(0), made(1)].flat()), new Set([3, 5]));
 });
 
-test('a card that untaps lands removes a stun counter instead, and a search that is offered can be declined', () => {
+test('a card that untaps lands removes a stun counter instead', () => {
   const game = newGame('Island');
   lands(game, 0, 'Island', 12);
   const stunned = put(game, 0, 'Forest', { tapped: true });
@@ -801,7 +810,9 @@ test('a card that untaps lands removes a stun counter instead, and a search that
   chooseIds(game, [stunned.id]);
   assert.ok(stunned.tapped);
   assert.ok(!stunned.counters.stun);
+});
 
+test('a search that is offered can be declined', () => {
   const alone = newGame('Swamp');
   put(alone, 0, 'Cynical Loner', { tapped: true });
   chooseIds(alone, ['no']);
@@ -840,4 +851,145 @@ test('mana that paid for a filter in a plan that was given up still counts as sp
   put(game, 0, 'Treasure', { token: true });
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Wardens of the Cycle').id });
   assert.equal(game.stack[0].spent.length, 4);
+});
+
+// ---- Found by comparing the engine with the one before a change ----
+
+test('a question asked while another waits comes after it instead of replacing it', () => {
+  // Redshift puts a land that asks for a color and an Aura that asks what it enchants.
+  const game = newGame();
+  game.players[0].hand.length = 0;
+  const chief = put(game, 0, 'Redshift, Rocketeer Chief');
+  put(game, 0, BEAR); // a second creature, so that the Aura has a choice to ask about
+  allColors(game, 0, 3);
+  const cards = ['Night Market', 'Pacifism'].map(name => hand(game, 0, name));
+  const { ability } = game.view(0).decision.activate.findLast((each: any) => each.permanent === chief.id);
+  ok(game, 0, { type: 'activate', permanent: chief.id, ability });
+  chooseIds(
+    game,
+    cards.map(card => card.id),
+  );
+  resolveAll(game);
+  assert.ok(named(game, 'Night Market')[0]?.note);
+  assert.equal(named(game, 'Pacifism').length, 1);
+});
+
+test('each round of Another Round returns the creatures before the next round is asked', () => {
+  const round = newGame();
+  lands(round, 0, 'Plains', 7);
+  for (const name of ['Serra Angel', 'Gollum, Riddle Master']) put(round, 0, name);
+  ok(round, 0, { type: 'cast', card: hand(round, 0, 'Another Round').id, x: 1 });
+  for (const n of [1, 2]) {
+    until(round, x => x.pending?.prompt.startsWith(`Round ${n}`), `round ${n}`);
+    assert.equal(round.pending.options.length, 2);
+    ok(round, 0, { type: 'choose', ids: round.pending.options.map((option: any) => option.id) });
+  }
+  resolveAll(round);
+  assert.ok(named(round, 'Gollum, Riddle Master')[0]?.note);
+  assert.equal(named(round, 'Serra Angel').length, 1);
+});
+
+test('Will Riker sacrifices both lands he found when one of them asked for a color as it entered', () => {
+  const game = newGame();
+  put(game, 0, 'Will Riker, First in the Field');
+  for (const name of ['Mountain', 'Crossroads Village']) place(game, 0, 'library', name);
+  until(game, x => x.step === 'main2' && !x.pending && !x.stack.length, 'the second main phase');
+  assert.equal(named(game, 'Crossroads Village').length + named(game, 'Mountain').length, 2);
+  until(game, x => x.turn > 1, 'the next turn');
+  for (const name of ['Mountain', 'Crossroads Village']) assert.ok(inZone(game, 0, 'graveyard', name), name);
+});
+
+test('an effect that returns every land card from a graveyard returns each of them', () => {
+  const left = (game: any) => game.players[0].graveyard.filter((card: any) => def(card.name).types.includes('land'));
+  const lumra = newGame('Island');
+  lands(lumra, 0, 'Forest', 6);
+  for (const land of COLORS) place(lumra, 0, 'graveyard', land);
+  ok(lumra, 0, { type: 'cast', card: hand(lumra, 0, 'Lumra, Bellow of the Woods').id });
+  resolveAll(lumra);
+  assert.equal(left(lumra).length, 0);
+  assert.equal(lumra.lands(0).length, 15); // six Forests, the five that were there and the four it milled
+
+  const titan = newGame();
+  const saga = put(titan, 0, 'Summon: Titan');
+  saga.counters.lore = 1;
+  for (const land of COLORS) place(titan, 0, 'graveyard', land);
+  until(titan, x => saga.counters.lore >= 2 && !x.stack.length && !x.trigQ.length && !x.pending, 'chapter II');
+  assert.equal(left(titan).length, 0);
+});
+
+test('a creature with prowess twice gets a trigger for each', () => {
+  const game = newGame('Island');
+  lands(game, 0, 'Island', 1);
+  const thor = put(game, 0, 'Thor Odinson');
+  const before = game.power(thor);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Opt').id });
+  until(game, x => !x.stack.some((item: any) => item.kind === 'ability'), 'prowess to resolve');
+  assert.equal(game.power(thor), before + 2);
+});
+
+test('an ability that Equipment gave a creature still knows the Equipment once the creature has died', () => {
+  const armed = (gear: string) => {
+    const game = newGame();
+    const bearer = put(game, 0, BEAR);
+    const equipment = put(game, 0, gear, { attachTo: bearer.id });
+    attack(game, [bearer]);
+    respond(game, bearer, true);
+    return { game, equipment };
+  };
+  // Sunfire Torch may still be sacrificed.
+  const torch = armed('Sunfire Torch');
+  until(torch.game, x => x.pending?.prompt.startsWith('Sacrifice'), 'the offer to sacrifice it');
+  chooseIds(torch.game, ['yes']);
+  assert.ok(!onBf(torch.game, torch.equipment));
+  // Dire Blunderbuss asks for another artifact, so it is not offered itself.
+  const gun = armed('Dire Blunderbuss');
+  resolveAll(gun.game);
+  assert.ok(onBf(gun.game, gun.equipment));
+});
+
+test('Equipment that has lost its abilities gives the creature nothing', () => {
+  const game = newGame();
+  const bearer = put(game, 0, BEAR);
+  const torch = put(game, 0, 'Sunfire Torch', { attachTo: bearer.id });
+  put(game, 1, 'Stop Cold', { attachTo: torch.id });
+  assert.equal(game.power(bearer), def(BEAR).power);
+  const seen = queued(game);
+  attack(game, [bearer]);
+  assert.deepEqual(seen, []);
+});
+
+test('Defossilize has the creature explore when it asked something as it entered', () => {
+  const game = newGame();
+  lands(game, 0, 'Swamp', 5);
+  const gollum = place(game, 0, 'graveyard', 'Gollum, Riddle Master');
+  for (const name of [BEAR, LION]) place(game, 0, 'library', name);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Defossilize').id, targets: [gollum.id] });
+  resolveAll(game);
+  assert.equal(named(game, 'Gollum, Riddle Master')[0].counters['+1/+1'], 2);
+});
+
+test('Genesis Wave puts an Aura that has nothing to enchant into the graveyard with the rest', () => {
+  const game = newGame();
+  lands(game, 0, 'Forest', 6);
+  for (const name of ['Lightning Strike', 'Island', 'Pacifism']) place(game, 0, 'library', name);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Genesis Wave').id, x: 3 });
+  until(game, x => x.pending?.kind === 'choose', 'the cards to put onto the battlefield');
+  ok(game, 0, { type: 'choose', ids: game.pending.options.map((option: any) => option.id) });
+  resolveAll(game);
+  assert.equal(named(game, 'Island').length, 1);
+  assert.ok(inZone(game, 0, 'graveyard', 'Pacifism'));
+});
+
+test('Reach the Horizon puts both lands onto the battlefield when the first asks for a color', () => {
+  const game = newGame();
+  lands(game, 0, 'Forest', 4);
+  for (const name of ['Mountain', 'Crossroads Village']) place(game, 0, 'library', name);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Reach the Horizon').id });
+  for (const name of ['Crossroads Village', 'Mountain']) {
+    until(game, x => x.pending?.options?.some((option: any) => option.label === name), `the choice of ${name}`);
+    ok(game, 0, { type: 'choose', ids: [game.pending.options.find((option: any) => option.label === name).id] });
+  }
+  resolveAll(game);
+  assert.ok(named(game, 'Crossroads Village')[0]?.note);
+  assert.equal(named(game, 'Mountain').length, 1);
 });

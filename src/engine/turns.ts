@@ -222,6 +222,7 @@ export class Turns extends Combat {
     }
     this.trigQ = [];
     this.queue = [];
+    this.asks = [];
     this.costing = undefined;
     this.combat = null;
     this.extraCombats = 0;
@@ -739,6 +740,10 @@ export class Turns extends Combat {
       this.flushDamage();
       this.flushBatches();
       if (this.winner !== null || this.pending) return;
+      if (this.asks.length) {
+        this.pending = this.asks.shift()!;
+        continue;
+      }
       if (this.queue.length) {
         this.queue.shift()!();
         continue;

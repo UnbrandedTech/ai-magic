@@ -4323,7 +4323,8 @@ function finishCards() {
                     .filter((card: any) => card && game.players[card.owner].exile.includes(card) && game.take(card))
                     .map((card: any) => ({ card, ctrl: card.owner })),
                 );
-                round(k + 1);
+                // The next round is asked once this one's creatures are back.
+                game.queue.unshift(() => round(k + 1));
               },
             );
           };

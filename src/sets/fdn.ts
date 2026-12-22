@@ -2036,6 +2036,10 @@ function finishCards() {
             (chosen: any[]) => {
               for (const card of top.filter((other: any) => !chosen.includes(other))) game.bury(card);
               game.enterAll(chosen.map(card => ({ card, ctrl: me })));
+              // An Aura with nothing to enchant was not put onto the battlefield, so it goes with the rest.
+              game.queue.unshift(() => {
+                for (const card of chosen) if (player.library.includes(card) && game.take(card)) game.bury(card);
+              });
             },
           );
         }),

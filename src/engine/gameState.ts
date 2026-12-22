@@ -248,6 +248,7 @@ export class GameState {
   fsDealt = new Set<string>();
 
   pending: Pending | null = null;
+  asks: Pending[] = []; // questions waiting behind the pending one (see Zones.ask)
 
   queue: (() => void)[] = [];
 
@@ -387,7 +388,7 @@ export class GameState {
     if (!blank) {
       const mana = (subs ?? []).filter(sub => BASICS[sub]).map(sub => ({ colors: [BASICS[sub]] }));
       blank = { ...cardDef, keywords: [], triggers: [], activated: [], mana, anthems: [], flags: [] };
-      for (const k of ['h', 'ward', 'pwGrant', 'prep', 'zoneAbs', 'cda', 'yourTurnKws', 'station'] as const) {
+      for (const k of ['h', 'ward', 'pwGrant', 'prep', 'zoneAbs', 'cda', 'yourTurnKws', 'station', 'attach'] as const) {
         delete blank[k];
       }
       this.blanks.set(key, blank);

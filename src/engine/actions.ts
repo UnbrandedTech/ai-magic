@@ -688,7 +688,7 @@ export class Actions extends Effects {
       this.castWith(playerIndex, held, { mode: only.mode });
       return true;
     }
-    this.pending = {
+    this.ask({
       player: playerIndex,
       kind: 'targets',
       prompt: `Casting ${card.name}${held.free ? ' without paying its mana cost' : ` for ${option.cost}`}. Choose ${option.modes.length > 1 ? 'a mode and ' : ''}targets${option.x ? ', x' : ''}${option.kicker ? ', whether to kick it' : ''}${option.sacrifice ? ' and what to sacrifice' : ''}.`,
@@ -702,7 +702,7 @@ export class Actions extends Effects {
         this.event(`${this.pname(playerIndex)} stops casting ${card.name}.`);
         options.otherwise?.();
       },
-    };
+    });
     return true;
   }
 

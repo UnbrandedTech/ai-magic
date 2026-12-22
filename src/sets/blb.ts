@@ -2229,7 +2229,7 @@ function finishCards() {
         { op: 'mill', n: 4 },
         fn((game, ctx) => {
           const me = game.players[ctx.ctrl];
-          const lands = me.graveyard.filter((x: any) => def(x.name).types.includes('land') && game.take(x));
+          const lands = me.graveyard.filter((x: any) => def(x.name).types.includes('land'));
           game.enterAll(lands.map((card: any) => ({ card, ctrl: ctx.ctrl, tapped: true })));
         }),
       ),
