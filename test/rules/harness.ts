@@ -85,13 +85,15 @@ export const rejected = (game: any, playerIndex: number, action: any, code?: str
   return result;
 };
 // Whoever has to act does the least possible: passes priority, attacks or blocks with nothing, picks the minimum.
+// A player who is controlled by another has their decisions made by that player (see Turns.driver).
 export function step(game: any) {
   const { pending } = game;
-  if (!pending) return ok(game, game.prio, { type: 'pass' });
-  if (pending.kind === 'attackers') return ok(game, pending.player, { type: 'declare_attackers', attackers: [] });
-  if (pending.kind === 'blockers') return ok(game, pending.player, { type: 'declare_blockers', blocks: [] });
+  if (!pending) return ok(game, game.driver(game.prio), { type: 'pass' });
+  const seat = game.driver(pending.player);
+  if (pending.kind === 'attackers') return ok(game, seat, { type: 'declare_attackers', attackers: [] });
+  if (pending.kind === 'blockers') return ok(game, seat, { type: 'declare_blockers', blocks: [] });
   if (pending.kind === 'damage') {
-    return ok(game, pending.player, {
+    return ok(game, seat, {
       type: 'assign_damage',
       assignments: [{ to: pending.data.blockers[0].id, amount: pending.data.damage }],
     });
@@ -99,13 +101,13 @@ export function step(game: any) {
   // A trigger that wants targets gets its first mode and the first candidate for each target.
   if (pending.kind === 'targets') {
     const [mode] = pending.data.modes;
-    return ok(game, pending.player, {
+    return ok(game, seat, {
       type: 'choose_targets',
       mode: mode.mode,
       targets: mode.targets.map((spec: any) => spec.candidates[0] ?? null),
     });
   }
-  return ok(game, pending.player, {
+  return ok(game, seat, {
     type: 'choose',
     ids: (pending.options ?? []).slice(0, pending.min ?? 0).map((other: any) => other.id),
   });

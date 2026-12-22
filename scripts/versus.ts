@@ -182,7 +182,9 @@ function game(kit: any, name: string, seed: number): string[] {
         if (fate === 'left without its abilities') mine.blank = true;
         play.advance();
       }
-      const seat = play.pending ? play.pending.player : play.prio;
+      // The player the game is asking, or the one who controls them and so answers (see Turns.driver).
+      const asked = play.pending ? play.pending.player : play.prio;
+      const seat = play.driver?.(asked) ?? asked;
       const view = play.view(seat);
       const { decision } = view;
       const slots = (option: any) =>

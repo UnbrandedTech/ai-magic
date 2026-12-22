@@ -22,9 +22,14 @@ test('a constructed Standard deck may use any implemented Standard card and no o
     .slice(0, 9)
     .map(cardDef => ({ name: cardDef.name, count: 4 }));
   assert.equal(checkDeck([lands, ...ok], 'standard').length, 60);
-  // Any Standard-legal card the engine does not implement; Foundations itself is now complete.
-  const missing = Object.values(CARDS).find(cardDef => !cardDef.supported && cardDef.legal?.standard === 'legal')!;
-  assert.throws(() => checkDeck([lands, ...ok, { name: missing.name, count: 1 }], 'standard'), /does not implement/);
+  // Every Standard-legal card is implemented now, so one is marked as missing for the length of the check.
+  const missing = CARDS['Bear Cub'];
+  missing.supported = false;
+  try {
+    assert.throws(() => checkDeck([lands, ...ok, { name: missing.name, count: 1 }], 'standard'), /does not implement/);
+  } finally {
+    missing.supported = true;
+  }
 });
 
 test('an upkeep with 300 token copies triggering at once stays fast', () => {

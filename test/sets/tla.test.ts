@@ -1563,3 +1563,21 @@ test('Solstice Revelations puts the card into the hand when its free cast is sto
   settle(game);
   assert.ok(game.players[0].hand.includes(lesson));
 });
+
+test('Secret of Bloodbending controls a combat phase, or the whole turn when its waterbend cost was paid', () => {
+  for (const kicked of [false, true]) {
+    const game = newGame('Island', 'Island');
+    lands(game, 0, 'Island', kicked ? 14 : 4);
+    put(game, 1, 'Bear Cub'); // a creature, so that they are asked for attackers
+    const secret = hand(game, 0, 'Secret of Bloodbending');
+    ok(game, 0, { type: 'cast', card: secret.id, targets: ['P1'], ...(kicked && { kicked }) });
+    settle(game);
+    assert.equal(game.players[0].exile.includes(secret), true, 'it exiles itself');
+    until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1, "the opponent's turn");
+    assert.equal(game.puppet?.by, kicked ? 0 : undefined);
+    until(game, x => x.active === 1 && x.pending?.kind === 'attackers', 'their attackers');
+    assert.equal(game.puppet?.by, 0);
+    until(game, x => x.step === 'main2', 'their second main phase');
+    assert.equal(game.puppet?.by, kicked ? 0 : undefined);
+  }
+});

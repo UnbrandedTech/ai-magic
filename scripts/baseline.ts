@@ -27,7 +27,9 @@ for (const set of ['trk', 'fra']) {
     };
     const game: any = new Game(`base${seed}`, ['A', 'B'], [randomDeck(rng, set), randomDeck(rng, set)], seed, 0);
     for (let steps = 0; game.winner === null && steps < 20000 && game.battlefield.length < 3000; steps += 1) {
-      const seat = game.pending ? game.pending.player : game.prio;
+      // The player the game is asking, or the one who controls them and so answers (see Turns.driver).
+      const asked = game.pending ? game.pending.player : game.prio;
+      const seat = game.driver?.(asked) ?? asked;
       const action = botAction(game.view(seat), rng);
       if (!game.act(seat, action).ok && !game.act(seat, fallbackAction(action)).ok) break;
     }

@@ -109,6 +109,21 @@ export const eot = (permanent: any, boost: Partial<Boost>) => permanent.mods.pus
 export const show = (game: G, playerIndex: number, text: string, then: () => void = () => {}) =>
   game.choose(playerIndex, text, [{ id: 'ok', label: 'Continue' }], 1, 1, then, true);
 export const names = (cards: any[]) => cards.map(card => card.name).join(', ') || 'nothing';
+// "Put [some of the cards taken off the top of a library] onto the battlefield and the rest on the bottom in a random
+// order." The rest goes down once the others have entered, because a card that does not enter (an Aura with nothing
+// to enchant, which stays in the library) is part of the rest.
+export const enterRestBottom = (game: G, playerIndex: number, top: any[], entries: any[]) => {
+  game.enterAll(entries);
+  game.queue.push(() => {
+    const rest = top.filter(
+      card =>
+        !game.battlefield.some((permanent: any) => permanent.card === card) &&
+        ['library', undefined].includes(game.whereIs(card)?.name),
+    );
+    for (const card of rest) game.take(card);
+    game.bottomRandom(playerIndex, rest);
+  });
+};
 
 // Finishes a card: runs the fix, then marks the card as implemented.
 export const defineCard = (name: string, apply: (cardDef: CardDef) => void) => {

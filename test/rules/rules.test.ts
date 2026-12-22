@@ -1124,6 +1124,45 @@ rule('702.21a', "ward does not trigger for its controller's own spells", () => {
   ok(game, 0, { type: 'cast', card: 'Perils of the Past', mode: 0, targets: [ship.id] });
   assert.equal(game.stack.length, 1);
 });
+rule(['724.1', '724.3', '724.5'], 'a player who controls another decides for them and sees their hand', () => {
+  const game = newGame();
+  game.controlPlayer(0, 1);
+  until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1 && !x.pending, "the other player's turn");
+  assert.deepEqual(game.puppet, { of: 1, by: 0 });
+  const mine = game.view(0);
+  assert.equal(mine.waitingOn, 0);
+  assert.equal(mine.decision.decidingFor, 1);
+  assert.equal(mine.players[1].hand.length, game.players[1].hand.length);
+  assert.equal(game.view(1).decision, null);
+  assert.equal(game.view(1).waitingOn, 0);
+  rejected(game, 1, { type: 'pass' }, 'not_your_decision');
+  // The land is theirs: it comes from their hand and they control it.
+  const [land] = game.players[1].hand;
+  ok(game, 0, { type: 'play_land', card: land.id });
+  assert.equal(game.battlefield.find((permanent: any) => permanent.card === land)?.ctrl, 1);
+  until(game, x => x.active === 0, 'the turn after');
+  assert.equal(game.puppet, null);
+  assert.equal(game.view(0).players[1].hand, undefined);
+});
+rule('724.1', 'control during a combat phase begins and ends with that phase', () => {
+  const game = newGame();
+  game.controlPlayer(0, 1, 'combat');
+  put(game, 1, 'Bear Cub'); // a creature, so that they are asked for attackers
+  until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1, "the other player's first main phase");
+  assert.equal(game.puppet, null);
+  until(game, x => x.active === 1 && x.pending?.kind === 'attackers', 'their attackers');
+  assert.equal(game.puppet?.by, 0);
+  assert.equal(game.view(0).decision.decidingFor, 1);
+  until(game, x => x.step === 'main2', 'their second main phase');
+  assert.equal(game.puppet, null);
+});
+rule('724.6', 'a player who controls another cannot make them concede', () => {
+  const game = newGame();
+  game.controlPlayer(0, 1);
+  until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1, "the other player's turn");
+  ok(game, 0, { type: 'concede' });
+  assert.equal(game.winner, 1, 'the player who sent it is the one who conceded');
+});
 rule(['704.5g', '120.3e'], 'damage from separate sources in one turn adds up to lethal', () => {
   const game = newGame('Mountain');
   lands(game, 0, 'Mountain', 6);

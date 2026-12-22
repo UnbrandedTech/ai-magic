@@ -95,7 +95,9 @@ function play(games: number, wanted: string[]) {
           result.tooLong += 1;
           break;
         }
-        const seat = game.pending ? game.pending.player : game.prio;
+        // The player the game is asking, or the one who controls them and so answers (see Turns.driver).
+        const asked = game.pending ? game.pending.player : game.prio;
+        const seat = game.driver?.(asked) ?? asked;
         last = botAction(game.view(seat), rng);
         const answer = game.act(seat, last);
         if (!answer.ok) {

@@ -247,6 +247,9 @@ export interface Hooks {
   // of a Boost. Asking the game what that permanent is from inside the hook gives the answer without these hooks.
   // (The older `boost` hook gives power, toughness, keywords, abilities, colours and a name, and none of these.)
   types?: (game: any, source: any, permanent: any) => Partial<Boost> | undefined | false;
+  // The subtypes a card that is not on the battlefield has in addition to its own. `owner` is the card's owner, or
+  // the controller of a spell (see GameState.typed).
+  cardSubs?: (game: any, source: any, cardDef: CardDef, owner: number) => string[] | undefined | false;
   // A mana ability the permanent is given: every entry is one mana it adds when it is tapped for it.
   mana?: (game: any, source: any, permanent: any) => ManaUnit[] | undefined | false;
   block?: (game: any, source: any, attacker: any, blocker: any) => string | null | undefined; // why this block is illegal

@@ -1500,6 +1500,33 @@ function finishCards() {
         ).length > 0 && { kws: ['indestructible'] },
     ),
   );
+  defineCard('Construct a Cosmic Cube', cardDef => {
+    secondDraw(cardDef, makeMode(rest(row(cardDef, 'second card')), [], menaceVillain(), planCounter));
+    const [first, second] = row(cardDef, 'When the').split(/(?<=sacrifice it\.) /);
+    planDone(
+      cardDef,
+      7,
+      makeMode(
+        first,
+        [],
+        fn((game, ctx) => {
+          if (!sacSelf(game, ctx)) return;
+          reflex(
+            game,
+            ctx,
+            makeMode(
+              second,
+              [OPP],
+              fn((inner, innerCtx) => {
+                const them = playerOf(innerCtx.targets[0]);
+                if (them !== undefined) inner.controlPlayer(innerCtx.ctrl, them);
+              }),
+            ),
+          );
+        }),
+      ),
+    );
+  });
   defineCard('Doom Reigns Supreme', cardDef => {
     villainEnters(cardDef, makeMode(row(cardDef, 'Whenever'), [], drain(1), planCounter), false);
     const [first, second] = row(cardDef, 'When the').split(/(?<=sacrifice it\.) /);

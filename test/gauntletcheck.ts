@@ -53,7 +53,9 @@ for (const first of playable) {
         );
         let steps = 0;
         for (; game.winner === null && steps < 20000; steps += 1) {
-          const seat = game.pending ? game.pending.player : game.prio;
+          // The player the game is asking, or the one who controls them and so answers (see Turns.driver).
+          const asked = game.pending ? game.pending.player : game.prio;
+          const seat = game.driver?.(asked) ?? asked;
           last = botAction(game.view(seat), rng);
           if (!game.act(seat, last).ok && !game.act(seat, fallbackAction(last)).ok) {
             result.stuck += 1;

@@ -17,6 +17,7 @@ import {
   creatures,
   defineCard,
   effectsOf,
+  enterRestBottom,
   eot,
   filterOf,
   flag,
@@ -841,11 +842,12 @@ function finishCards() {
           const top = game.players[me].library.splice(0, game.snw(me));
           game.event(`${game.pname(me)} reveals ${names(top)}.`);
           const stay = top.filter((card: any) => isPermanent(def(card.name)));
-          game.bottomRandom(
+          enterRestBottom(
+            game,
             me,
-            top.filter((card: any) => !stay.includes(card)),
+            top,
+            stay.map((card: any) => ({ card, ctrl: me, tapped: true })),
           );
-          game.enterAll(stay.map((card: any) => ({ card, ctrl: me, tapped: true })));
         }),
       ),
     ),

@@ -368,8 +368,31 @@ export class GameState {
 
   // What a spell is: the face it was cast as, or its card.
   spellDef(item: StackItem): CardDef {
-    return def(item.face ?? item.card!.name);
+    return this.typed(def(item.face ?? item.card!.name), item.ctrl);
   }
+
+  // What a card that is not on the battlefield is to the game: its own card, with the subtypes that a `cardSubs`
+  // hook gives it ("creature spells you control and creature cards you own that aren't on the battlefield are the
+  // chosen type as well"). `owner` is the card's owner, or the controller of a spell.
+  // ponytail: asked where the engine itself reads such a card's types, which is casting, the stack and the filters
+  // of searches and targets. A hand-written card that reads def(card.name).subtypes sees the printed card.
+  typed(cardDef: CardDef, owner: number): CardDef {
+    const givers = this.holders('h:cardSubs');
+    if (!givers.size) return cardDef;
+    const more = [...givers]
+      .flatMap(source => this.defOf(source).h?.cardSubs?.(this, source, cardDef, owner) || [])
+      .filter(type => !cardDef.subtypes.includes(type));
+    if (!more.length) return cardDef;
+    const key = `${cardDef.name}+${[...new Set(more)].join(' ')}`;
+    let made = this.typedDefs.get(key);
+    if (!made) {
+      made = { ...cardDef, subtypes: [...new Set([...cardDef.subtypes, ...more])] };
+      this.typedDefs.set(key, made);
+    }
+    return made;
+  }
+
+  protected typedDefs = new Map<string, CardDef>();
 
   defOf(permanent: Perm): CardDef {
     const cardDef = def(permanent.face ?? permanent.as ?? permanent.card.name);
@@ -822,7 +845,7 @@ export class GameState {
   }
 
   protected cardMatches(filter: Filter | undefined, card: Card, face?: string): boolean {
-    const cardDef = def(face ?? card.name);
+    const cardDef = this.typed(def(face ?? card.name), card.owner);
     if (filter?.colors && !filter.colors.some(x => cardDef.colors.includes(x))) return false;
     if (filter?.mvLE !== undefined && cardDef.mv > filter.mvLE) return false;
     if (filter?.mvGE !== undefined && cardDef.mv < filter.mvGE) return false;

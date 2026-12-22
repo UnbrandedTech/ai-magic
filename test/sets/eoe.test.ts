@@ -1372,3 +1372,20 @@ test('Scout for Survivors returns its targets together', () => {
   settle(game);
   assert.deepEqual(seen, [2, 2]);
 });
+
+test("The Dominion Bracelet costs less by its creature's power and gives control of the next turn", () => {
+  const game = newGame();
+  const cub = put(game, 0, 'Bear Cub');
+  const bracelet = put(game, 0, 'The Dominion Bracelet', { attachTo: cub.id });
+  assert.equal(game.power(cub), 3);
+  lands(game, 0, 'Forest', 11);
+  const index = abilityAt(game, cub, 'You control target opponent');
+  rejected(game, 0, { type: 'activate', permanent: cub.id, ability: index, targets: ['P1'] }, 'insufficient_mana');
+  lands(game, 0, 'Forest', 1);
+  ok(game, 0, { type: 'activate', permanent: cub.id, ability: index, targets: ['P1'] });
+  assert.equal(game.battlefield.includes(bracelet), false, 'exiled as a cost');
+  assert.equal(game.players[0].exile.includes(bracelet.card), true);
+  settle(game);
+  until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1, "the opponent's turn");
+  assert.deepEqual(game.puppet, { of: 1, by: 0 });
+});

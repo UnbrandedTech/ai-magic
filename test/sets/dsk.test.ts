@@ -1396,3 +1396,40 @@ test('Awakening Hall returns every creature card together, so each one enters se
     ['Swamp'],
   );
 });
+
+test("The Mindskinner mills an opponent in place of the damage its controller's sources would deal them", () => {
+  const game = newGame('Mountain');
+  const skinner = put(game, 0, 'The Mindskinner');
+  lands(game, 0, 'Mountain', 1);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Shock').id, targets: ['P1'] });
+  settle(game);
+  assert.equal(game.players[1].life, 20);
+  assert.equal(game.players[1].graveyard.length, 2);
+  // Damage to its controller is dealt as usual.
+  lands(game, 1, 'Mountain', 1);
+  combat(game, [skinner]);
+  assert.equal(game.players[1].life, 20);
+  assert.equal(game.players[1].graveyard.length, 12);
+  until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1, "the opponent's turn");
+  ok(game, 1, { type: 'cast', card: hand(game, 1, 'Shock').id, targets: ['P0'] });
+  settle(game);
+  assert.equal(game.players[0].life, 18);
+});
+
+test('Leyline of Transformation gives the chosen type to creatures, creature spells and creature cards', () => {
+  const game = newGame();
+  const leyline = put(game, 0, 'Leyline of Transformation');
+  leyline.note = 'Goblin';
+  const mine = put(game, 0, 'Bear Cub');
+  const theirs = put(game, 1, 'Bear Cub');
+  assert.deepEqual(game.subtypes(mine), ['Bear', 'Goblin']);
+  assert.deepEqual(game.subtypes(theirs), ['Bear']);
+  const held = hand(game, 0, 'Bear Cub');
+  assert.equal(game.cardMatches({ types: ['Goblin'] }, held), true);
+  assert.equal(game.cardMatches({ types: ['Goblin'] }, hand(game, 1, 'Bear Cub')), false);
+  assert.equal(game.cardMatches({ types: ['Goblin'] }, hand(game, 0, 'Shock')), false, 'not a creature card');
+  lands(game, 0, 'Forest', 2);
+  ok(game, 0, { type: 'cast', card: held.id });
+  assert.equal(game.spellDef(game.stack.at(-1)).subtypes.includes('Goblin'), true);
+  assert.equal(game.players[0].stats['cast:Goblin'], 1);
+});

@@ -1,6 +1,6 @@
 // The hand-written cards of this set and the plugin that describes it. See kit.ts for the shared pieces.
 import type { Boost, CardDef, Effect, Mode, TargetSpec } from '../cards.ts';
-import { def, parseCost, TOKENS, tokenName } from '../cards.ts';
+import { CARDS, def, parseCost, TOKENS, tokenName } from '../cards.ts';
 import { COMBAT_STEPS } from '../engine/types.ts';
 import { crew, withCrew } from '../mechanics/crew.ts';
 import { FACE_DOWN, hiddenDef, isFaceDown, manifestDread, turnUp } from '../mechanics/disguise.ts';
@@ -3714,6 +3714,27 @@ function finishCards() {
         game.players[source.ctrl].life >= startingLife + 7 && { p: 2, t: 2 },
     );
   });
+  leyline('Leyline of Transformation', cardDef => {
+    // The creature types among the loaded creature cards and tokens, without the artifact, enchantment and land
+    // types some of them also have, which are not creature types (CR 205.3m).
+    const other = new Set(
+      'Aura Blood Clue Equipment Food Map Room Saga Treasure Vehicle Plains Island Swamp Mountain Forest'.split(' '),
+    );
+    const types = () =>
+      [
+        ...new Set(
+          [...Object.values(CARDS), ...Object.values(TOKENS)]
+            .filter(each => each.types.includes('creature') && !each.subtypes.includes('//'))
+            .flatMap(each => each.subtypes)
+            .filter(type => /^[A-Z]/.test(type) && !other.has(type)),
+        ),
+      ].sort();
+    noteAsEnters(cardDef, 'Choose a creature type.', types);
+    hooks(cardDef).types = (game, source, permanent) =>
+      permanent.ctrl === source.ctrl && !!source.note && game.isCreature(permanent) && { add: [source.note] };
+    hooks(cardDef).cardSubs = (_game, source, held, owner) =>
+      owner === source.ctrl && !!source.note && held.types.includes('creature') && [source.note];
+  });
   leyline('Leyline of the Void', cardDef => {
     // A token is not a card, so it still dies.
     hooks(cardDef).graveyard = (_game, source, card, permanent) =>
@@ -4229,6 +4250,16 @@ function finishCards() {
     );
   });
 
+  defineCard('The Mindskinner', cardDef => {
+    cardDef.keywords.push("can't be blocked");
+    // The damage is prevented (CR 615), so nothing is milled when damage cannot be prevented.
+    hooks(cardDef).damage = (game, source, event) => {
+      const theirs = event.player !== undefined && event.player !== source.ctrl;
+      if (event.ctrl !== source.ctrl || !theirs || event.unpreventable || event.n <= 0) return event.n;
+      mill(game, event.player, event.n);
+      return 0;
+    };
+  });
   defineCard('The Rollercrusher Ride', cardDef => {
     // ponytail: replacement effects apply in battlefield order (see Zones.hit), not in the order the affected player
     // would choose (CR 616.1).

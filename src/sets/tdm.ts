@@ -21,6 +21,7 @@ import {
   creatures,
   defineCard,
   divided,
+  enterRestBottom,
   eot,
   flag,
   fn,
@@ -683,13 +684,13 @@ function finishCards() {
             }),
             0,
             2,
-            (cards: any[]) => {
-              game.bottomRandom(
+            (cards: any[]) =>
+              enterRestBottom(
+                game,
                 ctx.ctrl,
-                top.filter((card: any) => !cards.includes(card)),
-              );
-              game.enterAll(cards.map(card => ({ card, ctrl: ctx.ctrl })));
-            },
+                top,
+                cards.map(card => ({ card, ctrl: ctx.ctrl })),
+              ),
           );
         }),
       ),

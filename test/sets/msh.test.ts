@@ -386,7 +386,8 @@ test('Cosmic Cube offers the other cards again when the chosen one cannot be cas
   put(game, 0, 'Cosmic Cube');
   const thing = put(game, 0, 'The Thing, Ben Grimm');
   const { library } = game.players[0];
-  const unsupported = game.newCard('Construct a Cosmic Cube', 0);
+  // Nothing on the stack is a spell, so this one has no target and cannot be cast.
+  const unsupported = game.newCard('Essence Scatter', 0);
   const strike = game.newCard('Lightning Strike', 0);
   library.unshift(unsupported, strike);
   until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
@@ -1471,4 +1472,19 @@ test('Speedball may leave a target that is no longer legal and still choose anot
   until(game, x => x.pending?.kind === 'targets', 'the choice of new targets');
   ok(game, 1, { type: 'choose_targets', targets: [speedball.id] });
   assert.deepEqual(item.targets, [speedball.id]);
+});
+
+test('Construct a Cosmic Cube is sacrificed at its seventh plan counter and gives control of the next turn', () => {
+  const game = newGame('Swamp', 'Swamp');
+  const plan = put(game, 0, 'Construct a Cosmic Cube');
+  plan.counters.plan = 6;
+  game.draw(0, 1);
+  settle(game);
+  assert.equal(plan.counters.plan, 6, 'the first card drawn in the turn does nothing');
+  game.draw(0, 1);
+  settle(game);
+  assert.equal(named(game, 'Villain').length, 1);
+  assert.equal(game.battlefield.includes(plan), false);
+  until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1, "the opponent's turn");
+  assert.deepEqual(game.puppet, { of: 1, by: 0 });
 });

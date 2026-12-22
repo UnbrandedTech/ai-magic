@@ -212,7 +212,8 @@ export class Actions extends Effects {
     ) {
       throw err('timing', `${card.name} can be cast only during your own main phase while the stack is empty.`);
     }
-    return { d: cardDef, cost: cardDef.cost, modes: this.spellModes(cardDef) };
+    // The spell with the subtypes an effect gives it (see typed()), for everything that asks what is being cast.
+    return { d: this.typed(cardDef, playerIndex), cost: cardDef.cost, modes: this.spellModes(cardDef) };
   }
 
   // The modes of a spell its caster may choose right now: a mode's `ok` is asked as the spell is cast, as "if there are

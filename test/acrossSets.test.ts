@@ -380,6 +380,8 @@ test('an Aura that has nothing to enchant stays where it was, and nobody is told
   chooseIds(dug, [aura.id]);
   resolveAll(dug);
   assert.equal(zoneOf(dug, aura), 'library');
+  // It is one of "the rest", which goes on the bottom: the seven cards looked at end up below the 27 never seen.
+  assert.equal(dug.players[0].library.indexOf(aura) >= 27, true);
 
   const held = newGame();
   const secret = hand(held, 0, 'Pacifism');

@@ -2,6 +2,7 @@
 import type { Activated, CardDef, Effect, Mode, TargetSpec, Trigger } from '../cards.ts';
 import { def, parseCost } from '../cards.ts';
 import { faces } from '../mechanics/faces.ts';
+import { GRANTED, grantedAbilities } from '../mechanics/grantedAbilities.ts';
 import { station } from '../mechanics/station.ts';
 import { voidActive } from '../mechanics/void.ts';
 import { givesWarp, isWarpedInExile, warp, wasWarped, withWarp } from '../mechanics/warp.ts';
@@ -3369,6 +3370,45 @@ function finishCards() {
         ? game.toughness(creature)
         : undefined;
   });
+
+  // ------------------------------------------------------------------ control of another player
+
+  card('The Dominion Bracelet', cardDef => {
+    const line = row(cardDef, 'Equipped creature');
+    const inner = line.slice(line.indexOf('"') + 1, line.lastIndexOf('"'));
+    boost(cardDef, (_game, source, permanent) => permanent.id === source.attached && { p: 1, t: 1 });
+    // ponytail: with two Bracelets on one creature either ability exiles the first, which costs the same.
+    const worn = (game: G, permanent: any) =>
+      game.battlefield.find((other: any) => other.attached === permanent.id && game.defOf(other).name === cardDef.name);
+    GRANTED.set(cardDef.name, [
+      {
+        cost: {
+          mana: parseCost('{15}'),
+          less: 'selfPower',
+          extra: {
+            can: (game, permanent) => !!worn(game, permanent),
+            pay: (game, permanent, _playerIndex, _paid, next) => {
+              const bracelet = worn(game, permanent);
+              if (bracelet) game.leave(bracelet, 'exile');
+              next();
+            },
+          },
+        },
+        sorcery: true,
+        text: inner,
+        modes: [
+          makeMode(
+            after(inner),
+            [OPP],
+            fn((game, ctx) => {
+              const them = playerOf(ctx.targets[0]);
+              if (them !== undefined) game.controlPlayer(ctx.ctrl, them);
+            }),
+          ),
+        ],
+      },
+    ]);
+  });
 }
 
 export const eoe: SetPlugin = {
@@ -3376,6 +3416,6 @@ export const eoe: SetPlugin = {
   name: 'Edge of Eternities',
   requires: ['standard'],
   data: false,
-  mechanics: [faces, station, warp],
+  mechanics: [faces, grantedAbilities, station, warp],
   cards: finishCards,
 };

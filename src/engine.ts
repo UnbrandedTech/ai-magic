@@ -81,7 +81,11 @@ export class Game extends Turns {
     return { ok: entry.ok!, code: entry.code, rule: entry.rule, error: entry.error };
   }
 
-  protected dispatch(playerIndex: number, action: any) {
+  // `seat` is the player who sent the action. A player who controls another (CR 724) answers that player's decisions
+  // and uses their priority, so the action is carried out as the controlled player; conceding and the stops a
+  // player has set stay their own (CR 724.6).
+  protected dispatch(seat: number, action: any) {
+    let playerIndex = seat;
     if (action.type === 'concede') {
       this.event(`${this.pname(playerIndex)} concedes.`);
       this.winner = 1 - playerIndex;
@@ -98,6 +102,13 @@ export class Game extends Turns {
       }
       this.players[playerIndex].stops = [...new Set(steps)];
       return;
+    }
+    const waiting = this.pending ? this.pending.player : this.prio;
+    if (waiting !== null && this.driver(waiting) !== waiting) {
+      if (seat === waiting) {
+        throw err('not_your_decision', `${this.pname(this.driver(waiting))} controls you and makes this decision.`);
+      }
+      playerIndex = waiting;
     }
     if (this.pending) {
       const pend = this.pending;
@@ -213,7 +224,8 @@ export class Game extends Turns {
   // Whether the seat may see the card a face-down permanent is: its controller may (CR 708.5), and so may a player
   // who controls a permanent with the "seeFaceDown" flag, for a card that lets its controller look at them all.
   protected seesFaceDown(seat: number | null, permanent: Perm) {
-    return seat === null || seat === permanent.ctrl || this.has(seat, 'seeFaceDown') > 0;
+    const ward = this.puppet?.by === seat ? this.puppet.of : seat;
+    return seat === null || [seat, ward].includes(permanent.ctrl) || this.has(seat, 'seeFaceDown') > 0;
   }
 
   protected permView(permanent: Perm, spectator = false, seat: number | null = null) {
@@ -252,9 +264,14 @@ export class Game extends Turns {
   // seat = null gives the spectator view with both hands visible.
   view(seat: number | null) {
     const names = new Set<string>();
+    // CR 724.3: a player who controls another sees everything that player may see.
+    const ward = seat !== null && this.puppet?.by === seat ? this.puppet.of : null;
+    const eyes = (i: number) => seat === null || seat === i || ward === i;
     const cards = (list: Card[]): { id?: string; name: string; faceDown?: boolean }[] =>
       list.map(card => {
-        if (!this.sees(seat, card)) return { name: 'face-down card', faceDown: true };
+        if (!this.sees(seat, card) && !(ward !== null && this.sees(ward, card))) {
+          return { name: 'face-down card', faceDown: true };
+        }
         names.add(card.name);
         return { id: card.id, name: def(card.name).name, ...(this.hidden.has(card) && { faceDown: true }) };
       });
@@ -278,7 +295,7 @@ export class Game extends Turns {
               .sort()
               .map(([name, count]) => ({ name, count }))
           : undefined,
-      hand: seat === null || seat === i ? cards(player.hand) : undefined,
+      hand: eyes(i) ? cards(player.hand) : undefined,
       // Your sideboard: the cards you own outside the game, which a few cards can fetch.
       sideboard: (seat === null || seat === i) && player.side.length ? [...player.side].sort() : undefined,
       // CR 402.2: the most cards the player may keep at their cleanup step, or "none" with no maximum hand size.
@@ -287,7 +304,7 @@ export class Game extends Turns {
       // Shown only to a player whose own card lets them look at the top card of their library.
       // Or one of their permanents has that ability from another card (see the `abilitiesOf` hook).
       libraryTop:
-        seat === i &&
+        (seat === i || ward === i) &&
         (this.has(i, 'lookTop') ||
           this.battlefield.some(
             permanent =>
@@ -308,13 +325,17 @@ export class Game extends Turns {
       else names.add(item.card.name);
     }
     let decision: any = null;
-    let waitingOn = this.pending ? this.pending.player : this.prio;
-    if (this.winner !== null) waitingOn = null;
-    if (seat !== null && waitingOn === seat) {
+    // `asked` is the player the game is asking, and `waitingOn` the one who answers: the player who controls them
+    // if there is one. `decidingFor` tells that player whose decision it is.
+    let asked = this.pending ? this.pending.player : this.prio;
+    if (this.winner !== null) asked = null;
+    const waitingOn = asked === null ? null : this.driver(asked);
+    if (seat !== null && asked !== null && waitingOn === seat) {
+      const theirs = asked === seat ? '' : `You control ${this.pname(asked)} and decide for them. `;
       decision = this.pending
         ? {
             answerWith: ACTION_FOR[this.pending.kind],
-            prompt: this.pending.prompt,
+            prompt: theirs + this.pending.prompt,
             options: this.pending.options,
             min: this.pending.min,
             max: this.pending.max,
@@ -322,9 +343,13 @@ export class Game extends Turns {
           }
         : {
             answerWith: 'pass, play_land, cast, activate, cycle, to_combat or end_turn',
-            prompt: `You have priority in the ${this.step} step. ${this.passHint(seat)}`,
-            ...this.legal(seat),
+            prompt:
+              asked === seat
+                ? `You have priority in the ${this.step} step. ${this.passHint(seat)}`
+                : `${theirs}${this.pname(asked)} has priority in the ${this.step} step, and a pass is theirs.`,
+            ...this.legal(asked),
           };
+      if (asked !== seat) decision.decidingFor = asked;
     }
     return {
       gameId: this.id,

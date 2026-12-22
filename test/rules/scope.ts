@@ -94,7 +94,6 @@ export const OUT_OF_SCOPE: Record<string, string> = {
     '612',
     '705',
     '706',
-    '724',
     '725',
     '726',
     '727',

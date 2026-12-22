@@ -233,9 +233,39 @@ export class Turns extends Combat {
     this.enterStep();
   }
 
+  // CR 724: one player controlling another. While `puppet` is set, `by` makes every choice and decision that `of`
+  // would make and sees what they see (see Game.dispatch and Game.view). `of` is still the player whose turn it is,
+  // and what is paid comes from their own resources. `combat` marks control that lasts one combat phase only.
+  puppet: { of: number; by: number; combat?: boolean } | null = null;
+
+  protected controls: { of: number; by: number; combat?: boolean }[] = [];
+
+  // "You control target player during their next turn", or during their next combat phase. A later effect of the
+  // same length replaces an earlier one that has not begun.
+  controlPlayer(ctrl: number, of: number, span: 'turn' | 'combat' = 'turn') {
+    const combat = span === 'combat';
+    this.controls = this.controls.filter(control => control.of !== of || !!control.combat !== combat);
+    if (ctrl !== of) this.controls.push({ of, by: ctrl, ...(combat && { combat }) });
+  }
+
+  // The player who decides for this one right now.
+  driver(playerIndex: number) {
+    return this.puppet?.of === playerIndex ? this.puppet.by : playerIndex;
+  }
+
+  protected beginControl(of: number, combat: boolean) {
+    const found = this.controls.find(control => control.of === of && !!control.combat === combat);
+    if (!found) return;
+    this.controls = this.controls.filter(control => control !== found);
+    this.puppet = found;
+    this.event(`${this.pname(found.by)} controls ${this.pname(of)} during this ${combat ? 'combat phase' : 'turn'}.`);
+  }
+
   protected startTurn(playerIndex: number) {
     this.turn += 1;
     this.active = playerIndex;
+    this.puppet = null;
+    this.beginControl(playerIndex, false);
     this.players[playerIndex].turns = (this.players[playerIndex].turns ?? 0) + 1;
     for (const player of this.players) {
       player.last = player.stats;
@@ -359,6 +389,9 @@ export class Turns extends Combat {
   protected enterStep() {
     const playerIndex = this.active;
     const player = this.players[playerIndex];
+    // Control for a combat phase begins with the phase and is over once a step outside it begins.
+    if (this.puppet?.combat && (this.step === 'beginCombat' || !COMBAT_STEPS.includes(this.step))) this.puppet = null;
+    if (this.step === 'beginCombat' && !this.puppet) this.beginControl(playerIndex, true);
     this.prio = playerIndex;
     this.passes = 0;
     switch (this.step) {

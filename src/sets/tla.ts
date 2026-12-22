@@ -3842,6 +3842,21 @@ function finishCards() {
     if (game.resolving) game.resolving.exileAfter = true;
   });
 
+  defineCard('Secret of Bloodbending', cardDef => {
+    spellWaterbend(cardDef, 10, true);
+    whole(
+      cardDef,
+      [OPP],
+      [
+        fn((game, ctx) => {
+          const them = ctx.targets[0]?.match(/^P([01])$/);
+          if (them) game.controlPlayer(ctx.ctrl, +them[1], ctx.kicked ? 'turn' : 'combat');
+        }),
+        EXILE_ITSELF,
+      ],
+      1,
+    );
+  });
   defineCard('Wolfbat', cardDef => {
     const line = row(cardDef, 'second');
     fromGraveyard(
