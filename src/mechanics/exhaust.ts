@@ -44,8 +44,11 @@ export const exhaust = (
           Object.assign(permanent.used, { [key]: 1 });
           game.bump(playerIndex, 'exhausted');
           game.emit('exhaust', { player: playerIndex, perm: permanent });
-          if (extra) extra.pay(game, permanent, playerIndex, paid, next);
-          else next();
+          if (extra) {
+            extra.pay(game, permanent, playerIndex, paid, next);
+          } else {
+            next();
+          }
         },
       },
     },

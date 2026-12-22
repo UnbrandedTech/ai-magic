@@ -14,10 +14,14 @@ export const meldPair = (back: string, ...fronts: string[]) => {
 export const meld = (game: Game, pair: Perm[], back: string, ctrl: number): Perm | undefined => {
   const engine: any = game;
   const own = (permanent: Perm) => engine.here(permanent) && !permanent.token && permanent.card.owner === ctrl;
-  if (!pair.every(own)) return undefined;
+  if (!pair.every(own)) {
+    return undefined;
+  }
   const cards: Card[] = pair.map(permanent => permanent.card);
   for (const permanent of pair) engine.leave(permanent, 'exile');
-  if (!cards.every(card => engine.players[ctrl].exile.includes(card))) return undefined;
+  if (!cards.every(card => engine.players[ctrl].exile.includes(card))) {
+    return undefined;
+  }
   for (const card of cards) engine.take(card);
   const melded: Perm = engine.enter(cards[0], ctrl, { face: back, asked: true });
   melded.melded = cards.slice(1);

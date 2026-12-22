@@ -38,20 +38,30 @@ interface Build {
 }
 const num = (raw: unknown, build?: Build): any => {
   const text = String(raw).trim();
-  if (/^X\b/.test(text)) return build?.x ?? decline('X without a definition');
+  if (/^X\b/.test(text)) {
+    return build?.x ?? decline('X without a definition');
+  }
   const found = /^(\d+|an?|one|two|three|four|five|six|seven)\b/i.exec(text);
   return found ? (NUM[found[1].toLowerCase()] ?? +found[1]) : decline(`amount "${raw}"`);
 };
 // Where a searched-for card ends up, in the engine's words.
 const searchDestination = (destination: string): 'hand' | 'bf' => {
-  if (/hand$/.test(destination)) return 'hand';
-  if (destination === 'onto the battlefield tapped') return 'bf';
+  if (/hand$/.test(destination)) {
+    return 'hand';
+  }
+  if (destination === 'onto the battlefield tapped') {
+    return 'bf';
+  }
   return decline(`search to "${destination}"`);
 };
 // How long a card exiled from the top of the library stays playable: `next` is the sentence that grants it.
 const playableUntil = (next: any, playEffect: any): 'next' | 'turn' => {
-  if (next.condition === 'Until the end of your next turn') return 'next';
-  if (playEffect.duration?.text === 'this turn') return 'turn';
+  if (next.condition === 'Until the end of your next turn') {
+    return 'next';
+  }
+  if (playEffect.duration?.text === 'this turn') {
+    return 'turn';
+  }
   return decline(`play "${next.raw}"`);
 };
 const sentencesOf = (body: any) => {
@@ -64,17 +74,26 @@ function filterOf(phrase: any): Filter {
   const filter: Filter = {};
   const groups: string[][] = phrase.typeGroups ?? [phrase.types ?? []];
   // [[artifact],[creature]] reads "artifact or creature"; [[artifact, creature]] reads "artifact creature".
-  if (groups.some(group => group.length !== 1)) decline(`combined types "${phrase.raw}"`);
+  if (groups.some(group => group.length !== 1)) {
+    decline(`combined types "${phrase.raw}"`);
+  }
   // "creature or Vehicle" arrives as a type and a subtype with nothing to say they are alternatives.
-  if (phrase.subtypes?.length && / or /.test(phrase.raw ?? '')) decline(`a type or a subtype "${phrase.raw}"`);
+  if (phrase.subtypes?.length && / or /.test(phrase.raw ?? '')) {
+    decline(`a type or a subtype "${phrase.raw}"`);
+  }
   filter.types = (phrase.subtypes?.length ? phrase.subtypes : groups.flat()) as string[];
-  if (!filter.types.length) decline('noun phrase without types');
-  if (/^another\b/.test(phrase.determiner ?? '')) filter.other = true;
+  if (!filter.types.length) {
+    decline('noun phrase without types');
+  }
+  if (/^another\b/.test(phrase.determiner ?? '')) {
+    filter.other = true;
+  }
   for (const modifier of phrase.modifiers ?? []) {
     const k = kind(modifier);
     const n = Number.parseInt(modifier.comparison ?? '', 10);
-    if (k === 'ControllerModifier' && modifier.controller === 'you control') filter.ctrl = 'you';
-    else if (
+    if (k === 'ControllerModifier' && modifier.controller === 'you control') {
+      filter.ctrl = 'you';
+    } else if (
       k === 'ControllerModifier' &&
       /^(an opponent|you don't|your opponents) controls?$/.test(modifier.controller)
     ) {
@@ -103,17 +122,24 @@ function filterOf(phrase: any): Filter {
     filter.or = filter.types.map((type, i) => ({ types: [type], ...(i === filter.types!.length - 1 && tail) }));
   }
   for (const x of phrase.exclusions ?? []) {
-    if (x.word === 'token') filter.nontoken = true;
-    else filter.not = [...(filter.not ?? []), x.word];
+    if (x.word === 'token') {
+      filter.nontoken = true;
+    } else {
+      filter.not = [...(filter.not ?? []), x.word];
+    }
   }
   for (const qualifier of phrase.qualifiers ?? []) {
     if (qualifier === 'attacking' || qualifier === 'blocking' || qualifier === 'tapped') {
       filter[qualifier as 'attacking'] = true;
-    } else decline(`qualifier "${qualifier}"`);
+    } else {
+      decline(`qualifier "${qualifier}"`);
+    }
   }
   for (const k of ['adjectives', 'colors', 'statuses', 'withClause']) {
     const value = phrase[k];
-    if (value && (!Array.isArray(value) || value.length)) decline(`noun phrase ${k} "${phrase.raw}"`);
+    if (value && (!Array.isArray(value) || value.length)) {
+      decline(`noun phrase ${k} "${phrase.raw}"`);
+    }
   }
   return filter;
 }
@@ -125,19 +151,24 @@ const gyZone = (phrase: any) =>
 // Where an effect points: this permanent, what it is attached to, or a target slot (new, or the one "it" refers to).
 function objectOf(list: any, build: Build): Ref {
   const permanents = list?.phrases ?? (list ? [list] : []);
-  if (permanents.length !== 1) return decline(`object list of ${permanents.length} "${list?.raw}"`);
+  if (permanents.length !== 1) {
+    return decline(`object list of ${permanents.length} "${list?.raw}"`);
+  }
   const phrase = permanents[0];
   const slot = (spec: TargetSpec): Ref => {
     build.targets.push(spec);
     build.last = build.targets.length - 1;
     return build.last;
   };
-  if (kind(phrase) === 'SelfReference') build.last = 'self';
-  else if (kind(phrase) === 'AttachedReference') build.last = 'attached';
-  else if (kind(phrase) === 'BackReference' && phrase.reference === 'it') {
+  if (kind(phrase) === 'SelfReference') {
+    build.last = 'self';
+  } else if (kind(phrase) === 'AttachedReference') {
+    build.last = 'attached';
+  } else if (kind(phrase) === 'BackReference' && phrase.reference === 'it') {
     return build.last ?? decline('"it" with nothing before it');
-  } else if (kind(phrase) === 'AnyTarget') return slot({ zone: 'any' });
-  else if (kind(phrase) === 'PlayerPhrase' && /^target (player|opponent)$/.test(phrase.player)) {
+  } else if (kind(phrase) === 'AnyTarget') {
+    return slot({ zone: 'any' });
+  } else if (kind(phrase) === 'PlayerPhrase' && /^target (player|opponent)$/.test(phrase.player)) {
     return slot({ zone: phrase.player === 'target player' ? 'player' : 'opp' });
   } else if (
     kind(phrase) === 'NounPhrase' &&
@@ -146,11 +177,19 @@ function objectOf(list: any, build: Build): Ref {
   ) {
     const optional = /^up to/.test(phrase.determiner);
     const zone = (phrase.modifiers ?? []).find((modifier: any) => kind(modifier) === 'ZoneModifier');
-    if (phrase.types?.join() === 'spell' && !zone) return slot({ zone: 'stack', filter: {} });
-    if (!zone) return slot({ zone: 'bf', filter: filterOf(phrase), optional });
-    if (zone.zoneName !== 'graveyard') return decline(`zone "${zone.zoneName}"`);
+    if (phrase.types?.join() === 'spell' && !zone) {
+      return slot({ zone: 'stack', filter: {} });
+    }
+    if (!zone) {
+      return slot({ zone: 'bf', filter: filterOf(phrase), optional });
+    }
+    if (zone.zoneName !== 'graveyard') {
+      return decline(`zone "${zone.zoneName}"`);
+    }
     // "artifact, instant, or sorcery card" arrives split between types and qualifiers.
-    if (phrase.subtypes?.length && / or /.test(phrase.raw ?? '')) decline(`a type or a subtype "${phrase.raw}"`);
+    if (phrase.subtypes?.length && / or /.test(phrase.raw ?? '')) {
+      decline(`a type or a subtype "${phrase.raw}"`);
+    }
     const named = phrase.subtypes?.length ? phrase.subtypes : [...(phrase.types ?? []), ...(phrase.qualifiers ?? [])];
     const types = named.filter((type: string) => type !== 'card');
     if (types.some((type: string) => /legendary|planeswalker/.test(type)) || / with /.test(phrase.raw ?? '')) {
@@ -162,15 +201,23 @@ function objectOf(list: any, build: Build): Ref {
       ...(types.length && { filter: { types } }),
       optional,
     });
-  } else return decline(`object ${kind(phrase)} "${phrase.raw}"`);
+  } else {
+    return decline(`object ${kind(phrase)} "${phrase.raw}"`);
+  }
   return build.last;
 }
 const isYou = (sentence: any) => sentence == null || sentence === '~' || sentence.player === 'you';
 // "you", "each opponent" or "target player" as the fields our effects use.
 function playerOf(sentence: any, build: Build): Partial<Effect> {
-  if (isYou(sentence)) return {};
-  if (sentence.player === 'each opponent') return { each: 'opp' };
-  if (sentence.player === 'each player') return { each: 'all' };
+  if (isYou(sentence)) {
+    return {};
+  }
+  if (sentence.player === 'each opponent') {
+    return { each: 'opp' };
+  }
+  if (sentence.player === 'each player') {
+    return { each: 'all' };
+  }
   if (/^target (player|opponent)$/.test(sentence.player)) {
     // "Target player draws two cards and loses 2 life" names one player for both halves of the sentence.
     const prev = build.subj;
@@ -193,14 +240,20 @@ function pump(effect: any, build: Build, power: any, toughness: any, kws: string
     }
     const mine =
       !sentence.determiner && sentence.modifiers?.length === 1 && sentence.modifiers[0].controller === 'you control';
-    if (!mine || !['creature', 'artifact,creature'].includes(types)) return decline(`group "${sentence.raw}"`);
+    if (!mine || !['creature', 'artifact,creature'].includes(types)) {
+      return decline(`group "${sentence.raw}"`);
+    }
     return { op: 'pump', team: true, artifactOnly: types !== 'creature', p: power, tt: toughness, kws };
   }
   return { op: 'pump', t: objectOf(sentence, build), p: power, tt: toughness, kws };
 }
 const signed = (x: any, build: Build) => {
-  if (!x) return 0;
-  if (typeof x.magnitude === 'number') return (x.sign === '-' ? -1 : 1) * x.magnitude;
+  if (!x) {
+    return 0;
+  }
+  if (typeof x.magnitude === 'number') {
+    return (x.sign === '-' ? -1 : 1) * x.magnitude;
+  }
   return (x.sign === '-' ? '-' : '') + num(x.magnitude, build);
 };
 const CANT: Record<string, string> = { block: "can't block", 'be blocked': "can't be blocked" };
@@ -251,7 +304,9 @@ const EFFECTS: Record<string, (effect: any, build: Build) => Effect> = {
       : decline(`put "${effect.raw}"`);
   },
   CounterEffect: (effect, build) => {
-    if (!/counter target spell/i.test(effect.raw)) decline('counter with a kind of spell');
+    if (!/counter target spell/i.test(effect.raw)) {
+      decline('counter with a kind of spell');
+    }
     const unless =
       effect.unless == null
         ? undefined
@@ -274,7 +329,9 @@ const EFFECTS: Record<string, (effect: any, build: Build) => Effect> = {
   SacrificeEffect: (effect, build) => {
     const each =
       playerOf(effect.subject, build).each ?? decline('sacrifice that is not "each player" or "each opponent"');
-    if (effect.objects?.phrases?.length !== 1) return decline('sacrifice of several things');
+    if (effect.objects?.phrases?.length !== 1) {
+      return decline('sacrifice of several things');
+    }
     return { op: 'sacrifice', each, filter: filterOf(effect.objects.phrases[0]) };
   },
   SearchLibraryEffect: effect => {
@@ -296,11 +353,15 @@ const EFFECTS: Record<string, (effect: any, build: Build) => Effect> = {
   DamageEffect: (effect, build) => {
     const n = num(effect.amountText, build);
     const to = effect.targets?.phrases ?? [];
-    if (effect.targets?.raw === 'each creature and each player') return { op: 'damageAll', n, opp: false };
+    if (effect.targets?.raw === 'each creature and each player') {
+      return { op: 'damageAll', n, opp: false };
+    }
     if (effect.targets?.raw === 'each opponent and each creature your opponents control') {
       return { op: 'damageAll', n, opp: true };
     }
-    if (to.length !== 1) return decline('damage to several things');
+    if (to.length !== 1) {
+      return decline('damage to several things');
+    }
     if (kind(to[0]) === 'PlayerPhrase' && !/^target/.test(to[0].player)) {
       return { op: 'damage', n, ...playerOf(to[0], build) };
     }
@@ -308,7 +369,9 @@ const EFFECTS: Record<string, (effect: any, build: Build) => Effect> = {
   },
   PutCountersEffect: (effect, build) => {
     const qualifier = effect.quantities?.[0];
-    if (effect.quantities?.length !== 1 || qualifier.kinds?.length !== 1) return decline('several kinds of counter');
+    if (effect.quantities?.length !== 1 || qualifier.kinds?.length !== 1) {
+      return decline('several kinds of counter');
+    }
     const n = typeof qualifier.amount?.value === 'number' ? qualifier.amount.value : num(qualifier.amount?.raw, build);
     const phrase = effect.objects?.phrases?.[0];
     if (kind(phrase) === 'NounPhrase' && phrase.determiner === 'each') {
@@ -344,14 +407,24 @@ const EFFECTS: Record<string, (effect: any, build: Build) => Effect> = {
   CreateTokenEffect: effect => {
     const made =
       helpers.script(`Create ${effect.description}.`)?.effects[0] ?? decline(`token "${effect.description}"`);
-    if (effect.subject?.player === 'its controller') return { ...made, theirs: true };
+    if (effect.subject?.player === 'its controller') {
+      return { ...made, theirs: true };
+    }
     return isYou(effect.subject) ? made : decline(`token for ${effect.subject.player}`);
   },
   KeywordActionEffect: (effect, build) => {
-    if (['surveil', 'scry'].includes(effect.action)) return { op: effect.action, n: num(effect.amountText, build) };
-    if (effect.action !== 'investigate') return decline(`keyword action ${effect.action}`);
-    if (effect.raw === 'Investigate twice') return { op: 'token', n: 2, token: 'Clue' };
-    if (effect.raw === 'Investigate') return { op: 'token', n: 1, token: 'Clue' };
+    if (['surveil', 'scry'].includes(effect.action)) {
+      return { op: effect.action, n: num(effect.amountText, build) };
+    }
+    if (effect.action !== 'investigate') {
+      return decline(`keyword action ${effect.action}`);
+    }
+    if (effect.raw === 'Investigate twice') {
+      return { op: 'token', n: 2, token: 'Clue' };
+    }
+    if (effect.raw === 'Investigate') {
+      return { op: 'token', n: 1, token: 'Clue' };
+    }
     return decline(`"${effect.raw}"`);
   },
 };
@@ -363,8 +436,12 @@ function run(effects: any[], build: Build) {
   for (const effect of effects) {
     const k = kind(effect);
     // "you may search" is how every search is worded; the engine lets a search fail to find.
-    if ((effect.isOptional && k !== 'SearchLibraryEffect') || effect.isAlternative) decline(`optional ${k}`);
-    if (effect.duration && !['ModifyPTEffect', 'GrantEffect'].includes(k)) decline(`${k} with a duration`);
+    if ((effect.isOptional && k !== 'SearchLibraryEffect') || effect.isAlternative) {
+      decline(`optional ${k}`);
+    }
+    if (effect.duration && !['ModifyPTEffect', 'GrantEffect'].includes(k)) {
+      decline(`${k} with a duration`);
+    }
     const prev = build.effects.length > from ? build.effects.at(-1) : undefined;
     // "gets +1/+0 until end of turn and can't be blocked this turn" is one pump.
     if (k === 'CantEffect' && prev?.op === 'pump' && effect.subject === effects[effects.indexOf(effect) - 1]?.subject) {
@@ -373,9 +450,13 @@ function run(effects: any[], build: Build) {
     }
     const built = (EFFECTS[k] ?? (() => decline(k)))(effect, build);
     // "tap it and put a stun counter on it" is the engine's stun; the tap is part of it.
-    if (built.op === 'stun' && prev?.op === 'tap' && prev.t === built.t) build.effects.pop();
+    if (built.op === 'stun' && prev?.op === 'tap' && prev.t === built.t) {
+      build.effects.pop();
+    }
     build.effects.push(built);
-    if (built.op === 'token') build.last = 'made'; // "it" is now the token
+    if (built.op === 'token') {
+      build.last = 'made'; // "it" is now the token
+    }
   }
 }
 
@@ -389,10 +470,13 @@ function ifDo(sentence: any, next: any, build: Build): Effect {
       cost.sac = filterOf(phrase);
     } else if (kind(effect) === 'DiscardEffect' && isYou(effect.subject) && effect.amount?.value === 1) {
       cost.discard = true;
-    } else if (kind(effect) === 'PayManaEffect') cost.mana = helpers.parseCost(effect.raw.replace(/^pay /, ''));
-    else if (kind(effect) === 'ExileEffect' && effect.objects?.raw === 'a card from your graveyard') {
+    } else if (kind(effect) === 'PayManaEffect') {
+      cost.mana = helpers.parseCost(effect.raw.replace(/^pay /, ''));
+    } else if (kind(effect) === 'ExileEffect' && effect.objects?.raw === 'a card from your graveyard') {
       cost.exileGy = true;
-    } else decline(`price ${kind(effect)} "${effect.raw}"`);
+    } else {
+      decline(`price ${kind(effect)} "${effect.raw}"`);
+    }
   }
   // CR 603.12: only "when you do" is a reflexive trigger. The targets of "if you do" are the ability's own, chosen
   // as it is put on the stack (CR 603.3d), so they go in the mode's slots.
@@ -428,11 +512,17 @@ function modeOf(body: any, text: string): Mode & { sorcery?: boolean; once?: boo
       ) {
         decline(`restriction "${sentence.text}"`);
       }
-      if (/sorcery/.test(sentence.text)) flags.sorcery = true;
-      if (/once each turn/.test(sentence.text)) flags.once = true;
+      if (/sorcery/.test(sentence.text)) {
+        flags.sorcery = true;
+      }
+      if (/once each turn/.test(sentence.text)) {
+        flags.once = true;
+      }
       continue;
     }
-    if (kind(sentence) !== 'EffectSentence') decline(`${kind(sentence)} "${sentence.raw}"`);
+    if (kind(sentence) !== 'EffectSentence') {
+      decline(`${kind(sentence)} "${sentence.raw}"`);
+    }
     const where = sentence.trailingCondition;
     if (where) {
       build.x =
@@ -465,9 +555,13 @@ function modeOf(body: any, text: string): Mode & { sorcery?: boolean; once?: boo
         build.effects.push({ op: 'gyShuffle', t: build.targets.length - 1 });
       }
       i += 1;
-    } else run(effects, build);
+    } else {
+      run(effects, build);
+    }
   }
-  if (!build.effects.length) decline('empty body');
+  if (!build.effects.length) {
+    decline('empty body');
+  }
   return { text, targets: build.targets, effects: build.effects, ...flags };
 }
 // An ability's modes, plus the restrictions its text put on the whole ability.
@@ -491,18 +585,30 @@ const EVENTS: Record<string, (event: any) => string | null | false> = {
     if (kind(event.subjectPhrase) === 'SelfReference' && only(event, 'TapState')?.state === 'untapped') {
       return 'etbUntapped';
     }
-    if (self(event)) return 'etb';
-    if (event.subject === 'a creature you control') return 'creatureEnters';
+    if (self(event)) {
+      return 'etb';
+    }
+    if (event.subject === 'a creature you control') {
+      return 'creatureEnters';
+    }
     return event.subject === 'a land you control' && 'landfall';
   },
   DiesEvent: event => {
-    if (self(event)) return 'dies';
-    if (event.subject === 'another creature') return 'otherCreatureDies';
+    if (self(event)) {
+      return 'dies';
+    }
+    if (event.subject === 'another creature') {
+      return 'otherCreatureDies';
+    }
     return event.subject === 'a creature' && 'creatureDies';
   },
   AttacksEvent: event => {
-    if (self(event)) return 'attacks';
-    if (event.subject === 'equipped creature') return 'equippedAttacks';
+    if (self(event)) {
+      return 'attacks';
+    }
+    if (event.subject === 'equipped creature') {
+      return 'equippedAttacks';
+    }
     return event.subject === 'you' && only(event, 'TotalPowerCondition')?.threshold === 8 && 'attack8';
   },
   BecomesTappedEvent: event => self(event) && 'tapped',
@@ -521,12 +627,18 @@ const EVENTS: Record<string, (event: any) => string | null | false> = {
 function costOf(cost: any): Activated['cost'] {
   const out: Activated['cost'] = {};
   for (const item of cost?.items ?? []) {
-    if (kind(item) === 'SacrificeCost' && kind(item.objects?.phrases?.[0]) === 'SelfReference') out.sac = true;
-    else if (kind(item) !== 'ManaCostItem') decline(`${kind(item)} "${item.raw}"`);
-    else {
+    if (kind(item) === 'SacrificeCost' && kind(item.objects?.phrases?.[0]) === 'SelfReference') {
+      out.sac = true;
+    } else if (kind(item) !== 'ManaCostItem') {
+      decline(`${kind(item)} "${item.raw}"`);
+    } else {
       const mana = String(item.symbols).replace(/\{T\}/g, '');
-      if (/\{T\}/.test(item.symbols)) out.tap = true;
-      if (mana) out.mana = helpers.parseCost(mana);
+      if (/\{T\}/.test(item.symbols)) {
+        out.tap = true;
+      }
+      if (mana) {
+        out.mana = helpers.parseCost(mana);
+      }
     }
   }
   return out;
@@ -547,12 +659,16 @@ export function translate(cardDef: Pick<CardDef, 'name' | 'typeLine' | 'text'>, 
   const isSpell = /Instant|Sorcery/.test(cardDef.typeLine);
   const one = (ability: any) => {
     const k = kind(ability);
-    if (/"/.test(ability.raw ?? '')) decline('an ability in quotes');
+    if (/"/.test(ability.raw ?? '')) {
+      decline('an ability in quotes');
+    }
     if (/ until [^.]* leaves the battlefield/.test(ability.raw ?? '')) {
       decline('an effect that lasts until its source leaves');
     }
     if (k === 'KeywordAbility') {
-      if (/prowess/i.test(ability.raw ?? names(ability).join())) decline('prowess');
+      if (/prowess/i.test(ability.raw ?? names(ability).join())) {
+        decline('prowess');
+      }
       return;
     }
     if (k === 'AbilityWordAbility') {
@@ -562,32 +678,44 @@ export function translate(cardDef: Pick<CardDef, 'name' | 'typeLine' | 'text'>, 
     if (k === 'TriggeredAbility') {
       const on =
         (EVENTS[kind(ability.event)] ?? (() => null))(ability.event) || decline(`trigger "${ability.trigger}"`);
-      if (ability.condition) decline(`condition "${ability.condition}"`);
+      if (ability.condition) {
+        decline(`condition "${ability.condition}"`);
+      }
       const { sorcery, ...rest } = modesOf(ability);
       out.triggers.push({ on, ...rest });
     } else if (k === 'ChapterAbility') {
       const chapters = ability.chapters.map((code: string) => ROMAN[code] ?? decline(`chapter ${code}`));
       out.triggers.push({ on: 'chapter', chapters, modes: modesOf(ability).modes });
     } else if (k === 'StationAbility') {
-      if (kind(ability.inner) !== 'KeywordAbility') decline('station line that is not keywords');
+      if (kind(ability.inner) !== 'KeywordAbility') {
+        decline('station line that is not keywords');
+      }
       out.station = { at: ability.threshold, kws: names(ability.inner) };
     } else if (k === 'ActivatedAbility') {
       if (sentencesOf(ability.body)[0]?.clauseEffects?.some((effect: any) => kind(effect) === 'AddManaEffect')) {
         // A plain "{T}: Add {G}." lives in d.mana. One with a cost, or that makes several mana, is an ability.
-        if (/^\{T\}: Add (one mana of any color|\{\w\}(?: or \{\w\})?)\.?$/.test(ability.raw ?? '')) return;
+        if (/^\{T\}: Add (one mana of any color|\{\w\}(?: or \{\w\})?)\.?$/.test(ability.raw ?? '')) {
+          return;
+        }
         decline('a mana ability with a cost or more than one mana');
       }
       out.activated.push({ cost: costOf(ability.cost), ...modesOf(ability), text: ability.raw });
     } else if (k === 'SpellAbility' && isSpell) {
-      if (out.spell.length) decline('a spell of several paragraphs');
+      if (out.spell.length) {
+        decline('a spell of several paragraphs');
+      }
       out.spell.push(...modesOf(ability).modes);
-    } else if (k !== 'SpellAbility') decline(k); // static lines on permanents are outside this slice
+    } else if (k !== 'SpellAbility') {
+      decline(k); // static lines on permanents are outside this slice
+    }
   };
   for (const ability of tree.abilities) {
     try {
       one(ability);
     } catch (error) {
-      if (!(error instanceof Unknown)) throw error;
+      if (!(error instanceof Unknown)) {
+        throw error;
+      }
       out.unknown.push(error.message);
     }
   }
@@ -597,8 +725,12 @@ export function translate(cardDef: Pick<CardDef, 'name' | 'typeLine' | 'text'>, 
 // ---------------------------------------------------------------- comparison with the regex compiler
 // Same data, keys sorted, without the fields that are prose or functions.
 const canon = (value: any): any => {
-  if (Array.isArray(value)) return value.map(canon);
-  if (!value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map(canon);
+  }
+  if (!value || typeof value !== 'object') {
+    return value;
+  }
   return Object.fromEntries(
     Object.keys(value)
       .filter(

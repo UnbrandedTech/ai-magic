@@ -33,23 +33,31 @@ function fill(rng: () => number, modes: any[]) {
         )
       : target.candidates;
     const id = free.length ? pick<string>(rng, free) : null;
-    if (id) used.push({ id, group: target.distinct });
+    if (id) {
+      used.push({ id, group: target.distinct });
+    }
     return id;
   });
-  if (choice.total === undefined) return { mode: choice.mode, targets };
+  if (choice.total === undefined) {
+    return { mode: choice.mode, targets };
+  }
   // A divided effect: one for each target, and whatever is left over for the first of them. Each target needs at
   // least one, so targets past the total are left out.
   let kept = 0;
   for (let i = 0; i < targets.length; i += 1) {
     if (targets[i]) {
       kept += 1;
-      if (kept > choice.total) targets[i] = null;
+      if (kept > choice.total) {
+        targets[i] = null;
+      }
     }
   }
   const chosen = targets.filter(Boolean).length;
   let first = true;
   const divide = targets.map(id => {
-    if (!id) return 0;
+    if (!id) {
+      return 0;
+    }
     const share = first ? choice.total - chosen + 1 : 1;
     first = false;
     return share;
@@ -61,7 +69,9 @@ function fill(rng: () => number, modes: any[]) {
 // left as they are, so the random choices made for every other card do not change.
 function followX(modes: any[], action: any) {
   const view = modes.find((mode: any) => mode.mode === action.mode);
-  if (!view || (!view.slotsFromX && !view.divideX)) return action;
+  if (!view || (!view.slotsFromX && !view.divideX)) {
+    return action;
+  }
   let { x = 0 } = action;
   let targets: (string | null)[] = action.targets ?? [];
   if (view.slotsFromX) {
@@ -69,16 +79,22 @@ function followX(modes: any[], action: any) {
     x = Math.min(x, slots < 0 ? targets.length : slots);
     targets = targets.slice(0, x);
   }
-  if (!view.divideX) return { ...action, x, targets };
+  if (!view.divideX) {
+    return { ...action, x, targets };
+  }
   let left = x;
   targets = targets.map(id => {
-    if (!id || !left) return null;
+    if (!id || !left) {
+      return null;
+    }
     left -= 1;
     return id;
   });
   const chosen = targets.filter(Boolean).length;
   const divide = targets.map((id, i) => {
-    if (!id) return 0;
+    if (!id) {
+      return 0;
+    }
     return i === targets.findIndex(Boolean) ? x - chosen + 1 : 1;
   });
   return { ...action, x, targets, ...(chosen > 1 ? { divide } : { divide: undefined }) };
@@ -114,12 +130,18 @@ export function narrate(view: any, action: any): string {
 }
 // What a bot sends after the engine rejected its random action: the same declaration with nothing in it, or a pass.
 export function fallbackAction(action: any): any {
-  if (action.type === 'declare_blockers') return { type: 'declare_blockers', blocks: [] };
+  if (action.type === 'declare_blockers') {
+    return { type: 'declare_blockers', blocks: [] };
+  }
   // Targets that a rule across all of them refused ("from a single graveyard"): none at all, which every slot that
   // may be left empty allows.
   // A spell cast as an effect resolves is stopped instead ("cancel"), which other target decisions ignore.
-  if (action.type === 'choose_targets') return { type: 'choose_targets', mode: action.mode, targets: [], cancel: true };
-  if (action.type === 'declare_attackers') return { type: 'declare_attackers', attackers: [] };
+  if (action.type === 'choose_targets') {
+    return { type: 'choose_targets', mode: action.mode, targets: [], cancel: true };
+  }
+  if (action.type === 'declare_attackers') {
+    return { type: 'declare_attackers', attackers: [] };
+  }
   return { type: 'pass' };
 }
 export function botAction(view: any, rng: () => number): any {
@@ -148,12 +170,18 @@ export function botAction(view: any, rng: () => number): any {
       // may attack instead, or stays home.
       const barred: Record<string, string[]> = decision.cannotAttack ?? {};
       const sent = attackers.filter(id => {
-        if (decision.attackCosts?.[id]) return false;
+        if (decision.attackCosts?.[id]) {
+          return false;
+        }
         const banned = barred[id] ?? [];
         const open = (decision.planeswalkers ?? []).filter((walker: string) => !banned.includes(walker));
-        if (attackTargets[id] && banned.includes(attackTargets[id])) delete attackTargets[id];
+        if (attackTargets[id] && banned.includes(attackTargets[id])) {
+          delete attackTargets[id];
+        }
         if (!attackTargets[id] && banned.some(target => target.startsWith('P'))) {
-          if (!open.length) return false;
+          if (!open.length) {
+            return false;
+          }
           [attackTargets[id]] = open;
         }
         return true;
@@ -177,13 +205,17 @@ export function botAction(view: any, rng: () => number): any {
           told === 'any'
             ? decision.attackers.find((id: string) => decision.blockOptions[id]?.includes(blocker))
             : (told as string);
-        if (!attacker) continue;
+        if (!attacker) {
+          continue;
+        }
         blocks = [{ blocker, attacker }, ...blocks.filter(block => block.blocker !== blocker)];
       }
       // An attacker that must be blocked gets every creature that is able to block it and is doing nothing else.
       for (const attacker of decision.mustBlock ?? []) {
         for (const blocker of decision.blockOptions[attacker]) {
-          if (!blocks.some(block => block.blocker === blocker)) blocks.push({ blocker, attacker });
+          if (!blocks.some(block => block.blocker === blocker)) {
+            blocks.push({ blocker, attacker });
+          }
         }
       }
       // The bot pays no block costs, and leaves alone an attacker it has too few or too many blockers for.
@@ -222,7 +254,9 @@ export function botAction(view: any, rng: () => number): any {
     default:
       break; // the player has priority, which the rest of this function handles
   }
-  if (decision.lands.length) return { type: 'play_land', card: decision.lands[0] };
+  if (decision.lands.length) {
+    return { type: 'play_land', card: decision.lands[0] };
+  }
   const cast = (option: any) => {
     const kicked = !!option.kicker && rng() < 0.5 && (!option.sacrificeOptions || option.sacrificeOptions.length > 0);
     return followX(option.modes, {

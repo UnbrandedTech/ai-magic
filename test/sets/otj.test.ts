@@ -30,7 +30,9 @@ const myNextTurn = (game: any) => {
 const saddleUp = (game: any, mount: any, ...riders: any[]) => {
   ok(game, 0, { type: 'activate', permanent: mount.id, ability: abilityAt(game, mount, 'Saddle') });
   for (const rider of riders) ok(game, 0, { type: 'choose', ids: [rider.id] });
-  if (game.pending) ok(game, 0, { type: 'choose', ids: [] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose', ids: [] });
+  }
   settle(game);
 };
 
@@ -438,7 +440,9 @@ test('Magda makes one tapped Treasure for the first crime each turn, and three T
   game.enter(makeCard(game, 0, 'Treasure'), 0, { token: true });
   game.enter(makeCard(game, 0, 'Treasure'), 0, { token: true });
   ok(game, 0, { type: 'activate', permanent: magda.id, ability: dragon });
-  if (game.pending) ok(game, 0, { type: 'choose', ids: treasures().map((each: any) => each.id) });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose', ids: treasures().map((each: any) => each.id) });
+  }
   settle(game);
   assert.equal(treasures().length, 0);
   const made = game.battlefield.filter((each: any) => game.subtypes(each).includes('Dragon'));
@@ -732,7 +736,9 @@ test('Fomori Vault looks at one card for each artifact its controller controls',
   put(game, 0, 'Treasure', { token: true });
   hand(game, 0, 'Island');
   ok(game, 0, { type: 'activate', permanent: vault.id, ability: abilityAt(game, vault, 'Discard') });
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [game.pending.options[0].id] });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [game.pending.options[0].id] });
+  }
   choosePending(game, 'You see');
   assert.equal(game.pending.options.length, 2);
 });
@@ -864,7 +870,9 @@ test('Esoteric Duplicator copies a sacrificed artifact at the next end step, and
   for (let i = 0; i < 5; i += 1) game.players[1].library.unshift(makeCard(game, 1, 'Swamp'));
   settle(game);
   ok(game, 0, { type: 'activate', permanent: rakdos.id, ability: abilityAt(game, rakdos, 'Sacrifice another') });
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [victim.id] });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [victim.id] });
+  }
   settle(game);
   assert.equal(game.kws(rakdos).has('indestructible') && rakdos.tapped, true);
   assert.equal(game.players[1].exile.length + game.players[0].exile.length, 2, 'Blood Hustler has mana value 2');
@@ -1361,7 +1369,9 @@ test("Archmage's Newt grants flashback {0} when it was saddled, even once it has
   until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
   ok(game, 0, { type: 'declare_attackers', attackers: [newt.id] });
   until(game, x => x.stack.length > 0 || x.pending?.kind === 'targets', 'the combat damage trigger');
-  if (game.pending?.kind === 'targets') ok(game, 0, { type: 'choose_targets', mode: 0, targets: [instant.id] });
+  if (game.pending?.kind === 'targets') {
+    ok(game, 0, { type: 'choose_targets', mode: 0, targets: [instant.id] });
+  }
   game.leave(newt, 'graveyard');
   settle(game);
   const grant = game.grants.get(instant.id);
@@ -1600,7 +1610,9 @@ const spyOn = (game: any, on: string) => {
   const sizes: number[] = [];
   const emit = game.emit.bind(game);
   game.emit = (name: string, event: any, extra?: any) => {
-    if (name === on) sizes.push(event.perms.length);
+    if (name === on) {
+      sizes.push(event.perms.length);
+    }
     return emit(name, event, extra);
   };
   return sizes;
@@ -1612,7 +1624,9 @@ test("Legion Extruder's Golem is an artifact creature", () => {
   const extruder = put(game, 0, 'Legion Extruder');
   const pan = put(game, 0, 'Gold Pan');
   ok(game, 0, { type: 'activate', permanent: extruder.id, ability: abilityAt(game, extruder, 'Golem') });
-  if (game.pending) ok(game, 0, { type: 'choose', ids: [pan.id] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose', ids: [pan.id] });
+  }
   settle(game);
   const [golem] = game.battlefield.filter((permanent: any) => permanent.token);
   assert.deepEqual([game.defOf(golem).types, game.subtypes(golem)], [['artifact', 'creature'], ['Golem']]);

@@ -29,7 +29,9 @@ function roleScry(game: any, playerIndex: number) {
   const [top] = player.library;
   game.bump(playerIndex, 'scried');
   game.emit('scry', { player: playerIndex });
-  if (!top) return;
+  if (!top) {
+    return;
+  }
   game.choose(
     playerIndex,
     `Scry 1: you look at ${top.name}.`,
@@ -40,7 +42,9 @@ function roleScry(game: any, playerIndex: number) {
     1,
     1,
     ([id]: string[]) => {
-      if (id === 'bottom') game.move(top, 'bottom');
+      if (id === 'bottom') {
+        game.move(top, 'bottom');
+      }
     },
     true,
   );
@@ -66,7 +70,9 @@ define('Cursed', 'Enchant creature. The creature has base power and toughness 1/
     // because a static ability cannot set base power and toughness. A Role never moves to another creature.
     entering(game, aura) {
       const host = hostOf(game, aura);
-      if (!host) return;
+      if (!host) {
+        return;
+      }
       const base = { p: 0, t: 0, kws: [], base: [1, 1] as [number, number] };
       host.perma = [...(host.perma ?? []), base];
       aura.onLeave = [
@@ -91,9 +97,13 @@ define('Royal', 'Enchant creature. The creature gets +1/+1 and has ward {1}.', {
       // event itself and puts the ward trigger on the stack above whatever targeted its creature.
       when(game, aura, event) {
         const host = hostOf(game, aura);
-        if (!host || event.perm !== host || event.by === host.ctrl) return false;
+        if (!host || event.perm !== host || event.by === host.ctrl) {
+          return false;
+        }
         const item = game.stack.findLast((entry: any) => entry.ctrl === event.by && entry.targets.includes(host.id));
-        if (!item) return false;
+        if (!item) {
+          return false;
+        }
         const text = `Counter ${item.name} unless its controller pays {1}.`;
         game.stack.push({
           id: game.newId('s'),
@@ -134,7 +144,9 @@ define('Sorcerer', 'Enchant creature. The creature gets +1/+1 and scries 1 for i
 define('Virtuous', 'Enchant creature. The creature gets +1/+1 for each enchantment you control.', {
   h: {
     boost(game, aura, permanent) {
-      if (aura.attached !== permanent.id) return undefined;
+      if (aura.attached !== permanent.id) {
+        return undefined;
+      }
       const n = game.battlefield.filter(
         (other: any) => other.ctrl === aura.ctrl && game.hasType(other, 'enchantment'),
       ).length;
@@ -171,7 +183,9 @@ define(
               game,
               host,
               fnMode('If its toughness is 3 or less, put a +1/+1 counter on it.', () => {
-                if (game.here(host) && game.toughness(host) <= 3) game.putCounters(host, '+1/+1', 1);
+                if (game.here(host) && game.toughness(host) <= 3) {
+                  game.putCounters(host, '+1/+1', 1);
+                }
               }),
             );
           }
@@ -186,7 +200,9 @@ export const isRole = (game: any, permanent: any) => !!game.defOf(permanent).fla
 // Creates a Role token attached to the creature. Returns the token, or nothing when the creature has gone or while a
 // player answers a question about token replacements first (see createNamed in src/sets/kit.ts).
 export const createRole = (game: any, playerIndex: number, name: RoleName, host: any) => {
-  if (!host || !game.here(host) || !game.isCreature(host)) return undefined;
+  if (!host || !game.here(host) || !game.isCreature(host)) {
+    return undefined;
+  }
   return game.createTokens(playerIndex, [{ name: `${name} Role`, n: 1, opts: { attachTo: host.id } }])[0];
 };
 
@@ -196,12 +212,16 @@ export const role: Mechanic = {
 
   // The older of two Roles the same player controls on one creature is put into its owner's graveyard.
   sba(game, permanent, cardDef) {
-    if (!cardDef.flags?.includes(FLAG) || !permanent.attached) return false;
+    if (!cardDef.flags?.includes(FLAG) || !permanent.attached) {
+      return false;
+    }
     const field: any[] = game.battlefield;
     const newer = field
       .slice(field.indexOf(permanent) + 1)
       .some(other => other.attached === permanent.attached && other.ctrl === permanent.ctrl && isRole(game, other));
-    if (newer) game.leave(permanent, 'graveyard');
+    if (newer) {
+      game.leave(permanent, 'graveyard');
+    }
     return newer;
   },
 };

@@ -14,7 +14,9 @@ export const attackTotals = (game: any): number[] => game.turnLog.attackPower ??
 // Sets up the listener for this turn, once. It only listens: it notes each attack's total and never triggers, and the
 // engine tells these listeners before any permanent hears the attack.
 const listen = (game: any) => {
-  if (game.turnTrigs.some((trigger: any) => trigger.name === FLAG)) return;
+  if (game.turnTrigs.some((trigger: any) => trigger.name === FLAG)) {
+    return;
+  }
   game.turnTrigs.push({
     on: 'attackAny',
     ctrl: game.active,
@@ -38,7 +40,9 @@ export const attackPower: Mechanic = {
   // Every combat of a turn comes after its first main phase, so the listener is set up there for the turn. A game
   // that switches the mechanic on later, when a card from outside the decks enters, starts listening then.
   step(game, step) {
-    if (step === 'main1') listen(game);
+    if (step === 'main1') {
+      listen(game);
+    }
   },
   entering(game) {
     listen(game);

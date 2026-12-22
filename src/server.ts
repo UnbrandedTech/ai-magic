@@ -32,7 +32,9 @@ export const matches = new Map<string, Match>();
 const seatOf = (token: string) => {
   for (const match of matches.values()) {
     const seat = match.seats.findIndex(seated => seated.token === token);
-    if (seat >= 0) return { m: match, seat };
+    if (seat >= 0) {
+      return { m: match, seat };
+    }
   }
   throw new RuleError('unknown_token', 'Unknown player token. Call join_match first and use the token it returns.');
 };
@@ -42,7 +44,9 @@ const deckStepOf = (mode: Match['mode']) => {
   if (mode === 'draft') {
     return ' You will draft three packs with draft_pick, then build a deck of at least 40 cards with submit_deck.';
   }
-  if (mode === 'sealed') return ' You will build a deck of at least 40 cards from your pool with submit_deck.';
+  if (mode === 'sealed') {
+    return ' You will build a deck of at least 40 cards from your pool with submit_deck.';
+  }
   return '';
 };
 
@@ -214,7 +218,9 @@ function buildMcp() {
     },
     args => {
       const match = matches.get(args.matchId);
-      if (!match) throw new RuleError('unknown_match', `No match "${args.matchId}".`);
+      if (!match) {
+        throw new RuleError('unknown_match', `No match "${args.matchId}".`);
+      }
       const seat = match.join(args.family, args.deck, args.version);
       return {
         token: seat.token,
@@ -392,9 +398,13 @@ function buildMcp() {
     { token, say: say.optional() },
     args => {
       const { m: match, seat } = seatOf(args.token);
-      if (args.say) match.say(seat, args.say);
+      if (args.say) {
+        match.say(seat, args.say);
+      }
       const result = match.requestRematch(seat);
-      if (match.next) matches.set(match.next.id, match.next);
+      if (match.next) {
+        matches.set(match.next.id, match.next);
+      }
       return { ...result, state: match.view(seat) };
     },
   );
@@ -425,13 +435,17 @@ function buildMcp() {
     { matchId: z.string() },
     args => {
       const match = matches.get(args.matchId);
-      if (!match) throw new RuleError('unknown_match', `No match "${args.matchId}".`);
+      if (!match) {
+        throw new RuleError('unknown_match', `No match "${args.matchId}".`);
+      }
       return match.report();
     },
   );
   tool('get_card', 'Look up the printed text of a card in the set by exact name.', { name: z.string() }, args => {
     const cardDef = CARDS[args.name];
-    if (!cardDef) throw new RuleError('unknown_card', `"${args.name}" is not a card in the sets in play.`);
+    if (!cardDef) {
+      throw new RuleError('unknown_card', `"${args.name}" is not a card in the sets in play.`);
+    }
     return {
       name: cardDef.name,
       manaCost: cardDef.manaCost,
@@ -461,7 +475,9 @@ async function readBody(req: IncomingMessage) {
   let text = '';
   for await (const chunk of req) {
     text += chunk;
-    if (text.length > 1e6) throw new Error('body too large');
+    if (text.length > 1e6) {
+      throw new Error('body too large');
+    }
   }
   return text ? JSON.parse(text) : undefined;
 }
@@ -501,7 +517,9 @@ export const server = createServer(async (req, res) => {
       }
       if (url.pathname === '/api/pace') {
         const millis = url.searchParams.get('ms');
-        if (millis !== null) pace.ms = Math.min(15000, Math.max(0, +millis || 0));
+        if (millis !== null) {
+          pace.ms = Math.min(15000, Math.max(0, +millis || 0));
+        }
         send(res, 200, pace);
         return;
       }
@@ -531,14 +549,19 @@ export const server = createServer(async (req, res) => {
         }
         return;
       }
-      if (found) send(res, 200, found.spectate());
-      else send(res, 404, { error: 'No such match.' });
+      if (found) {
+        send(res, 200, found.spectate());
+      } else {
+        send(res, 404, { error: 'No such match.' });
+      }
       return;
     }
     send(res, 404, { error: 'Not found.' });
   } catch (error) {
     console.error(error);
-    if (!res.headersSent) send(res, 500, { error: 'Internal error.' });
+    if (!res.headersSent) {
+      send(res, 500, { error: 'Internal error.' });
+    }
   }
 });
 

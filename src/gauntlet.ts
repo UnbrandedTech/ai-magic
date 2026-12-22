@@ -11,9 +11,13 @@ const DIR = new URL('../decks/gauntlet/', import.meta.url);
 export function readDeck(text: string): DeckList {
   const list: DeckList = [];
   for (const line of text.split('\n').map(row => row.trim())) {
-    if (/^sideboard\b/i.test(line)) break;
+    if (/^sideboard\b/i.test(line)) {
+      break;
+    }
     const entry = /^(\d+)x?\s+(.+)$/.exec(line);
-    if (entry) list.push({ name: entry[2], count: Number(entry[1]) });
+    if (entry) {
+      list.push({ name: entry[2], count: Number(entry[1]) });
+    }
   }
   return list;
 }

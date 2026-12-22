@@ -12,14 +12,18 @@ export const withCastCounters = (cardDef: CardDef) => {
 };
 // Marks a spell on the stack: the permanent it becomes enters with these counters.
 export const castWithCounters = (game: any, item: StackItem, counters: Record<string, number>) => {
-  if (!item.card) return;
+  if (!item.card) {
+    return;
+  }
   game.castCounters ??= new Map();
   game.castCounters.set(item.card.id, { item, counters });
 };
 // A marked spell that left the stack without resolving is forgotten, so its card cannot collect the counters later.
 const forget = (game: any) => {
   for (const [id, marked] of game.castCounters ?? []) {
-    if (!game.stack.includes(marked.item)) game.castCounters.delete(id);
+    if (!game.stack.includes(marked.item)) {
+      game.castCounters.delete(id);
+    }
   }
 };
 
@@ -37,9 +41,13 @@ export const castCounters: Mechanic = {
 
   entering(game, permanent) {
     const marked = game.castCounters?.get(permanent.card.id);
-    if (!marked) return;
+    if (!marked) {
+      return;
+    }
     game.castCounters.delete(permanent.card.id);
-    if (permanent.cast?.by === undefined) return;
+    if (permanent.cast?.by === undefined) {
+      return;
+    }
     for (const [kind, n] of Object.entries(marked.counters)) game.putCounters(permanent, kind, n);
   },
 };

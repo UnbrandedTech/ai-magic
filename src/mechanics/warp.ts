@@ -52,12 +52,18 @@ export const givesWarp = (cardDef: CardDef) => {
 // key the face by its cost too if a second card grants a different one.
 const granted = (game: any, playerIndex: number, card: Card): string | undefined => {
   const cardDef = def(card.name);
-  if (cardDef.flags?.includes(FLAG) || cardDef.token) return undefined;
+  if (cardDef.flags?.includes(FLAG) || cardDef.token) {
+    return undefined;
+  }
   for (const source of game.holders('h:warp')) {
     const cost = game.defOf(source).h?.warp?.(game, source, playerIndex, cardDef);
-    if (!cost) continue;
+    if (!cost) {
+      continue;
+    }
     const face = cardDef.name + SUFFIX;
-    if (TOKENS[face]?.manaCost !== cost) warpFace(cardDef, cost);
+    if (TOKENS[face]?.manaCost !== cost) {
+      warpFace(cardDef, cost);
+    }
     return face;
   }
   return undefined;
@@ -75,11 +81,15 @@ export const warp: Mechanic = {
 
   // A warp face a permanent gives, cast from hand by sending it as "face".
   route(game, playerIndex, action) {
-    if (!action.face?.endsWith(SUFFIX)) return undefined;
+    if (!action.face?.endsWith(SUFFIX)) {
+      return undefined;
+    }
     const card: Card | undefined = game.players[playerIndex].hand.find(
       (entry: Card) => entry.id === action.card || entry.name === action.card,
     );
-    if (!card || granted(game, playerIndex, card) !== action.face) return undefined;
+    if (!card || granted(game, playerIndex, card) !== action.face) {
+      return undefined;
+    }
     const face: string = action.face;
     return {
       card,
@@ -95,25 +105,35 @@ export const warp: Mechanic = {
   },
 
   legal(game, playerIndex, out) {
-    if (!game.holders('h:warp').size) return;
+    if (!game.holders('h:warp').size) {
+      return;
+    }
     for (const card of game.players[playerIndex].hand as Card[]) {
       const face = granted(game, playerIndex, card);
       const option = face && game.castOption(playerIndex, card, def(face).cost, face);
-      if (option) out.cast.push(option);
+      if (option) {
+        out.cast.push(option);
+      }
     }
   },
 
   entered(game, permanent, cardDef) {
-    if (!cardDef.flags?.includes(WARPED) || !wasWarped(permanent)) return;
+    if (!cardDef.flags?.includes(WARPED) || !wasWarped(permanent)) {
+      return;
+    }
     const { card } = permanent;
     game.later(
       permanent.ctrl,
       cardDef.name,
       'It was cast for its warp cost: exile it. Its owner may cast it from exile on a later turn.',
       () => {
-        if (!game.here(permanent)) return;
+        if (!game.here(permanent)) {
+          return;
+        }
         game.leave(permanent, 'exile');
-        if (!exiledWarped.has(game)) exiledWarped.set(game, new Map());
+        if (!exiledWarped.has(game)) {
+          exiledWarped.set(game, new Map());
+        }
         exiledWarped.get(game)!.set(card, card.zc ?? 0);
         // ponytail: the permission starts at once, not when the turn ends. No card with warp has flash, so a
         // warped card cannot be cast again during the end step it is exiled in anyway.

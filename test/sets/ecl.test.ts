@@ -41,7 +41,9 @@ test('-1/-1 counters shrink a creature, cancel +1/+1 counters and kill at zero t
   assert.deepEqual([giant.counters[MINUS], giant.counters['+1/+1']], [1, 0]);
   // Removing a counter is the cost of its ability, which is a sorcery-speed one.
   ok(game, 0, { type: 'activate', permanent: giant.id, ability: 0, targets: [giant.id] });
-  if (game.pending) choose(game, MINUS);
+  if (game.pending) {
+    choose(game, MINUS);
+  }
   settle(game);
   assert.deepEqual(stats(game, giant), [4, 4]);
   assert.equal(game.kws(giant).has('indestructible'), true);
@@ -76,7 +78,9 @@ test('a champion exiles what it beholds and gives it back when it leaves', () =>
   rejected(game, 0, { type: 'cast', card: champion.id });
   const aspirant = put(game, 0, 'Kinsbaile Aspirant');
   ok(game, 0, { type: 'cast', card: champion.id });
-  if (game.pending) choose(game, game.pending.options[0].id);
+  if (game.pending) {
+    choose(game, game.pending.options[0].id);
+  }
   assert.equal(game.battlefield.includes(aspirant), false);
   settle(game);
   const [knight] = named(game, 'Champion of the Clachan');
@@ -113,7 +117,9 @@ test('Slumbering Walker chooses its target only after a counter is removed', () 
   assert.deepEqual(game.stack.at(-1).targets, []);
   until(game, x => x.pending?.kind === 'choose', 'the question');
   choose(game, 'yes');
-  if (game.pending?.kind === 'choose') choose(game, MINUS);
+  if (game.pending?.kind === 'choose') {
+    choose(game, MINUS);
+  }
   until(game, x => x.pending?.kind === 'targets' || x.stack.length > 0, 'the reflexive trigger');
   if (game.pending) {
     // The larger Bear has power 4 and is not offered.
@@ -207,7 +213,9 @@ test('Soul Immolation takes X from the counters its caster blights', () => {
   // The Turtle has toughness 5, so X is offered from 0 to 5.
   assert.equal(game.pending.options.length, 6);
   choose(game, '3');
-  if (game.pending) choose(game, turtle.id);
+  if (game.pending) {
+    choose(game, turtle.id);
+  }
   settle(game);
   assert.equal(turtle.counters[MINUS], 3);
   assert.equal(game.players[1].life, 17);
@@ -238,7 +246,9 @@ test("Squawkroaster's power is the number of colors, wherever the card is", () =
   put(game, 0, 'Slumbering Walker');
   until(game, x => x.step === 'end' && x.pending?.kind === 'choose', 'the end step question');
   choose(game, 'yes');
-  if (game.pending?.kind === 'choose') choose(game, MINUS);
+  if (game.pending?.kind === 'choose') {
+    choose(game, MINUS);
+  }
   until(game, x => x.pending?.kind === 'targets', 'the reflexive trigger');
   ok(game, 0, { type: 'choose_targets', targets: [roaster.card.id] });
   until(game, x => named(x, 'Squawkroaster').length === 1, 'Squawkroaster to return');
@@ -285,7 +295,9 @@ test('Springleaf Drum taps a creature you control for one mana of any color', ()
   rejected(game, 0, { type: 'activate', permanent: drum.id, ability: 0 }, 'cannot_pay');
   const giant = put(game, 0, 'Burdened Stoneback', { sick: true });
   ok(game, 0, { type: 'activate', permanent: drum.id, ability: 0 });
-  if (game.pending) choose(game, giant.id);
+  if (game.pending) {
+    choose(game, giant.id);
+  }
   assert.deepEqual([drum.tapped, giant.tapped, game.stack.length], [true, true, 0]);
   assert.deepEqual(game.players[0].pool, [['W', 'U', 'B', 'R', 'G']]);
 });
@@ -668,7 +680,9 @@ test('Lluwen makes a Worm for each land card in the graveyard, the discarded one
   bury(game, 0, 'Swamp');
   hand(game, 0, 'Forest');
   ok(game, 0, { type: 'activate', permanent: lluwen.id, ability: 0 });
-  if (game.pending?.kind === 'choose') choose(game, game.pending.options[0].id);
+  if (game.pending?.kind === 'choose') {
+    choose(game, game.pending.options[0].id);
+  }
   settle(game);
   assert.equal(named(game, 'Worm').length, 2);
 });
@@ -744,7 +758,9 @@ test('Spiral into Solitude stops its creature attacking or blocking, and blights
   const mine = put(game, 0, 'Ordinary Bear');
   lands(game, 0, 'Plains', 2);
   ok(game, 0, { type: 'activate', permanent: spiral.id, ability: 0 });
-  if (game.pending) choose(game, mine.id);
+  if (game.pending) {
+    choose(game, mine.id);
+  }
   settle(game);
   assert.deepEqual([game.battlefield.includes(bear), game.players[1].exile.includes(bear.card)], [false, true]);
   assert.equal(inZone(game, 0, 'graveyard', 'Spiral into Solitude'), true);
@@ -759,7 +775,9 @@ test('Flitterwing Nuisance draws for each creature that deals combat damage to a
   const walker = put(game, 1, 'Ajani Resolute');
   lands(game, 0, 'Island', 3);
   ok(game, 0, { type: 'activate', permanent: faerie.id, ability: 0 });
-  if (game.pending) choose(game, MINUS);
+  if (game.pending) {
+    choose(game, MINUS);
+  }
   settle(game);
   const before = game.players[0].hand.length;
   until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
@@ -830,13 +848,17 @@ test("Sygg's draw outlasts a loss of abilities that came before it, and not one 
   const drawsFor = (noggledFirst: boolean) => {
     const game = newGame('Island');
     const bear = put(game, 0, 'Bear Cub');
-    if (noggledFirst) put(game, 1, 'Noggle the Mind', { attachTo: bear.id });
+    if (noggledFirst) {
+      put(game, 1, 'Noggle the Mind', { attachTo: bear.id });
+    }
     lands(game, 0, 'Island', 2);
     ok(game, 0, { type: 'cast', card: hand(game, 0, 'Sygg, Wanderwine Wisdom // Sygg, Wanderbrine Shield').id });
     until(game, x => x.pending?.kind === 'targets', 'the target');
     ok(game, 0, { type: 'choose_targets', mode: 0, targets: [bear.id] });
     settle(game);
-    if (!noggledFirst) put(game, 1, 'Noggle the Mind', { attachTo: bear.id });
+    if (!noggledFirst) {
+      put(game, 1, 'Noggle the Mind', { attachTo: bear.id });
+    }
     const before = game.players[0].hand.length;
     combat(game, [bear]);
     return game.players[0].hand.length - before;
@@ -1134,13 +1156,19 @@ test('Twilight Diviner copies one of the creatures returned from a graveyard tog
   game.advance();
   const fresh = makeCard(game, 0, 'Bear Cub');
   game.queue.push(() => {
-    for (const card of [bear, cub]) if (game.take(card)) game.enter(card, 0);
+    for (const card of [bear, cub]) {
+      if (game.take(card)) {
+        game.enter(card, 0);
+      }
+    }
   });
   game.advance();
   settle(game);
   assert.equal(named(game, 'Bear Cub').length, 3, 'two returned and one copy');
   game.queue.push(() => {
-    if (game.take(again)) game.enter(again, 0);
+    if (game.take(again)) {
+      game.enter(again, 0);
+    }
     game.enter(fresh, 0);
   });
   game.advance();
@@ -1271,7 +1299,9 @@ test('Rhys gives persist for the turn, which returns only the card that died', (
     const bear = put(game, 0, 'Bear Cub');
     ok(game, 0, { type: 'cast', card: hand(game, 0, 'Rhys, the Evermore').id });
     until(game, x => x.pending?.kind === 'targets' || x.stack.some((item: any) => item.kind === 'ability'), 'Rhys');
-    if (game.pending?.kind === 'targets') ok(game, 0, { type: 'choose_targets', targets: [bear.id] });
+    if (game.pending?.kind === 'targets') {
+      ok(game, 0, { type: 'choose_targets', targets: [bear.id] });
+    }
     settle(game);
     assert.equal(game.kws(bear).has('persist'), true);
     game.destroy(bear);
@@ -1406,7 +1436,9 @@ test('Boggart Mischief makes its two Goblins in one token event', () => {
   game.enter(makeCard(game, 0, 'Boggart Mischief'), 0);
   until(game, x => x.pending?.kind === 'choose', 'the question to blight');
   choose(game, 'yes');
-  if (game.pending?.kind === 'choose') choose(game, bear.id);
+  if (game.pending?.kind === 'choose') {
+    choose(game, bear.id);
+  }
   settle(game);
   assert.deepEqual([named(game, 'Goblin').length, events.n], [2, 1]);
 });
@@ -1460,7 +1492,9 @@ test("Grub's attacking copy is sacrificed at the end step", () => {
   ok(game, 0, { type: 'declare_attackers', attackers: [grub.id] });
   until(game, x => x.pending?.kind === 'choose', 'the question to blight');
   choose(game, 'yes');
-  if (game.pending?.kind === 'choose') choose(game, bear.id);
+  if (game.pending?.kind === 'choose') {
+    choose(game, bear.id);
+  }
   until(game, x => x.step === 'main2', 'the second main phase');
   assert.equal(named(game, 'Bear Cub').length, 2);
   const sacrifices = calls(game, 'sacrifice');
@@ -1475,7 +1509,9 @@ test('Twilight Diviner copies a returned creature that has left before its trigg
   game.bury(card, { from: 'library' });
   game.advance();
   game.queue.push(() => {
-    if (game.take(card)) game.enter(card, 0);
+    if (game.take(card)) {
+      game.enter(card, 0);
+    }
   });
   game.advance();
   const [bear] = named(game, 'Bear Cub');
@@ -1542,7 +1578,9 @@ test('Sourbread Auntie makes both Goblins in one token event', () => {
   game.enter(makeCard(game, 0, 'Sourbread Auntie'), 0, { asked: true });
   until(game, x => x.pending?.kind === 'choose', 'the question to blight');
   choose(game, 'yes');
-  if (game.pending?.kind === 'choose') choose(game, turtle.id);
+  if (game.pending?.kind === 'choose') {
+    choose(game, turtle.id);
+  }
   settle(game);
   assert.equal(named(game, 'Goblin').length, 2);
   assert.equal(game.players[0].stats.tokenEvents, 1);
@@ -1612,7 +1650,9 @@ test('a champion does not return a card that left exile and came back, as it is 
   lands(game, 0, 'Forest', 4);
   const elf = hand(game, 0, 'Lys Alana Dignitary');
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Champions of the Perfect').id });
-  if (game.pending) choose(game, game.pending.options[0].id);
+  if (game.pending) {
+    choose(game, game.pending.options[0].id);
+  }
   settle(game);
   assert.equal(game.players[0].exile.includes(elf), true);
   game.move(elf, 'hand');

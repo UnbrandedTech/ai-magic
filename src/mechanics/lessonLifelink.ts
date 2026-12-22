@@ -10,12 +10,19 @@ export const lessonLifelink: Mechanic = {
   uses: cardDef => !!cardDef.flags?.includes('lessonLifelink'),
   sba(game: any) {
     for (const item of game.stack) {
-      if (item.kind !== 'spell') continue;
+      if (item.kind !== 'spell') {
+        continue;
+      }
       const wanted = def(item.name).subtypes.includes('Lesson') && !!game.has(item.ctrl, 'lessonLifelink');
-      if (wanted === !!item.lessonLifelink) continue;
+      if (wanted === !!item.lessonLifelink) {
+        continue;
+      }
       const kws = [...(item.kws ?? [])];
-      if (wanted) kws.push('lifelink');
-      else kws.splice(kws.indexOf('lifelink'), 1);
+      if (wanted) {
+        kws.push('lifelink');
+      } else {
+        kws.splice(kws.indexOf('lifelink'), 1);
+      }
       item.kws = kws;
       item.lessonLifelink = wanted;
     }

@@ -20,7 +20,9 @@ const keyOf = (game: Game) => `${game.step}:${game.fsStage}`;
 
 // Adds N red mana that lasts until end of combat. Outside combat it is ordinary mana, gone when the step ends.
 export const fireMana = (game: Game, playerIndex: number, n: number) => {
-  if (n <= 0) return;
+  if (n <= 0) {
+    return;
+  }
   const units = Array.from({ length: n }, () => ['R']);
   game.players[playerIndex].pool.push(...units);
   game.event(`${game.pname(playerIndex)} firebends ${n}: adds ${'{R}'.repeat(n)} until end of combat.`);
@@ -47,8 +49,11 @@ export const fireTrigger = (text: string, n: Amount, when?: Trigger['when']): Tr
         fn: (game: Game, ctx: any) => {
           const self = ctx.ev?.perm ?? game.perm(ctx.source);
           let amount = 0;
-          if (typeof n === 'number') amount = n;
-          else if (self) amount = n(game, self);
+          if (typeof n === 'number') {
+            amount = n;
+          } else if (self) {
+            amount = n(game, self);
+          }
           fireMana(game, ctx.ctrl, amount);
         },
       },
@@ -88,15 +93,20 @@ export const firebending: Mechanic = {
   // ponytail: with no permanent on the battlefield at all the engine never asks, and the mana is lost a step early.
   sba(game) {
     const kept = KEPT.get(game);
-    if (!kept) return false;
+    if (!kept) {
+      return false;
+    }
     if (kept.turn !== game.turn || !COMBAT.includes(game.step)) {
       KEPT.delete(game);
       return false;
     }
     const key = keyOf(game);
     game.players.forEach((player: any, i: number) => {
-      if (key === kept.key) kept.units[i] = kept.units[i].filter(unit => player.pool.includes(unit));
-      else player.pool.push(...kept.units[i].filter(unit => !player.pool.includes(unit)));
+      if (key === kept.key) {
+        kept.units[i] = kept.units[i].filter(unit => player.pool.includes(unit));
+      } else {
+        player.pool.push(...kept.units[i].filter(unit => !player.pool.includes(unit)));
+      }
     });
     kept.key = key;
     return false;

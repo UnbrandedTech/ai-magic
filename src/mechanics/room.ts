@@ -13,7 +13,9 @@ const isOpen = (permanent: Perm, doors: string[], door: number) =>
 // Room has no locked door left.
 export function unlock(game: any, permanent: Perm, door: number) {
   const { doors } = game.defOf(permanent);
-  if (!doors || isOpen(permanent, doors, door)) return;
+  if (!doors || isOpen(permanent, doors, door)) {
+    return;
+  }
   const full = isOpen(permanent, doors, 1 - door);
   game.turnFace(permanent, doors[full ? 2 : door]);
   game.event(`${game.pname(permanent.ctrl)} unlocks ${doors[door]}.`);
@@ -27,12 +29,16 @@ export const room: Mechanic = {
   // The door a Room was cast as is unlocked as it enters; a Room put onto the battlefield enters with both locked.
   entered(game, permanent, cardDef) {
     const door = cardDef.doors?.indexOf(permanent.face ?? '') ?? -1;
-    if (door === 0 || door === 1) game.emit('unlock', { player: permanent.ctrl, perm: permanent, door, full: false });
+    if (door === 0 || door === 1) {
+      game.emit('unlock', { player: permanent.ctrl, perm: permanent, door, full: false });
+    }
   },
 
   abilities(_game, permanent, cardDef, out) {
     cardDef.doors?.slice(0, 2).forEach((name, door) => {
-      if (isOpen(permanent, cardDef.doors!, door)) return;
+      if (isOpen(permanent, cardDef.doors!, door)) {
+        return;
+      }
       const text = `Unlock ${name} ${def(name).manaCost}`;
       out.push({
         cost: { mana: def(name).cost },
@@ -47,7 +53,9 @@ export const room: Mechanic = {
   // CR 709.5e: unlocking a door is a special action, so it happens as the cost is paid and nothing goes on the stack.
   activating(game, _playerIndex, permanent, ability) {
     const [effect] = ability.modes[0].effects;
-    if (effect?.op !== 'unlock') return undefined;
+    if (effect?.op !== 'unlock') {
+      return undefined;
+    }
     return {
       paid() {
         unlock(game, permanent, effect.door);
@@ -59,7 +67,9 @@ export const room: Mechanic = {
 
   ops: {
     unlock(game, effect, _ctx, permanent) {
-      if (permanent) unlock(game, permanent, effect.door);
+      if (permanent) {
+        unlock(game, permanent, effect.door);
+      }
     },
   },
 };

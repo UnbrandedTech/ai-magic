@@ -31,7 +31,9 @@ TOKENS[FACE_DOWN] = {
     // name for the log if another mechanic ever needs the same.
     onCast(_game: Game, item: any) {
       const real = masked.get(item.card);
-      if (real) item.card.name = real;
+      if (real) {
+        item.card.name = real;
+      }
       masked.delete(item.card);
     },
   },
@@ -74,8 +76,12 @@ const locked = (game: Game, permanent: Perm) =>
 // Turns a face-down permanent face up. An instant or sorcery card stays face down (CR 708.9). `x` is the value
 // chosen for X in the cost that was paid, for abilities that ask.
 export function turnUp(game: Game, permanent: Perm, x = 0) {
-  if (!isFaceDown(permanent) || !game.here(permanent) || !permanentCard(hiddenDef(permanent))) return false;
-  if (locked(game, permanent)) return false;
+  if (!isFaceDown(permanent) || !game.here(permanent) || !permanentCard(hiddenDef(permanent))) {
+    return false;
+  }
+  if (locked(game, permanent)) {
+    return false;
+  }
   game.turnFace(permanent, undefined);
   delete (permanent as any).cloaked;
   delete (permanent as any).manifested;
@@ -88,7 +94,9 @@ export function turnUp(game: Game, permanent: Perm, x = 0) {
 
 // Cloak: the card goes onto the battlefield face down under that player's control.
 export function cloak(game: Game, playerIndex: number, card: Card): Perm | undefined {
-  if (!game.take(card)) return undefined;
+  if (!game.take(card)) {
+    return undefined;
+  }
   const permanent = game.enter(card, playerIndex, { face: FACE_DOWN });
   permanent.cloaked = true;
   return permanent;
@@ -137,7 +145,9 @@ function upCosts(game: Game, permanent: Perm): Cost[] {
   const out: Cost[] = [];
   const cost = disguiseOf(cardDef);
   const less = DISGUISE_LESS.get(cardDef.name)?.(game, permanent) ?? 0;
-  if (cost) out.push({ ...cost, generic: Math.max(0, cost.generic - less) });
+  if (cost) {
+    out.push({ ...cost, generic: Math.max(0, cost.generic - less) });
+  }
   if (((permanent as any).cloaked || (permanent as any).manifested) && cardDef.types.includes('creature')) {
     out.push(cardDef.cost);
   }
@@ -166,12 +176,16 @@ export const disguise: Mechanic = {
   // A card with disguise is cast face down for {3} from wherever its owner may cast it (CR 702.168a): the hand, or a
   // zone a permission covers, as long as that permission allows a face-down 2/2 creature spell.
   route(game, playerIndex, action) {
-    if (action.face !== FACE_DOWN) return undefined;
+    if (action.face !== FACE_DOWN) {
+      return undefined;
+    }
     const named = (entry: { card: Card }) => entry.card.id === action.card || entry.card.name === action.card;
     const found = maskable(game, playerIndex).find(named);
     if (!found) {
       const held = game.castableCards(playerIndex).find(named);
-      if (!held) throw err('card_not_in_hand', `You cannot cast a card "${action.card}" from where it is.`);
+      if (!held) {
+        throw err('card_not_in_hand', `You cannot cast a card "${action.card}" from where it is.`);
+      }
       throw err('bad_action', `${held.card.name} has no disguise you may use there, so it cannot be cast face down.`);
     }
     const { card } = found;
@@ -196,18 +210,24 @@ export const disguise: Mechanic = {
   legal(game, playerIndex, out) {
     for (const { card, held } of maskable(game, playerIndex)) {
       const option = game.castOption(playerIndex, card, parseCost('{3}'), FACE_DOWN);
-      if (option) out.cast.push({ ...option, ...(held && { from: game.whereIs(card)?.name }) });
+      if (option) {
+        out.cast.push({ ...option, ...(held && { from: game.whereIs(card)?.name }) });
+      }
     }
   },
 
   // Counted for cards that ask whether a face-down creature entered under a player's control this turn.
   entered(game, permanent, cardDef) {
-    if (cardDef.name === FACE_DOWN || cardDef.name === MANIFESTED) game.bump(permanent.ctrl, 'faceDownEntered');
+    if (cardDef.name === FACE_DOWN || cardDef.name === MANIFESTED) {
+      game.bump(permanent.ctrl, 'faceDownEntered');
+    }
   },
 
   // Turning face up is offered as an ability of the face-down permanent, one for each cost that may be paid.
   abilities(game, permanent, _cardDef, out) {
-    if (!isFaceDown(permanent) || locked(game, permanent)) return;
+    if (!isFaceDown(permanent) || locked(game, permanent)) {
+      return;
+    }
     for (const cost of upCosts(game, permanent)) {
       const text = `Turn ${hiddenDef(permanent).name} face up: ${cost.x ? '{X}' : ''}${costText(cost)}`;
       out.push({
@@ -223,7 +243,9 @@ export const disguise: Mechanic = {
   // It is a special action (CR 116.2b): once the cost is paid the permanent turns up, and nothing uses the stack.
   // The X of a disguise cost with {X} is the x sent with the action, which the engine has charged already.
   activating(game, _playerIndex, permanent, ability, _mode, _targets, x = 0) {
-    if (!(ability as any).turnUp) return undefined;
+    if (!(ability as any).turnUp) {
+      return undefined;
+    }
     return {
       paid() {
         turnUp(game, permanent, ability.cost.mana?.x ? x : 0);

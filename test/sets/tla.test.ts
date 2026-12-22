@@ -976,7 +976,9 @@ test("Aang's Journey kicked is one search: one searched event, a basic land and 
   let searches = 0;
   const emit = game.emit.bind(game);
   game.emit = (on: string, ...rest: any[]) => {
-    if (on === 'searched') searches += 1;
+    if (on === 'searched') {
+      searches += 1;
+    }
     return emit(on, ...rest);
   };
   const before = game.players[0].hand.length;
@@ -1061,7 +1063,9 @@ test('The Legend of Yangchen chapter I exiles both chosen permanents at once', (
   let batches = 0;
   const leaveAll = game.leaveAll.bind(game);
   game.leaveAll = (moves: any[]) => {
-    if (moves.length === 2) batches += 1;
+    if (moves.length === 2) {
+      batches += 1;
+    }
     return leaveAll(moves);
   };
   game.enter(makeCard(game, 0, 'The Legend of Yangchen // Avatar Yangchen'), 0);
@@ -1137,7 +1141,9 @@ const batchesOf = (game: any, size: number) => {
   const seen = { n: 0 };
   const leaveAll = game.leaveAll.bind(game);
   game.leaveAll = (moves: any[]) => {
-    if (moves.length === size) seen.n += 1;
+    if (moves.length === size) {
+      seen.n += 1;
+    }
     return leaveAll(moves);
   };
   return seen;
@@ -1236,7 +1242,9 @@ test('a card that leaves exile and comes back is no longer exiled with Boiling R
   const choose = game.pickCards.bind(game);
   game.pickCards = (player: number, prompt: string, cards: any[], ...rest: any[]) => {
     asked ||= prompt.includes('Ally spell');
-    if (cards.includes(card)) offered = true;
+    if (cards.includes(card)) {
+      offered = true;
+    }
     return choose(player, prompt, cards, ...rest);
   };
   combat(game, [rioter]);
@@ -1249,7 +1257,9 @@ const tokenEvents = (game: any, has: string) => {
   const create = game.createTokens.bind(game);
   game.createTokens = (ctrl: number, specs: any[], ...rest: any[]) => {
     const n = specs.filter(spec => String(spec.name ?? '').includes(has)).reduce((sum, spec) => sum + spec.n, 0);
-    if (n) seen.push(n);
+    if (n) {
+      seen.push(n);
+    }
     return create(ctrl, specs, ...rest);
   };
   return seen;

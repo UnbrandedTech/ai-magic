@@ -18,10 +18,14 @@ export const cheaperAbilities: Mechanic = {
     for (const source of game.battlefield as Perm[]) {
       less += CHEAPER.get(game.defOf(source).name)?.(game, source, permanent) ?? 0;
     }
-    if (!less) return;
+    if (!less) {
+      return;
+    }
     out.forEach((ability, i) => {
       const { mana } = ability.cost;
-      if (!mana?.generic) return;
+      if (!mana?.generic) {
+        return;
+      }
       out[i] = { ...ability, cost: { ...ability.cost, mana: { ...mana, generic: Math.max(0, mana.generic - less) } } };
     });
   },

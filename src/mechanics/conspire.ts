@@ -28,7 +28,9 @@ export const conspire: Mechanic = {
   legal(game, playerIndex, out) {
     for (const option of out.cast) {
       const spellDef = def(option.castAs ?? option.face ?? option.name);
-      if (!hasConspire(game, playerIndex, spellDef)) continue;
+      if (!hasConspire(game, playerIndex, spellDef)) {
+        continue;
+      }
       const ids = helpers(game, playerIndex, spellDef).map(permanent => permanent.id);
       if (ids.length >= 2) {
         option.conspire = `optional: send "conspire" with the ids of two untapped creatures you control from conspireOptions, which share a colour with this spell, to tap them as you cast it; then the spell is copied and you may choose new targets for the copy. Creatures you tap for mana cannot also be tapped for this`;
@@ -38,7 +40,9 @@ export const conspire: Mechanic = {
   },
 
   castCosts(game, playerIndex, cardDef, action) {
-    if (action.conspire === undefined) return [];
+    if (action.conspire === undefined) {
+      return [];
+    }
     const ids: string[] = [action.conspire].flat();
     const chosen = () => {
       const ready = helpers(game, playerIndex, cardDef);
@@ -64,13 +68,17 @@ export const conspire: Mechanic = {
   },
 
   cast(game, item) {
-    if (!item.paid?.conspire) return;
+    if (!item.paid?.conspire) {
+      return;
+    }
     game.stackFnLater(
       item.ctrl,
       item.name,
       'Conspire: copy the spell, and you may choose new targets for the copy.',
       () => {
-        if (game.stack.includes(item)) game.copySpell(item, item.ctrl);
+        if (game.stack.includes(item)) {
+          game.copySpell(item, item.ctrl);
+        }
       },
     );
   },

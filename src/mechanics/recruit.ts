@@ -11,7 +11,9 @@ export const recruitNow = (game: any, playerIndex: number) => {
   game.draw(playerIndex, 1);
   game.event(`${player.name} recruits.`);
   game.pickCards(playerIndex, 'Recruit: discard a card.', player.hand, 1, 1, ([card]: any[]) => {
-    if (!card) return;
+    if (!card) {
+      return;
+    }
     game.discardCards(playerIndex, [card]);
     if (!def(card.name).types.includes('land')) {
       game.createTokens(playerIndex, [{ name: soldier(), n: 1 }]);

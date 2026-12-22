@@ -425,9 +425,14 @@ rule(
     until(game, x => x.turn === 3 && x.prio === 0 && !x.pending);
     const seen: string[] = [];
     while (game.turn === 3) {
-      if (!game.pending && game.prio === 0 && seen.at(-1) !== game.step) seen.push(game.step);
-      if (game.pending?.kind === 'attackers') ok(game, 0, { type: 'declare_attackers', attackers: [permanent.id] });
-      else step(game);
+      if (!game.pending && game.prio === 0 && seen.at(-1) !== game.step) {
+        seen.push(game.step);
+      }
+      if (game.pending?.kind === 'attackers') {
+        ok(game, 0, { type: 'declare_attackers', attackers: [permanent.id] });
+      } else {
+        step(game);
+      }
     }
     assert.deepEqual(seen, [
       'upkeep',
@@ -1524,8 +1529,12 @@ test('every one of the three-digit rules is accounted for', testContext => {
   const stale: string[] = [];
   for (const ruleId of Object.keys(index.rules)) {
     const listed = DEFINITIONS.includes(ruleId) || ruleId in GAPS || ruleId in OUT_OF_SCOPE;
-    if (!testedRules.has(ruleId) && !listed) unaccounted.push(`${ruleId} ${index.rules[ruleId].title}`);
-    if (testedRules.has(ruleId) && (ruleId in GAPS || ruleId in OUT_OF_SCOPE)) stale.push(ruleId);
+    if (!testedRules.has(ruleId) && !listed) {
+      unaccounted.push(`${ruleId} ${index.rules[ruleId].title}`);
+    }
+    if (testedRules.has(ruleId) && (ruleId in GAPS || ruleId in OUT_OF_SCOPE)) {
+      stale.push(ruleId);
+    }
   }
   assert.deepEqual(unaccounted, [], 'rules with neither a test nor an entry in scope.ts');
   assert.deepEqual(stale, [], 'rules listed as untested in scope.ts that now have a test');
@@ -1547,7 +1556,9 @@ for (const cardDef of read('trk.json')) {
   for (const k of cardDef.keywords ?? []) {
     const counts = inSet.get(k.toLowerCase()) ?? { cards: 0, supported: 0 };
     counts.cards += 1;
-    if (CARDS[cardDef.name]?.supported) counts.supported += 1;
+    if (CARDS[cardDef.name]?.supported) {
+      counts.supported += 1;
+    }
     inSet.set(k.toLowerCase(), counts);
   }
 }

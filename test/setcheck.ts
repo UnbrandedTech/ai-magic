@@ -112,10 +112,14 @@ function play(games: number, wanted: string[]) {
         }
         steps += 1;
       }
-      if (game.winner === null && steps >= 20000) result.stuck += 1;
+      if (game.winner === null && steps >= 20000) {
+        result.stuck += 1;
+      }
       for (const entry of game.log) {
         const name = wanted.find(text => entry.text?.includes(`casts ${text}`));
-        if (name) result.cast[name] = (result.cast[name] ?? 0) + 1;
+        if (name) {
+          result.cast[name] = (result.cast[name] ?? 0) + 1;
+        }
       }
       // A finished game must come back identical when it is replayed from its seed and actions.
       const same = JSON.stringify(Game.restore(game.snapshot()).view(null)) === JSON.stringify(game.view(null));
@@ -162,7 +166,9 @@ if (option('--block') !== undefined) {
 } else if (option('--games') !== undefined) {
   const wanted = (option('--cards') ?? '').split('|').filter(Boolean);
   const unknown = wanted.filter(name => !CARDS[name]?.supported);
-  if (unknown.length) throw new Error(`Not working cards: ${unknown.join(', ')}`);
+  if (unknown.length) {
+    throw new Error(`Not working cards: ${unknown.join(', ')}`);
+  }
   console.log(JSON.stringify(play(Number(option('--games')) || 60, wanted), null, 1));
 } else {
   console.log(

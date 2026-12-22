@@ -9,7 +9,9 @@ export const omen: Mechanic = {
     cardDef.subtypes.includes('Omen') || !!cardDef.faces?.some(face => def(face)?.subtypes.includes('Omen')),
 
   resolved(game, item) {
-    if (!game.spellDef(item).subtypes.includes('Omen') || item.exileAfter) return false;
+    if (!game.spellDef(item).subtypes.includes('Omen') || item.exileAfter) {
+      return false;
+    }
     const card = item.card!;
     const { library } = game.players[card.owner];
     library.push(card);

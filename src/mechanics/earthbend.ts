@@ -10,7 +10,9 @@ type Game = any;
 export const LAND_YOU_CONTROL: TargetSpec = { zone: 'bf', filter: { types: ['land'], ctrl: 'you' } };
 
 export const earthbendLand = (game: Game, land: Perm, n: number, playerIndex: number) => {
-  if (!game.here(land)) return;
+  if (!game.here(land)) {
+    return;
+  }
   const { card, token } = land;
   // Becoming a creature now does not make it able to attack sooner than any other permanent: haste does that.
   land.perma = [...(land.perma ?? []), { p: 0, t: 0, kws: ['haste'], add: ['creature'], base: [0, 0] }];
@@ -19,7 +21,9 @@ export const earthbendLand = (game: Game, land: Perm, n: number, playerIndex: nu
   if (!token) {
     (land.onLeave ??= []).push(() => {
       const zone = game.whereIs(card)?.name;
-      if (zone !== 'graveyard' && zone !== 'exile') return;
+      if (zone !== 'graveyard' && zone !== 'exile') {
+        return;
+      }
       game.stackFnLater(playerIndex, 'Earthbend', `Return ${card.name} to the battlefield tapped.`, () => {
         if (game.whereIs(card)?.name === zone && game.take(card)) {
           game.grants.delete(card.id);
@@ -37,12 +41,16 @@ export const earthbend: Mechanic = {
   // A card that asks whether a land entered under its controller's control this turn needs the count kept below.
   uses: cardDef => /\bearthbend|\bland entered\b/i.test(cardDef.text),
   entering(game, permanent, cardDef) {
-    if (cardDef.types.includes('land')) game.bump(permanent.ctrl, 'landEntered');
+    if (cardDef.types.includes('land')) {
+      game.bump(permanent.ctrl, 'landEntered');
+    }
   },
   ops: {
     // { op: 'earthbend', t, n }: the target land and the number of counters.
     earthbend(game, effect, ctx, permanent) {
-      if (permanent) earthbendLand(game, permanent, Math.max(0, game.amt(effect.n, ctx)), ctx.ctrl);
+      if (permanent) {
+        earthbendLand(game, permanent, Math.max(0, game.amt(effect.n, ctx)), ctx.ctrl);
+      }
     },
   },
 };

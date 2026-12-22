@@ -8,13 +8,19 @@ export const saga: Mechanic = {
   uses: cardDef => !!cardDef.saga,
 
   entered(game, permanent, cardDef) {
-    if (cardDef.saga) game.putCounters(permanent, 'lore', 1);
+    if (cardDef.saga) {
+      game.putCounters(permanent, 'lore', 1);
+    }
   },
 
   step(game, step, playerIndex) {
-    if (step !== 'main1') return;
+    if (step !== 'main1') {
+      return;
+    }
     for (const permanent of game.battlefield as Perm[]) {
-      if (permanent.ctrl === playerIndex && game.defOf(permanent).saga) game.putCounters(permanent, 'lore', 1);
+      if (permanent.ctrl === playerIndex && game.defOf(permanent).saga) {
+        game.putCounters(permanent, 'lore', 1);
+      }
     }
   },
 

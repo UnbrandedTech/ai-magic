@@ -13,7 +13,9 @@ export type Ctx = any;
 
 export const scripted = (text: string, name?: string): Mode => {
   const mode = script(text, name);
-  if (!mode) throw new Error(`hand-written card: cannot script "${text}"`);
+  if (!mode) {
+    throw new Error(`hand-written card: cannot script "${text}"`);
+  }
   return mode;
 };
 export const effectsOf = (text: string) => scripted(text).effects;
@@ -25,7 +27,9 @@ export const makeMode = (text: string, targets: TargetSpec[], ...effects: Effect
 });
 export const filterOf = (text: string): Filter => {
   const filter = parseFilter(text);
-  if (!filter) throw new Error(`hand-written card: bad filter "${text}"`);
+  if (!filter) {
+    throw new Error(`hand-written card: bad filter "${text}"`);
+  }
   return filter;
 };
 export const battlefield = (text: string, overrides: Partial<TargetSpec> = {}): TargetSpec => ({
@@ -81,17 +85,23 @@ export const stackTarget = (game: G, ctx: Ctx, slot = 0) =>
 export const retargetFx = (slot = 0): Effect =>
   fn((game, ctx) => {
     const item = stackTarget(game, ctx, slot);
-    if (item) game.retarget(item, ctx.ctrl, { single: true });
+    if (item) {
+      game.retarget(item, ctx.ctrl, { single: true });
+    }
   });
 // Copies the spell or ability that target `slot` is, `times` times; its controller may choose new targets for each
 // copy.
 export const copyFx = (slot = 0, times: (game: G, ctx: Ctx) => number = () => 1): Effect =>
   fn((game, ctx) => {
     const item = stackTarget(game, ctx, slot);
-    if (!item) return;
+    if (!item) {
+      return;
+    }
     for (let i = times(game, ctx); i > 0; i -= 1) {
       game.queue.unshift(() => {
-        if (game.stack.includes(item)) game.copyItem(item, ctx.ctrl);
+        if (game.stack.includes(item)) {
+          game.copyItem(item, ctx.ctrl);
+        }
       });
     }
   });
@@ -130,7 +140,9 @@ export const defineCard = (name: string, apply: (cardDef: CardDef) => void) => {
   // A face of a card (a back face, an adventure, a door, a level, a solved Case) is finished under its own name,
   // and then the card under its full name.
   const cardDef = def(name);
-  if (!cardDef) throw new Error(`hand-written card: no card named ${name}`);
+  if (!cardDef) {
+    throw new Error(`hand-written card: no card named ${name}`);
+  }
   apply(cardDef);
   cardDef.supported = true;
   delete cardDef.unsupported;
@@ -156,8 +168,12 @@ export const both = (mode: Mode, second: Mode): Mode => ({
   effects: [
     ...mode.effects,
     ...second.effects.map(effect => {
-      if (typeof effect.t === 'number') return { ...effect, t: effect.t + mode.targets.length };
-      if (effect.op !== 'fn') return effect;
+      if (typeof effect.t === 'number') {
+        return { ...effect, t: effect.t + mode.targets.length };
+      }
+      if (effect.op !== 'fn') {
+        return effect;
+      }
       return fn((game, ctx) =>
         effect.fn(game, Object.assign(Object.create(ctx), { targets: ctx.targets.slice(mode.targets.length) })),
       );
@@ -176,7 +192,9 @@ export const combos = (modes: Mode[], min: number, max: number, repeat = false):
     if (picked.length >= min && picked.length) {
       out.push({ ...picked.map(i => modes[i]).reduce((sum, mode) => both(sum, mode)), chosen: picked });
     }
-    if (picked.length === max) return;
+    if (picked.length === max) {
+      return;
+    }
     const from = picked.length ? picked[picked.length - 1] + (repeat ? 0 : 1) : 0;
     for (let i = from; i < modes.length; i += 1) grow([...picked, i]);
   };
@@ -188,7 +206,9 @@ export const combos = (modes: Mode[], min: number, max: number, repeat = false):
 export const notChosen = (key: string, perTurn = false): Pick<Mode, 'ok' | 'picked'> => ({
   ok: (game, self) => !self || !(perTurn ? self.used[`chose:${key}`] === game.turn : `chose:${key}` in self.used),
   picked: (game, self) => {
-    if (self) self.used[`chose:${key}`] = game.turn;
+    if (self) {
+      self.used[`chose:${key}`] = game.turn;
+    }
   },
 });
 
@@ -226,8 +246,11 @@ const searching =
           }
         };
         // Cards that one search puts onto the battlefield enter at the same time.
-        if (cards.length > 1) game.together(find);
-        else find();
+        if (cards.length > 1) {
+          game.together(find);
+        } else {
+          find();
+        }
         game.shuffle(player.library);
         after?.();
       },
@@ -284,7 +307,9 @@ export const copiesInstead = (cardDef: CardDef, host: (game: G, source: any) => 
   hooks(cardDef).tokensMay = 'Create that many tokens that are copies of it instead?';
   hooks(cardDef).tokens = (game, source, playerIndex, specs) => {
     const of = host(game, source);
-    if (playerIndex !== source.ctrl || !of || game.players[playerIndex].stats.tokenEvents) return undefined;
+    if (playerIndex !== source.ctrl || !of || game.players[playerIndex].stats.tokenEvents) {
+      return undefined;
+    }
     return [{ copyOf: of, n: specs.reduce((total, spec) => total + spec.n, 0), tapped: specs[0].tapped }];
   };
 };
@@ -314,7 +339,9 @@ export const insteadTokens = (cardDef: CardDef, name: string, test: (game: G, sp
   hooks(cardDef).tokens = (game, source, playerIndex, specs) =>
     playerIndex === source.ctrl && specs.some(spec => test(game, spec))
       ? specs.map(spec => {
-          if (!test(game, spec)) return spec;
+          if (!test(game, spec)) {
+            return spec;
+          }
           const opts = { ...spec.opts, attachTo: undefined, perma: undefined };
           return { name, n: spec.n, tapped: spec.tapped, counters: spec.counters, opts };
         })
@@ -488,7 +515,9 @@ export const blankAura = (cardDef: CardDef, line: string, keep?: (game: G, perma
   const change = becomesLine(line);
   hooks(cardDef).entering = (game, source) => {
     const host = game.perm(source.attached);
-    if (host) blankWhile(host, source);
+    if (host) {
+      blankWhile(host, source);
+    }
   };
   hooks(cardDef).types = (game, source, permanent) =>
     permanent.id === source.attached && {
@@ -506,7 +535,9 @@ export const blankAura = (cardDef: CardDef, line: string, keep?: (game: G, perma
         },
     );
   }
-  if (change.mana) hooks(cardDef).mana = (_game, source, permanent) => permanent.id === source.attached && change.mana;
+  if (change.mana) {
+    hooks(cardDef).mana = (_game, source, permanent) => permanent.id === source.attached && change.mana;
+  }
 };
 export const hit = (game: G, src: any, to: any, n: number) => game.damagePerm(to, n, game.kws(src), src.ctrl, src);
 export const after = (row: string) => row.slice(row.indexOf(': ') + 2);
@@ -561,9 +592,13 @@ export const exileUntilEnd = (game: G, ctx: Ctx, perms: any[], text: string, tap
     const { card, token } = permanent;
     game.leave(permanent, 'exile');
     const ref = !token && game.ref(card);
-    if (ref?.zone === 'exile') refs.push(ref);
+    if (ref?.zone === 'exile') {
+      refs.push(ref);
+    }
   }
-  if (!refs.length) return;
+  if (!refs.length) {
+    return;
+  }
   game.later(ctx.ctrl, ctx.name, text, () => {
     const back = refs.filter(ref => game.same(ref) && game.take(ref.card));
     game.enterAll(back.map(({ card }) => ({ card, ctrl: card.owner, tapped })));
@@ -622,8 +657,9 @@ export const eitherCost = (first: any, second: any, prompt: string) => ({
       [first, second][i].pay(game, held, playerIndex, paid, next);
     };
     const able = [0, 1].filter(i => [first, second][i].can(game, held, playerIndex, paid.x));
-    if (able.length === 1) payWith(able[0]);
-    else {
+    if (able.length === 1) {
+      payWith(able[0]);
+    } else {
       game.may(
         playerIndex,
         prompt,
@@ -697,7 +733,9 @@ export const evoke = (cardDef: CardDef, cost: string) => {
         [],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.source);
-          if (permanent) game.sacrifice(permanent);
+          if (permanent) {
+            game.sacrifice(permanent);
+          }
         }),
       ),
     ],
@@ -726,7 +764,9 @@ export const extort = (
           const opponent = game.players[1 - ctx.ctrl];
           const before = opponent.life;
           game.life(1 - ctx.ctrl, -1);
-          if (before > opponent.life) game.life(ctx.ctrl, before - opponent.life);
+          if (before > opponent.life) {
+            game.life(ctx.ctrl, before - opponent.life);
+          }
         }),
       ),
     }),
@@ -745,7 +785,9 @@ export const embalm = (mana: string, text = `Embalm ${mana}`): Activated => ({
       [],
       fn((game, ctx) => {
         const card = ctx.paid?.card;
-        if (!card) return;
+        if (!card) {
+          return;
+        }
         game.copyToken(card.name, ctx.ctrl, {
           except: { colors: ['W'], manaCost: '', cost: parseCost(''), mv: 0, also: { subtypes: ['Zombie'] } },
         });
@@ -765,7 +807,9 @@ export const impending = (cardDef: CardDef, n: number, cost: string) => {
   const waiting = (permanent: any) => !!permanent.cast?.alt && (permanent.counters.time ?? 0) > 0;
   const entering = cardDef.h?.entering;
   hooks(cardDef).entering = (game, permanent) => {
-    if (permanent.cast?.alt) game.putCounters(permanent, 'time', n);
+    if (permanent.cast?.alt) {
+      game.putCounters(permanent, 'time', n);
+    }
     entering?.(game, permanent);
   };
   const types = cardDef.h?.types;
@@ -782,7 +826,9 @@ export const impending = (cardDef: CardDef, n: number, cost: string) => {
         [],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.source);
-          if (!permanent || !waiting(permanent)) return;
+          if (!permanent || !waiting(permanent)) {
+            return;
+          }
           permanent.counters.time -= 1;
           game.event(`${game.label(permanent)} has ${permanent.counters.time} time counter(s).`);
         }),

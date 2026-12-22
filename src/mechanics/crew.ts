@@ -18,14 +18,18 @@ export const withCrew = (cardDef: CardDef, n: number, options: { once?: boolean 
 export const crewValue = (game: any, creature: Perm, vehicle: Perm, kind: 'crew' | 'saddle' | 'station') => {
   for (const source of game.holders('h:crews')) {
     const value = game.defOf(source).h?.crews?.(game, source, creature, vehicle, kind);
-    if (value !== undefined) return value;
+    if (value !== undefined) {
+      return value;
+    }
   }
   return game.power(creature);
 };
 
 // Which creatures crewed which Vehicle this turn, by permanent id, including creatures that have left since.
 export const crewedThisTurn = (game: any): Record<string, string[]> => {
-  if (game.crewing?.turn !== game.turn) game.crewing = { turn: game.turn, by: {} };
+  if (game.crewing?.turn !== game.turn) {
+    game.crewing = { turn: game.turn, by: {} };
+  }
   return game.crewing.by;
 };
 export const crewedBy = (game: any, vehicle: Perm): string[] => crewedThisTurn(game)[vehicle.id] ?? [];
@@ -43,7 +47,9 @@ export const crew: Mechanic = {
   abilities(game, permanent, cardDef, out) {
     const printed = CREW.get(cardDef.name);
     // A Vehicle that has lost all its abilities has no crew ability either.
-    if (printed === undefined || game.blanked(permanent)) return;
+    if (printed === undefined || game.blanked(permanent)) {
+      return;
+    }
     const need = printed.n;
     out.push({
       cost: {

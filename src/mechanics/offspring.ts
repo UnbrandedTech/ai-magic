@@ -16,7 +16,9 @@ export const offspring: Mechanic = {
   uses: cardDef => !!cardDef.flags?.includes(FLAG),
 
   entered(game, permanent, cardDef) {
-    if (!cardDef.flags?.includes(FLAG) || !permanent.cast?.kicked) return;
+    if (!cardDef.flags?.includes(FLAG) || !permanent.cast?.kicked) {
+      return;
+    }
     const name = permanent.as ?? permanent.card.name;
     const { ctrl } = permanent;
     game.stackFnLater(

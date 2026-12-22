@@ -22,7 +22,19 @@ export default [
       'import-x/extensions': ['error', 'ignorePackages', { ts: 'always' }],
       // Deliberate departures from Airbnb, each for a reason that holds across this codebase:
       // for...of is the clearest loop for rules code that returns, continues or awaits part-way through.
-      'no-restricted-syntax': ['error', 'ForInStatement', 'LabeledStatement', 'WithStatement'],
+      'no-restricted-syntax': [
+        'error',
+        'ForInStatement',
+        'LabeledStatement',
+        'WithStatement',
+        // Every branch of an if is a block on lines of its own, which is easier to read than a statement after the
+        // condition. Biome lays the block out.
+        { selector: 'IfStatement > :not(BlockStatement).consequent', message: 'Put the branch of an if in braces.' },
+        {
+          selector: 'IfStatement > :not(BlockStatement, IfStatement).alternate',
+          message: 'Put the else branch of an if in braces.',
+        },
+      ],
       'no-continue': 'off',
       // The Scryfall download is sequential on purpose, because the service is rate limited.
       'no-await-in-loop': 'off',

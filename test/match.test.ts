@@ -33,7 +33,9 @@ test('play boosters have 14 cards in the official slot layout', () => {
     assert.ok(['rare', 'mythic'].includes(defs[11].rarity));
     assert.ok(defs[13].types.includes('land'));
     assert.equal(new Set(pack.slice(0, 10)).size, 10);
-    if (defs[11].rarity === 'mythic') mythicInRareSlot += 1;
+    if (defs[11].rarity === 'mythic') {
+      mythicInRareSlot += 1;
+    }
   }
   assert.ok(Math.abs(mythicInRareSlot / 3000 - 0.135) < 0.03, `mythic rate ${mythicInRareSlot / 3000}`);
 });
@@ -61,9 +63,11 @@ test('a four-player draft passes left, right, left and then plays paired matches
   for (let i = 0; i < 200000 && match.phase !== 'finished'; i += 1) {
     for (let seatIndex = 0; seatIndex < 4; seatIndex += 1) {
       const value = match.view(seatIndex);
-      if (value.whatToDo.startsWith('Build')) assert.ok(match.submitDeck(seatIndex, buildDeck(value.pool)).ok);
-      else if (value.whatToDo.startsWith('Between games')) match.submitDeck(seatIndex, null);
-      else if (value.whatToDo.startsWith('It is your move')) {
+      if (value.whatToDo.startsWith('Build')) {
+        assert.ok(match.submitDeck(seatIndex, buildDeck(value.pool)).ok);
+      } else if (value.whatToDo.startsWith('Between games')) {
+        match.submitDeck(seatIndex, null);
+      } else if (value.whatToDo.startsWith('It is your move')) {
         const action = botAction(value.game, rng);
         if (!match.act(seatIndex, action).ok) {
           match.act(seatIndex, fallbackAction(action));
@@ -248,7 +252,9 @@ test('two gauntlet decks play a match and the report summarises it from public e
     const { game } = match.tables[0];
     const seat = (game!.pending ? game!.pending.player : game!.prio) as number;
     const action = botAction(game!.view(seat), rng);
-    if (!match.act(seat, action).ok) match.act(seat, fallbackAction(action));
+    if (!match.act(seat, action).ok) {
+      match.act(seat, fallbackAction(action));
+    }
   }
   assert.equal(match.phase, 'finished');
   const [played] = match.report().games;

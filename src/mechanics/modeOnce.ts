@@ -21,13 +21,17 @@ export const modeOnce: Mechanic = {
   abilities(_game, permanent, cardDef, out) {
     for (const ability of ABILITIES.get(cardDef) ?? []) {
       const modes = ability.modes.filter(mode => !chosen(permanent).includes(mode.text));
-      if (modes.length) out.push({ ...ability, modes });
+      if (modes.length) {
+        out.push({ ...ability, modes });
+      }
     }
   },
 
   activating(game, _playerIndex, permanent: any, _ability, mode, targets) {
     const mine = ABILITIES.get(game.defOf(permanent))?.some(ability => ability.modes.includes(mode));
-    if (!mine) return undefined;
+    if (!mine) {
+      return undefined;
+    }
     return {
       paid() {
         permanent.note = { ...permanent.note, modesChosen: [...chosen(permanent), mode.text] };

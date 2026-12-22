@@ -82,13 +82,17 @@ export const withSaddle = (cardDef: CardDef, n: number, first?: (game: any, moun
             op: 'fn',
             fn: (game: any, ctx: any) => {
               const mount: Perm | undefined = game.perm(ctx.source);
-              if (!mount) return;
+              if (!mount) {
+                return;
+              }
               const before = state(game, mount);
               Object.assign(mount, {
                 saddle: { turn: game.turn, by: [...(before?.by ?? []), ...(ctx.paid?.saddlers ?? [])] },
               });
               game.event(`${game.label(mount)} becomes saddled until end of turn.`);
-              if (!before) first?.(game, mount);
+              if (!before) {
+                first?.(game, mount);
+              }
             },
           },
         ],
@@ -103,6 +107,8 @@ export const saddle: Mechanic = {
 
   abilities(_game, _permanent, cardDef, out) {
     const ability = SADDLE.get(cardDef);
-    if (ability) out.push(ability);
+    if (ability) {
+      out.push(ability);
+    }
   },
 };

@@ -23,7 +23,9 @@ export class ZoneList extends Array<Card> {
   // Puts a card that is in no zone back where it was cut from, as the object it was; nothing if it has moved since.
   static restore(card: Card) {
     const was = ZoneList.cutFrom.get(card);
-    if (was && was.zc === (card.zc ?? 0)) Array.prototype.splice.call(was.list, was.at, 0, card);
+    if (was && was.zc === (card.zc ?? 0)) {
+      Array.prototype.splice.call(was.list, was.at, 0, card);
+    }
   }
 
   private cut(cards: Card[], where: number) {
@@ -33,7 +35,9 @@ export class ZoneList extends Array<Card> {
 
   override shift() {
     const card = super.shift();
-    if (card) this.cut([card], 0);
+    if (card) {
+      this.cut([card], 0);
+    }
     return card;
   }
 

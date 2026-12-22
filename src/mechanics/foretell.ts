@@ -26,7 +26,9 @@ export const foretell: Mechanic = {
   legalKey: 'foretell',
 
   legal(game, playerIndex, out) {
-    if (!game.plan(playerIndex, PRICE)) return;
+    if (!game.plan(playerIndex, PRICE)) {
+      return;
+    }
     for (const card of foretellable(game, playerIndex)) {
       out.foretell.push({
         card: card.id,
@@ -46,7 +48,9 @@ export const foretell: Mechanic = {
         throw err('no_foretell', 'You may foretell only a card with foretell in your hand, during your own turn.');
       }
       const plan = game.plan(playerIndex, PRICE);
-      if (!plan) throw err('insufficient_mana', `You cannot pay ${costText(PRICE)} to foretell ${card.name}.`);
+      if (!plan) {
+        throw err('insufficient_mana', `You cannot pay ${costText(PRICE)} to foretell ${card.name}.`);
+      }
       game.pay(playerIndex, plan);
       game.exileFaceDown([card], [playerIndex]);
       game.event(`${game.pname(playerIndex)} pays ${costText(PRICE)} and foretells a card.`);

@@ -16,16 +16,22 @@ export const paradigm: Mechanic = {
   // Only a card that resolved comes here: a copy has no card, and a countered or fizzled spell is not "resolved".
   resolved(game, item) {
     const card = item.card!;
-    if (!game.spellDef(item).flags?.includes('paradigm')) return false;
+    if (!game.spellDef(item).flags?.includes('paradigm')) {
+      return false;
+    }
     game.players[card.owner].exile.push(card);
     game.event(`${card.name} is exiled.`);
     const mine = learned(game)[item.ctrl];
-    if (!mine.some(known => known.name === card.name)) mine.push(card);
+    if (!mine.some(known => known.name === card.name)) {
+      mine.push(card);
+    }
     return true;
   },
 
   step(game, step, playerIndex) {
-    if (step !== 'main1') return;
+    if (step !== 'main1') {
+      return;
+    }
     for (const card of learned(game)[playerIndex]) {
       // The copy is made from the exiled card, so there is nothing to copy once that card has left exile.
       const exiled = () => game.players[card.owner].exile.includes(card);
@@ -35,7 +41,9 @@ export const paradigm: Mechanic = {
           card.name,
           `Paradigm: you may cast a copy of ${card.name} from exile without paying its mana cost.`,
           () => {
-            if (!exiled()) return;
+            if (!exiled()) {
+              return;
+            }
             game.may(playerIndex, `Cast a copy of ${card.name} without paying its mana cost?`, () =>
               game.castFree(playerIndex, game.newCard(card.name, playerIndex), { copy: true }),
             );

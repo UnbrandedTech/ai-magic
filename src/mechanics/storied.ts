@@ -22,7 +22,9 @@ const earned = (game: any, playerIndex: number) =>
 // condition holds, so this both asks and remembers.
 export const enduring = (game: any, playerIndex: number): boolean => {
   const player = game.players[playerIndex];
-  if (!player.story && earned(game, playerIndex)) player.story = true;
+  if (!player.story && earned(game, playerIndex)) {
+    player.story = true;
+  }
   return !!player.story;
 };
 

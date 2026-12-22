@@ -15,11 +15,15 @@ export const station: Mechanic = {
   isCreature: (_game, permanent, cardDef) => charged(permanent, cardDef) && !cardDef.station!.never,
 
   keywords(_game, permanent, cardDef, out) {
-    if (charged(permanent, cardDef)) for (const keyword of cardDef.station!.kws) out.add(keyword);
+    if (charged(permanent, cardDef)) {
+      for (const keyword of cardDef.station!.kws) out.add(keyword);
+    }
   },
 
   abilities(_game, _permanent, cardDef, out) {
-    if (!cardDef.station?.at) return;
+    if (!cardDef.station?.at) {
+      return;
+    }
     out.push({
       cost: {},
       sorcery: true,
@@ -37,16 +41,22 @@ export const station: Mechanic = {
 
   // Only an untapped creature can be tapped for station.
   abilityOption(game, activated, modes) {
-    if (activated.modes[0].text !== 'Station') return true;
+    if (activated.modes[0].text !== 'Station') {
+      return true;
+    }
     const [slot] = modes[0].targets;
     slot.candidates = slot.candidates.filter((id: string) => !game.perm(id).tapped);
     return slot.candidates.length > 0;
   },
 
   activating(game, _playerIndex, permanent, ability, _mode, targets) {
-    if (ability.modes[0].text !== 'Station') return undefined;
+    if (ability.modes[0].text !== 'Station') {
+      return undefined;
+    }
     const crew: Perm = game.perm(targets[0]);
-    if (crew.tapped) throw err('already_tapped', `${game.label(crew)} is already tapped and cannot station.`);
+    if (crew.tapped) {
+      throw err('already_tapped', `${game.label(crew)} is already tapped and cannot station.`);
+    }
     return {
       exclude: [crew.id],
       paid() {

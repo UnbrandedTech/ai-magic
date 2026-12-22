@@ -21,7 +21,9 @@ export const ninjutsu: Mechanic = {
 
   legal(game, playerIndex, out) {
     const attacks = unblocked(game, playerIndex);
-    if (!attacks.length || game.locked()) return;
+    if (!attacks.length || game.locked()) {
+      return;
+    }
     for (const card of game.players[playerIndex].hand as Card[]) {
       const cost = def(card.name).ninjutsu;
       if (cost && game.plan(playerIndex, cost, 0, [], game.cardAbilityTag(card, 'ninjutsu'))) {
@@ -39,15 +41,21 @@ export const ninjutsu: Mechanic = {
     ninjutsu(game, playerIndex, action) {
       const card: Card = game.inHand(playerIndex, action.card);
       const cost = def(card.name).ninjutsu;
-      if (!cost) throw err('bad_action', `${card.name} has no ninjutsu ability.`);
+      if (!cost) {
+        throw err('bad_action', `${card.name} has no ninjutsu ability.`);
+      }
       const lock = game.locked();
-      if (lock) throw err('timing', lock);
+      if (lock) {
+        throw err('timing', lock);
+      }
       const attack = unblocked(game, playerIndex).find(each => each.id === action.attacker);
       if (!attack) {
         throw err('bad_action', 'Send "attacker" with the id of an unblocked attacking creature you control.');
       }
       const plan = game.plan(playerIndex, cost, 0, [], game.cardAbilityTag(card, 'ninjutsu'));
-      if (!plan) throw err('insufficient_mana', `You cannot pay ${costText(cost)} for ninjutsu.`);
+      if (!plan) {
+        throw err('insufficient_mana', `You cannot pay ${costText(cost)} for ninjutsu.`);
+      }
       game.pay(playerIndex, plan);
       const returned: Perm = game.perm(attack.id);
       game.event(`${game.pname(playerIndex)} reveals ${card.name} for ninjutsu.`);
@@ -66,10 +74,14 @@ export const ninjutsu: Mechanic = {
             {
               op: 'fn',
               fn: () => {
-                if (!game.players[playerIndex].hand.includes(card) || !game.take(card)) return;
+                if (!game.players[playerIndex].hand.includes(card) || !game.take(card)) {
+                  return;
+                }
                 const afterEntering = (ninja: Perm) => {
                   // CR 506.3: only a creature can be attacking, and combat may have ended meanwhile.
-                  if (!game.combat || !game.isCreature(ninja)) return;
+                  if (!game.combat || !game.isCreature(ninja)) {
+                    return;
+                  }
                   game.combat.attackers.push({ id: ninja.id, blockers: [], blocked: false, target: attack.target });
                   game.event(`${game.label(ninja)} is attacking.`);
                 };

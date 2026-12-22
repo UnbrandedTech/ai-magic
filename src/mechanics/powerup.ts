@@ -21,8 +21,11 @@ export const reduce = (cost: Cost, less: Cost): Cost => {
   let generic = cost.generic - less.generic;
   for (const pip of less.pips) {
     const i = pips.findIndex(mine => mine.join() === pip.join());
-    if (i >= 0) pips.splice(i, 1);
-    else generic -= 1;
+    if (i >= 0) {
+      pips.splice(i, 1);
+    } else {
+      generic -= 1;
+    }
   }
   return { ...cost, generic: Math.max(0, generic), pips };
 };
@@ -37,12 +40,16 @@ export const powerup: Mechanic = {
 
   abilities(game, permanent: Perm & { powerUps?: number }, cardDef, out) {
     const found = cardDef.flags?.includes(FLAG) && ABILITIES.get(cardDef.name);
-    if (!found) return;
+    if (!found) {
+      return;
+    }
     let cost = permanent.used.entered === game.turn ? reduce(found.cost, { ...cardDef.cost, x: false }) : found.cost;
     const helpers = game
       .flagged(POWERUP_LESS)
       .filter((source: Perm) => source.ctrl === permanent.ctrl && source !== permanent).length;
-    if (helpers && game.isCreature(permanent)) cost = reduce(cost, { generic: 3 * helpers, pips: [] });
+    if (helpers && game.isCreature(permanent)) {
+      cost = reduce(cost, { generic: 3 * helpers, pips: [] });
+    }
     out.push({
       cost: {
         mana: cost,
@@ -55,7 +62,9 @@ export const powerup: Mechanic = {
         },
       },
       only: (_game, self, playerIndex) => {
-        if (game.noPowerUps?.includes(game.turn)) return "Power-up abilities can't be activated this turn.";
+        if (game.noPowerUps?.includes(game.turn)) {
+          return "Power-up abilities can't be activated this turn.";
+        }
         return (self.powerUps ?? 0) > game.has(playerIndex, POWERUP_AGAIN)
           ? 'That power-up ability has already been activated.'
           : null;

@@ -41,7 +41,9 @@ export const casualty: Mechanic = {
   },
 
   castCosts(game, playerIndex, cardDef, action) {
-    if (action.casualty === undefined) return [];
+    if (action.casualty === undefined) {
+      return [];
+    }
     const n = casualtyOf(game, playerIndex, cardDef);
     const fits = () => fodder(game, playerIndex, n).find(permanent => permanent.id === action.casualty);
     if (!n || !fits()) {
@@ -61,13 +63,17 @@ export const casualty: Mechanic = {
 
   // "When you do, copy the spell": a reflexive trigger, so the copy goes on the stack above the spell.
   cast(game, item) {
-    if (!item.paid?.casualty) return;
+    if (!item.paid?.casualty) {
+      return;
+    }
     game.stackFnLater(
       item.ctrl,
       item.name,
       'Casualty: copy the spell, and you may choose new targets for the copy.',
       () => {
-        if (game.stack.includes(item)) game.copySpell(item, item.ctrl);
+        if (game.stack.includes(item)) {
+          game.copySpell(item, item.ctrl);
+        }
       },
     );
   },

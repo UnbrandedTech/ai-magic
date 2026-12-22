@@ -43,7 +43,9 @@ export class Combat extends Actions {
   // Why a creature can't attack that target: a keyword it has, a permanent's `attack` hook, or a restriction.
   protected attackProblem(permanent: Perm, target: number | Perm): string | null {
     const k = this.kws(permanent);
-    if (k.has("can't attack") || k.has("can't attack or block")) return `${this.label(permanent)} can't attack.`;
+    if (k.has("can't attack") || k.has("can't attack or block")) {
+      return `${this.label(permanent)} can't attack.`;
+    }
     return this.barred('attack', 'attack', permanent, target);
   }
 
@@ -66,9 +68,13 @@ export class Combat extends Actions {
 
   // CR 508.1h and 509.1d: a cost to attack or block is paid as the attackers or blockers are declared.
   protected payTax(playerIndex: number, n: number, what: 'attack' | 'block') {
-    if (!n) return;
+    if (!n) {
+      return;
+    }
     const plan = this.plan(playerIndex, { generic: n, pips: [] });
-    if (!plan) throw err(`${what}_cost`, `Those creatures cost {${n}} to ${what} with, which you cannot pay.`);
+    if (!plan) {
+      throw err(`${what}_cost`, `Those creatures cost {${n}} to ${what} with, which you cannot pay.`);
+    }
     this.pay(playerIndex, plan);
     this.event(`${this.pname(playerIndex)} pays {${n}} to ${what}.`);
   }
@@ -80,8 +86,12 @@ export class Combat extends Actions {
     for (const keyword of this.kws(attacker)) {
       const found = keyword.match(/^can't be blocked except by (\w+) or more creatures$/);
       const n = found && (Number(found[1]) || WORDS[found[1]]);
-      if (n) limit.least = Math.max(limit.least ?? 1, n);
-      if (keyword === "can't be blocked by more than one creature") limit.most = 1;
+      if (n) {
+        limit.least = Math.max(limit.least ?? 1, n);
+      }
+      if (keyword === "can't be blocked by more than one creature") {
+        limit.most = 1;
+      }
     }
     return limit;
   }
@@ -123,8 +133,12 @@ export class Combat extends Actions {
     const attacking = (this.combat?.attackers ?? []).flatMap(attack => this.perm(attack.id) ?? []);
     return this.ableBlockers(playerIndex).flatMap(blocker =>
       this.boosts(blocker).flatMap(boost => {
-        if (boost.mustBlock === undefined) return [];
-        if (boost.mustBlock === true) return [{ blocker }];
+        if (boost.mustBlock === undefined) {
+          return [];
+        }
+        if (boost.mustBlock === true) {
+          return [{ blocker }];
+        }
         const attacker = attacking.find(each => each.id === boost.mustBlock);
         return attacker && !this.blockProblem(blocker, attacker) ? [{ blocker, attacker }] : [];
       }),
@@ -137,7 +151,9 @@ export class Combat extends Actions {
     const able = this.ableBlockers(playerIndex);
     return this.combat!.attackers.flatMap(attack => {
       const attacker = this.perm(attack.id);
-      if (!attacker || !this.kws(attacker).has('must be blocked')) return [];
+      if (!attacker || !this.kws(attacker).has('must be blocked')) {
+        return [];
+      }
       const blockers = able.filter(blocker => !this.blockProblem(blocker, attacker));
       const least = Math.max(this.blockLimit(attacker).least ?? 1, this.kws(attacker).has('menace') ? 2 : 1);
       return blockers.length >= least ? [{ attacker, blockers }] : [];
@@ -146,26 +162,36 @@ export class Combat extends Actions {
 
   protected declareAttackers(playerIndex: number, action: any) {
     const ids: string[] = Array.isArray(action.attackers) ? action.attackers : [];
-    if (new Set(ids).size !== ids.length) throw err('illegal_attack', 'A creature was listed twice.');
+    if (new Set(ids).size !== ids.length) {
+      throw err('illegal_attack', 'A creature was listed twice.');
+    }
     const atts = ids.map(id => {
       const permanent = this.perm(id);
-      if (!permanent || permanent.ctrl !== playerIndex) throw err('illegal_attack', `You control no creature "${id}".`);
+      if (!permanent || permanent.ctrl !== playerIndex) {
+        throw err('illegal_attack', `You control no creature "${id}".`);
+      }
       if (!this.isCreature(permanent)) {
         throw err(
           'illegal_attack',
           `${this.label(permanent)} is not a creature${this.defOf(permanent).station ? ` (it needs ${this.defOf(permanent).station!.at} charge counters and has ${permanent.counters.charge ?? 0})` : ''}.`,
         );
       }
-      if (permanent.tapped) throw err('illegal_attack', `${this.label(permanent)} is tapped.`);
+      if (permanent.tapped) {
+        throw err('illegal_attack', `${this.label(permanent)} is tapped.`);
+      }
       if (permanent.sick && !this.kws(permanent).has('haste')) {
         throw err('summoning_sick', `${this.label(permanent)} has summoning sickness.`);
       }
-      if (this.defends(permanent)) throw err('illegal_attack', `${this.label(permanent)} has defender.`);
+      if (this.defends(permanent)) {
+        throw err('illegal_attack', `${this.label(permanent)} has defender.`);
+      }
       return permanent;
     });
     // CR 508.1d: a creature that attacks each combat if able must be among the attackers when it can attack.
     const shirking = this.mustAttack(playerIndex).find(permanent => !atts.includes(permanent));
-    if (shirking) throw err('illegal_attack', `${this.label(shirking)} attacks each combat if able.`);
+    if (shirking) {
+      throw err('illegal_attack', `${this.label(shirking)} attacks each combat if able.`);
+    }
     if (
       atts.length === 1 &&
       (this.kws(atts[0]).has("can't attack alone") || this.kws(atts[0]).has("can't attack or block alone"))
@@ -194,7 +220,9 @@ export class Combat extends Actions {
       attackTargets[permanent.id] ? this.perm(attackTargets[permanent.id])! : 1 - playerIndex;
     for (const permanent of atts) {
       const why = this.attackProblem(permanent, targetOf(permanent));
-      if (why) throw err('illegal_attack', why);
+      if (why) {
+        throw err('illegal_attack', why);
+      }
     }
     this.payTax(
       playerIndex,
@@ -227,7 +255,9 @@ export class Combat extends Actions {
       });
     }
     for (const permanent of atts) {
-      if (!this.kws(permanent).has('vigilance')) this.tap(permanent, permanent.ctrl);
+      if (!this.kws(permanent).has('vigilance')) {
+        this.tap(permanent, permanent.ctrl);
+      }
       this.emit('attacks', { perm: permanent });
       this.emit('equippedAttacks', { perm: permanent });
       permanent.used.attacked = this.turn;
@@ -240,7 +270,9 @@ export class Combat extends Actions {
           'Decayed: it is sacrificed at end of combat.',
           () =>
             this.endOfCombat(permanent.ctrl, name, 'Decayed: sacrifice it.', () => {
-              if (this.here(permanent)) this.sacrifice(permanent);
+              if (this.here(permanent)) {
+                this.sacrifice(permanent);
+              }
             }),
           permanent.id,
         );
@@ -269,11 +301,17 @@ export class Combat extends Actions {
       if (!att || !this.combat!.attackers.some(x => x.id === att.id)) {
         throw err('illegal_block', `"${block?.attacker}" is not an attacking creature.`);
       }
-      if (seen.has(blk.id)) throw err('illegal_block', `${this.label(blk)} can block only one attacker.`);
+      if (seen.has(blk.id)) {
+        throw err('illegal_block', `${this.label(blk)} can block only one attacker.`);
+      }
       seen.add(blk.id);
-      if (blk.tapped) throw err('illegal_block', `${this.label(blk)} is tapped.`);
+      if (blk.tapped) {
+        throw err('illegal_block', `${this.label(blk)} is tapped.`);
+      }
       const why = this.blockProblem(blk, att);
-      if (why) throw err('illegal_block', why);
+      if (why) {
+        throw err('illegal_block', why);
+      }
       (blockersOf[att.id] ??= []).push(blk);
     }
     for (const [id, permanents] of Object.entries(blockersOf)) {
@@ -309,9 +347,13 @@ export class Combat extends Actions {
     const blocking = (blocker: Perm) => blocks.find(block => block.blocker === blocker.id)?.attacker;
     for (const { blocker, attacker } of this.blockRequirements(playerIndex)) {
       const now = blocking(blocker);
-      if (now !== undefined && (!attacker || now === attacker.id)) continue;
+      if (now !== undefined && (!attacker || now === attacker.id)) {
+        continue;
+      }
       const nowAttacker = now === undefined ? undefined : this.perm(now)!;
-      if (nowAttacker && this.kws(nowAttacker).has('must be blocked')) continue;
+      if (nowAttacker && this.kws(nowAttacker).has('must be blocked')) {
+        continue;
+      }
       const fits = (target: Perm) => {
         const others = (blockersOf[target.id] ?? []).filter(other => other !== blocker).length;
         const { least, most } = this.blockLimit(target);
@@ -365,14 +407,18 @@ export class Combat extends Actions {
     if (this.defOf(att).flags?.includes('unblockableByArtifacts') && this.hasType(blk, 'artifact')) {
       return `${this.label(att)} can't be blocked by artifact creatures.`;
     }
-    if (attackerKeywords.has("can't be blocked")) return `${this.label(att)} can't be blocked this turn.`;
+    if (attackerKeywords.has("can't be blocked")) {
+      return `${this.label(att)} can't be blocked this turn.`;
+    }
     // CR 702.16e: a creature with protection from a quality can't be blocked by creatures that have it.
     if (this.guards(attackerKeywords, 'protection from ', blk)) {
       return `${this.label(att)} has protection from ${this.label(blk)} and can't be blocked by it.`;
     }
     for (const source of this.holders('h:block')) {
       const why = this.defOf(source).h?.block?.(this, source, att, blk);
-      if (why) return why;
+      if (why) {
+        return why;
+      }
     }
     if (attackerKeywords.has('flying') && !blockerKeywords.has('flying') && !blockerKeywords.has('reach')) {
       return `${this.label(att)} has flying; ${this.label(blk)} has neither flying nor reach.`;
@@ -382,7 +428,9 @@ export class Combat extends Actions {
     }
     for (const rule of this.restrictions) {
       const why = !rule.until(this) && rule.block?.(this, blk, att);
-      if (why) return why;
+      if (why) {
+        return why;
+      }
     }
     return null;
   }
@@ -408,7 +456,9 @@ export class Combat extends Actions {
     const deals = (permanent: Perm) => this.dealsNow(permanent, first, anyFS);
     for (const attack of this.combat!.attackers) {
       const att = this.perm(attack.id);
-      if (!att || !this.isCreature(att)) continue;
+      if (!att || !this.isCreature(att)) {
+        continue;
+      }
       const blockers = attack.blockers
         .map(id => this.perm(id))
         .filter((blocker): blocker is Perm => !!blocker && this.isCreature(blocker));
@@ -416,18 +466,25 @@ export class Combat extends Actions {
       // CR 506.4c: if the planeswalker it attacked is gone, an unblocked attacker deals no combat damage.
       const face: Perm | number | undefined = attack.target ? this.perm(attack.target) : 1 - att.ctrl;
       const hit = (n: number) => {
-        if (face !== undefined) hits.push({ kws: k, ctrl: att.ctrl, to: face, n, src: att, by: att });
+        if (face !== undefined) {
+          hits.push({ kws: k, ctrl: att.ctrl, to: face, n, src: att, by: att });
+        }
       };
       if (deals(att)) {
         let left = this.strike(att);
-        if (first) this.fsDealt.add(att.id);
-        if (!attack.blocked) hit(left);
-        else if (this.assigned[att.id]) {
+        if (first) {
+          this.fsDealt.add(att.id);
+        }
+        if (!attack.blocked) {
+          hit(left);
+        } else if (this.assigned[att.id]) {
           const chosen = this.assigned[att.id];
           for (const blocker of blockers) {
             hits.push({ kws: k, ctrl: att.ctrl, to: blocker, n: chosen[blocker.id] ?? 0, by: att });
           }
-          if (chosen.player) hit(chosen.player);
+          if (chosen.player) {
+            hit(chosen.player);
+          }
         } else {
           blockers.forEach((blocker, i) => {
             const lethal = k.has('deathtouch') ? 1 : Math.max(0, this.toughness(blocker) - blocker.damage);
@@ -435,7 +492,9 @@ export class Combat extends Actions {
             hits.push({ kws: k, ctrl: att.ctrl, to: blocker, n, by: att });
             left -= n;
           });
-          if (left > 0 && k.has('trample')) hit(left);
+          if (left > 0 && k.has('trample')) {
+            hit(left);
+          }
         }
       }
       for (const blocker of blockers) {
@@ -448,17 +507,24 @@ export class Combat extends Actions {
             src: blocker,
             by: blocker,
           });
-          if (first) this.fsDealt.add(blocker.id);
+          if (first) {
+            this.fsDealt.add(blocker.id);
+          }
         }
       }
     }
     this.assigned = {};
     this.combatBatch += 1;
     this.inCombatDamage = true;
-    for (const hit of hits) if (hit.src && hit.n > 0) hit.src.used.dealt = 1;
     for (const hit of hits) {
-      if (typeof hit.to !== 'number') this.damagePerm(hit.to, hit.n, hit.kws, hit.ctrl, hit.by);
-      else {
+      if (hit.src && hit.n > 0) {
+        hit.src.used.dealt = 1;
+      }
+    }
+    for (const hit of hits) {
+      if (typeof hit.to !== 'number') {
+        this.damagePerm(hit.to, hit.n, hit.kws, hit.ctrl, hit.by);
+      } else {
         const dealt = this.damagePlayer(hit.to, hit.n, hit.kws, hit.ctrl, hit.by);
         if (dealt > 0 && hit.src) {
           this.turnLog.combatDamage.push({
@@ -471,7 +537,9 @@ export class Combat extends Actions {
             n: dealt,
           });
         }
-        if (dealt > 0) this.emit('combatDamage', { perm: hit.src, player: hit.to, n: dealt }, hit.src);
+        if (dealt > 0) {
+          this.emit('combatDamage', { perm: hit.src, player: hit.to, n: dealt }, hit.src);
+        }
       }
     }
     this.inCombatDamage = false;
@@ -488,14 +556,18 @@ export class Combat extends Actions {
   protected dealCombat(first: boolean, anyFS: boolean) {
     const asks = this.combat!.attackers.map(attack => () => {
       const att = this.perm(attack.id);
-      if (!att || !this.isCreature(att) || !this.dealsNow(att, first, anyFS)) return;
+      if (!att || !this.isCreature(att) || !this.dealsNow(att, first, anyFS)) {
+        return;
+      }
       const blockers = attack.blockers
         .map(id => this.perm(id))
         .filter((blocker): blocker is Perm => !!blocker && this.isCreature(blocker));
       const k = this.kws(att);
       const power = this.strike(att);
       const trample = k.has('trample');
-      if (blockers.length < 2 || !power) return;
+      if (blockers.length < 2 || !power) {
+        return;
+      }
       const lethal = (blocker: Perm) =>
         k.has('deathtouch') ? 1 : Math.max(0, this.toughness(blocker) - blocker.damage);
       this.pending = {

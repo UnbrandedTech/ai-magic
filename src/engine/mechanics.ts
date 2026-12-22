@@ -77,7 +77,11 @@ export interface Mechanic {
 // Every mechanic the loaded sets brought with them.
 export const MECHANICS: Mechanic[] = [];
 export function register(...mechanics: Mechanic[]) {
-  for (const mechanic of mechanics) if (!MECHANICS.includes(mechanic)) MECHANICS.push(mechanic);
+  for (const mechanic of mechanics) {
+    if (!MECHANICS.includes(mechanic)) {
+      MECHANICS.push(mechanic);
+    }
+  }
   // Kept in name order, so the order never depends on which set happened to be loaded first.
   MECHANICS.sort((first, second) => first.name.localeCompare(second.name));
 }

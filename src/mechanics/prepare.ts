@@ -7,11 +7,15 @@ export const prepare: Mechanic = {
   uses: cardDef => !!cardDef.prep,
 
   entering(_game, permanent, cardDef) {
-    if (cardDef.prep?.enters) permanent.prepared = true;
+    if (cardDef.prep?.enters) {
+      permanent.prepared = true;
+    }
   },
 
   abilities(_game, permanent, cardDef, out) {
-    if (!cardDef.prep || !permanent.prepared) return;
+    if (!cardDef.prep || !permanent.prepared) {
+      return;
+    }
     out.push({
       cost: { mana: cardDef.prep.cost },
       sorcery: !cardDef.prep.instant,
@@ -22,7 +26,9 @@ export const prepare: Mechanic = {
   },
 
   activating(game, playerIndex, permanent, ability, mode, targets, x = 0) {
-    if (!ability.prep) return undefined;
+    if (!ability.prep) {
+      return undefined;
+    }
     return {
       paid() {
         const prep = game.defOf(permanent).prep!;

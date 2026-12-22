@@ -29,7 +29,11 @@ export const helpers = (game: Game, playerIndex: number, exclude: string[] = [])
 
 // The most generic mana, up to `cap`, the player can produce without the listed permanents.
 const manaWithout = (game: Game, playerIndex: number, cap: number, exclude: string[]) => {
-  for (let n = cap; n > 0; n -= 1) if (game.plan(playerIndex, generic(n), 0, exclude)) return n;
+  for (let n = cap; n > 0; n -= 1) {
+    if (game.plan(playerIndex, generic(n), 0, exclude)) {
+      return n;
+    }
+  }
   return 0;
 };
 
@@ -61,7 +65,9 @@ export const payWaterbend = (game: Game, playerIndex: number, n: number, exclude
   const settle = (chosen: Perm[]) => {
     for (const permanent of chosen) game.tap(permanent);
     const rest = n - chosen.length;
-    if (rest > 0) game.pay(playerIndex, game.plan(playerIndex, generic(rest), 0, exclude));
+    if (rest > 0) {
+      game.pay(playerIndex, game.plan(playerIndex, generic(rest), 0, exclude));
+    }
     game.event(
       `${game.pname(playerIndex)} waterbends {${n}}${chosen.length ? `, tapping ${chosen.map(permanent => game.label(permanent)).join(', ')}` : ''}.`,
     );
@@ -116,8 +122,11 @@ const SPELLS = new Map<string, { n: number | 'X'; optional: boolean }>();
 // so `ctx.kicked` says whether it was paid. The mechanic below adds the tapping of artifacts and creatures.
 export const spellWaterbend = (cardDef: CardDef, n: number | 'X', optional = false) => {
   SPELLS.set(cardDef.name, { n, optional });
-  if (n === 'X') Object.assign(cardDef, { cost: { ...cardDef.cost, x: true } });
-  else if (optional) Object.assign(cardDef, { kicker: { mana: generic(n), text: `waterbend {${n}}` } });
+  if (n === 'X') {
+    Object.assign(cardDef, { cost: { ...cardDef.cost, x: true } });
+  } else if (optional) {
+    Object.assign(cardDef, { kicker: { mana: generic(n), text: `waterbend {${n}}` } });
+  }
   cardDef.h ??= {};
   const { less, onCast } = cardDef.h;
   if (n !== 'X' && !optional) {
@@ -135,7 +144,9 @@ export const spellWaterbend = (cardDef: CardDef, n: number | 'X', optional = fal
 
 // What the card costs before its waterbend cost, on the terms the player holds it on.
 const baseCost = (cardDef: CardDef, held: any): Cost => {
-  if (held?.free) return generic(0);
+  if (held?.free) {
+    return generic(0);
+  }
   const cost: Cost = held?.cost ?? cardDef.cost;
   return { generic: cost.generic + (held?.more ?? 0), pips: cost.pips };
 };
@@ -156,9 +167,13 @@ export const waterbend: Mechanic = {
     }
     const cardDef = def(held.c.name);
     const info = SPELLS.get(cardDef.name);
-    if (!info) return undefined;
+    if (!info) {
+      return undefined;
+    }
     let need = info.optional && !action.kicked ? 0 : info.n;
-    if (need === 'X') need = Number.isInteger(action.x) && action.x > 0 ? (action.x as number) : 0;
+    if (need === 'X') {
+      need = Number.isInteger(action.x) && action.x > 0 ? (action.x as number) : 0;
+    }
     const base = baseCost(cardDef, held);
     const tags = cardDef.types.join(' ');
     let chosen: Perm[] = [];
@@ -172,7 +187,9 @@ export const waterbend: Mechanic = {
       } catch {
         return undefined;
       }
-      if (game.plan(playerIndex, cost, 0, [], tags)) return undefined;
+      if (game.plan(playerIndex, cost, 0, [], tags)) {
+        return undefined;
+      }
       const list = helpers(game, playerIndex);
       for (let k = 1; k <= Math.min(need, list.length); k += 1) {
         const ids = list.slice(0, k).map(permanent => permanent.id);
@@ -182,7 +199,9 @@ export const waterbend: Mechanic = {
         }
       }
     }
-    if (!chosen.length) return undefined;
+    if (!chosen.length) {
+      return undefined;
+    }
     const limit = need;
     return {
       card: held.c,
@@ -218,7 +237,9 @@ export const waterbend: Mechanic = {
     for (const card of [...game.players[playerIndex].hand, ...permits.map(held => held.c)]) {
       const cardDef = def(card.name);
       const info = SPELLS.get(cardDef.name);
-      if (!info) continue;
+      if (!info) {
+        continue;
+      }
       const list = helpers(game, playerIndex);
       let option = out.cast.find(entry => entry.card === card.id);
       if (!option && typeof info.n === 'number' && !info.optional && list.length) {
@@ -230,7 +251,9 @@ export const waterbend: Mechanic = {
           generic: base.generic - Math.min(info.n, list.length),
           pips: base.pips,
         });
-        if (option) out.cast.push(option);
+        if (option) {
+          out.cast.push(option);
+        }
       }
       if (option) {
         option.waterbend =

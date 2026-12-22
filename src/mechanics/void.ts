@@ -10,7 +10,9 @@ const known = new WeakMap<object, { at: number; turn: number; left: boolean }>()
 
 export const leftThisTurn = (game: any): boolean => {
   const cached = known.get(game);
-  if (cached && cached.at === game.log.length && cached.turn === game.turn) return cached.left;
+  if (cached && cached.at === game.log.length && cached.turn === game.turn) {
+    return cached.left;
+  }
   let left = false;
   for (let i = game.log.length - 1; i >= 0 && game.log[i].turn === game.turn && !left; i -= 1) {
     const name = game.log[i].kind === 'event' && game.log[i].text.match(LEFT)?.[1];

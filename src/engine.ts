@@ -31,7 +31,9 @@ export class Game extends Turns {
   static restore(saved: ReturnType<Game['snapshot']>) {
     const game = new Game(saved.id, saved.names, saved.decks, saved.seed, saved.first, saved.sides);
     for (const step of saved.actions) {
-      if (game.act(step.player, step.action).ok !== step.ok) throw new Error(`replay of game ${saved.id} diverged`);
+      if (game.act(step.player, step.action).ok !== step.ok) {
+        throw new Error(`replay of game ${saved.id} diverged`);
+      }
     }
     return game;
   }
@@ -65,12 +67,18 @@ export class Game extends Turns {
     };
     this.log.push(entry);
     try {
-      if (this.winner !== null) throw err('game_over', 'The game is over.');
-      if (!action || typeof action.type !== 'string') throw err('bad_action', 'An action needs a "type".');
+      if (this.winner !== null) {
+        throw err('game_over', 'The game is over.');
+      }
+      if (!action || typeof action.type !== 'string') {
+        throw err('bad_action', 'An action needs a "type".');
+      }
       this.dispatch(playerIndex, action);
       this.advance();
     } catch (error) {
-      if (!(error instanceof RuleError)) throw error;
+      if (!(error instanceof RuleError)) {
+        throw error;
+      }
       entry.ok = false;
       entry.code = error.code;
       entry.rule = error.rule;
@@ -146,13 +154,17 @@ export class Game extends Turns {
       if (action.type === 'to_combat' && this.step !== 'main1') {
         throw err('wrong_time', `"to_combat" works only in your first main phase; it is the ${this.step} step.`);
       }
-      if (action.type === 'end_turn') this.players[playerIndex].yieldTurn = this.turn;
+      if (action.type === 'end_turn') {
+        this.players[playerIndex].yieldTurn = this.turn;
+      }
       this.pass(playerIndex);
       return;
     }
     switch (action.type) {
       case 'pass':
-        if (action.untilEndOfTurn) this.players[playerIndex].yieldTurn = this.turn;
+        if (action.untilEndOfTurn) {
+          this.players[playerIndex].yieldTurn = this.turn;
+        }
         this.pass(playerIndex);
         return;
       case 'play_land':
@@ -161,9 +173,14 @@ export class Game extends Turns {
       case 'cast':
       case 'activate': {
         const before = this.stack.length;
-        if (action.type === 'cast') this.cast(playerIndex, action);
-        else this.activate(playerIndex, action);
-        if (action.holdPriority && this.stack.length > before) this.stack.at(-1)!.hold = true;
+        if (action.type === 'cast') {
+          this.cast(playerIndex, action);
+        } else {
+          this.activate(playerIndex, action);
+        }
+        if (action.holdPriority && this.stack.length > before) {
+          this.stack.at(-1)!.hold = true;
+        }
         return;
       }
       case 'declare_attackers':
@@ -179,7 +196,9 @@ export class Game extends Turns {
       default: {
         // An action that belongs to a mechanic, such as "cycle".
         const handle = this.mechanics.map(mechanic => mechanic.actions?.[action.type]).find(Boolean);
-        if (!handle) throw err('bad_action', `Unknown action type "${action.type}".`);
+        if (!handle) {
+          throw err('bad_action', `Unknown action type "${action.type}".`);
+        }
         handle(this, playerIndex, action);
       }
     }
@@ -193,7 +212,9 @@ export class Game extends Turns {
     // A permanent with more than one mana ability is tapped for one of them, so only the largest is counted.
     const most = new Map<Perm, number>();
     for (const { perm, alt } of src) {
-      if (perm) most.set(perm, Math.max(most.get(perm) ?? 0, src.filter(x => x.perm === perm && x.alt === alt).length));
+      if (perm) {
+        most.set(perm, Math.max(most.get(perm) ?? 0, src.filter(x => x.perm === perm && x.alt === alt).length));
+      }
     }
     const total = src.filter(unit => !unit.perm).length + [...most.values()].reduce((sum, n) => sum + n, 0);
     return { total, sourcesByColor: colors };
@@ -314,21 +335,32 @@ export class Game extends Turns {
           : undefined,
     }));
     for (const permanent of this.battlefield) {
-      if (!this.defOf(permanent).faceDown) names.add(permanent.card.name);
-      else if (this.seesFaceDown(seat, permanent)) names.add(permanent.as ?? permanent.card.name);
-      else names.add(this.nameOf(permanent));
+      if (!this.defOf(permanent).faceDown) {
+        names.add(permanent.card.name);
+      } else if (this.seesFaceDown(seat, permanent)) {
+        names.add(permanent.as ?? permanent.card.name);
+      } else {
+        names.add(this.nameOf(permanent));
+      }
     }
     for (const item of this.stack) {
-      if (!item.card) continue;
+      if (!item.card) {
+        continue;
+      }
       // A spell cast face down shows what it is to its controller only.
-      if (item.face && def(item.face).faceDown && seat !== null && seat !== item.ctrl) names.add(item.face);
-      else names.add(item.card.name);
+      if (item.face && def(item.face).faceDown && seat !== null && seat !== item.ctrl) {
+        names.add(item.face);
+      } else {
+        names.add(item.card.name);
+      }
     }
     let decision: any = null;
     // `asked` is the player the game is asking, and `waitingOn` the one who answers: the player who controls them
     // if there is one. `decidingFor` tells that player whose decision it is.
     let asked = this.pending ? this.pending.player : this.prio;
-    if (this.winner !== null) asked = null;
+    if (this.winner !== null) {
+      asked = null;
+    }
     const waitingOn = asked === null ? null : this.driver(asked);
     if (seat !== null && asked !== null && waitingOn === seat) {
       const theirs = asked === seat ? '' : `You control ${this.pname(asked)} and decide for them. `;
@@ -349,7 +381,9 @@ export class Game extends Turns {
                 : `${theirs}${this.pname(asked)} has priority in the ${this.step} step, and a pass is theirs.`,
             ...this.legal(asked),
           };
-      if (asked !== seat) decision.decidingFor = asked;
+      if (asked !== seat) {
+        decision.decidingFor = asked;
+      }
     }
     return {
       gameId: this.id,

@@ -56,7 +56,9 @@ test('infusion looks at whether you gained life this turn', () => {
     const game = newGame('Swamp');
     lands(game, 0, 'Swamp', 3);
     const victim = put(game, 1, 'Summoned Dromedary');
-    if (gain) game.life(0, gain);
+    if (gain) {
+      game.life(0, gain);
+    }
     cast(game, 'Foolish Fate', { targets: [victim.id] });
     settle(game);
     assert.equal(onBf(game, victim), false);
@@ -307,12 +309,16 @@ test('Erode lets the controller of the destroyed creature fetch a tapped basic l
     cast(game, 'Erode', { targets: [victim.id] });
     until(game, x => x.pending?.kind === 'choose' && x.pending.player === 1, 'the offer to search');
     ok(game, 1, { type: 'choose', ids: [answer] });
-    if (answer === 'yes') ok(game, 1, { type: 'choose', ids: [game.pending.options[0].id] });
+    if (answer === 'yes') {
+      ok(game, 1, { type: 'choose', ids: [game.pending.options[0].id] });
+    }
     settle(game);
     assert.equal(onBf(game, victim), false);
     const fetched = named(game, 'Forest');
     assert.equal(fetched.length, answer === 'yes' ? 1 : 0);
-    if (fetched.length) assert.equal(fetched[0].tapped, true);
+    if (fetched.length) {
+      assert.equal(fetched[0].tapped, true);
+    }
   }
 });
 
@@ -564,7 +570,11 @@ test('converge counts the colours of mana spent on the creature', () => {
   const big = put(game, 1, 'Tackle Artist');
   lands(game, 0, 'Plains', 1);
   lands(game, 0, 'Swamp', 5);
-  for (const permanent of game.battlefield) if (game.hasType(permanent, 'land')) permanent.tapped = false;
+  for (const permanent of game.battlefield) {
+    if (game.hasType(permanent, 'land')) {
+      permanent.tapped = false;
+    }
+  }
   game.battlefield
     .filter((permanent: any) => ['Island', 'Mountain', 'Forest'].includes(permanent.card.name))
     .forEach((permanent: any) => {
@@ -732,7 +742,9 @@ test('Rubble Rouser taps and exiles a card for {R}, and the reflexive trigger de
   const rouser = put(game, 0, 'Rubble Rouser');
   const card = bury(game, 0, 'Forest');
   ok(game, 0, { type: 'activate', permanent: rouser.id, ability: 0 });
-  if (game.pending) ok(game, 0, { type: 'choose', ids: [card.id] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose', ids: [card.id] });
+  }
   assert.equal(game.players[0].pool.length, 1);
   settle(game);
   assert.equal(game.players[1].life, 19);

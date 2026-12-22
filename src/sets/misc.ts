@@ -50,8 +50,12 @@ const entries: Mechanic = {
   name: 'misc: permanents entered this turn',
   uses: cardDef => COUNTS_ENTERING.includes(cardDef.name),
   entered(game, permanent) {
-    if (game.isCreature(permanent)) game.bump(permanent.ctrl, ENTERED);
-    if (game.hasType(permanent, 'land')) game.bump(permanent.ctrl, LANDED);
+    if (game.isCreature(permanent)) {
+      game.bump(permanent.ctrl, ENTERED);
+    }
+    if (game.hasType(permanent, 'land')) {
+      game.bump(permanent.ctrl, LANDED);
+    }
   },
 };
 
@@ -131,7 +135,9 @@ function finishCards() {
     const found = clean(cardDef)
       .split('\n')
       .find(line => line.includes(has));
-    if (found === undefined) throw new Error(`hand-written card: ${cardDef.name} has no line with "${has}"`);
+    if (found === undefined) {
+      throw new Error(`hand-written card: ${cardDef.name} has no line with "${has}"`);
+    }
     return found;
   };
   // What an ability does: its line without the cost or the condition in front.
@@ -140,7 +146,9 @@ function finishCards() {
   // The first run of mana symbols in a line: an ability's mana cost.
   const manaIn = (line: string) => {
     const found = line.match(/(?:\{[^}T]+\})+/);
-    if (!found) throw new Error(`no mana cost in "${line}"`);
+    if (!found) {
+      throw new Error(`no mana cost in "${line}"`);
+    }
     return found[0];
   };
   // The effect that makes one of the creature tokens a line describes.
@@ -148,7 +156,9 @@ function finishCards() {
     const found = line.match(
       /(\d+\/\d+ [^.]*? creature token)s?( with (?:flying|reach|haste|trample|vigilance|lifelink))?/,
     );
-    if (!found) throw new Error(`no token in "${line}"`);
+    if (!found) {
+      throw new Error(`no token in "${line}"`);
+    }
     return effectsOf(`Create a ${found[1]}${found[2] ?? ''}.`)[0];
   };
 
@@ -196,13 +206,19 @@ function finishCards() {
   // CR 701.50: the creature's controller draws a card, then discards a card, and a nonland discard puts a +1/+1
   // counter on the creature.
   const connive = (game: G, permanent: any) => {
-    if (!permanent) return;
+    if (!permanent) {
+      return;
+    }
     const who: number = permanent.ctrl;
     game.draw(who, 1);
     game.pickCards(who, 'Connive: discard a card.', game.players[who].hand, 1, 1, ([card]: any[]) => {
-      if (!card) return;
+      if (!card) {
+        return;
+      }
       game.discardCards(who, [card]);
-      if (!isLand(def(card.name)) && game.here(permanent)) game.putCounters(permanent, '+1/+1', 1);
+      if (!isLand(def(card.name)) && game.here(permanent)) {
+        game.putCounters(permanent, '+1/+1', 1);
+      }
     });
   };
   // CR 701.22: scry. The player sends cards to the bottom, then orders what stays on top and what went down.
@@ -264,7 +280,9 @@ function finishCards() {
   // "If that creature would die this turn, exile it instead", for the creature in the first target.
   const exileInstead = fn((game, ctx) => {
     const permanent = game.perm(ctx.targets[0]);
-    if (permanent) eot(permanent, { kws: ['exile instead'] });
+    if (permanent) {
+      eot(permanent, { kws: ['exile instead'] });
+    }
   });
   // A choice of creature type made as the permanent enters, kept in its note.
   const typeAsEnters = (cardDef: CardDef) => {
@@ -348,7 +366,9 @@ function finishCards() {
             },
             1,
             () => {
-              if (found && game.here(found) && game.lands(ctx.ctrl).length >= 4) game.untap(found);
+              if (found && game.here(found) && game.lands(ctx.ctrl).length >= 4) {
+                game.untap(found);
+              }
             },
           );
         }),
@@ -366,7 +386,9 @@ function finishCards() {
         [creature()],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (permanent) eot(permanent, { kws: ["can't be blocked"] });
+          if (permanent) {
+            eot(permanent, { kws: ["can't be blocked"] });
+          }
         }),
       ),
     );
@@ -386,7 +408,9 @@ function finishCards() {
         fn((game, ctx) => {
           const attacking = attackers(game);
           for (const permanent of attacking) {
-            if (permanent.ctrl === ctx.ctrl) eot(permanent, { p: attacking.length, t: attacking.length });
+            if (permanent.ctrl === ctx.ctrl) {
+              eot(permanent, { p: attacking.length, t: attacking.length });
+            }
           }
         }),
       ),
@@ -422,9 +446,13 @@ function finishCards() {
         [creature('another attacking creature you control')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (!permanent) return;
+          if (!permanent) {
+            return;
+          }
           game.putCounters(permanent, '+1/+1', 1);
-          if (sub(game, permanent, 'Cat')) eot(permanent, { kws: ['first strike'] });
+          if (sub(game, permanent, 'Cat')) {
+            eot(permanent, { kws: ['first strike'] });
+          }
         }),
       ),
     );
@@ -438,9 +466,13 @@ function finishCards() {
         rest(clean(cardDef)),
         [],
         fn((game, ctx) => {
-          if (!enough(game, ctx.ctrl)) return;
+          if (!enough(game, ctx.ctrl)) {
+            return;
+          }
           const self = game.perm(ctx.source);
-          if (self) eot(self, { p: 1, t: 1 });
+          if (self) {
+            eot(self, { p: 1, t: 1 });
+          }
           game.life(ctx.ctrl, 1);
         }),
       ),
@@ -523,7 +555,9 @@ function finishCards() {
         ? `You control no creature to sacrifice: send "kicked": true to pay ${mana} instead.`
         : null;
     hooks(cardDef).onCast = (game, item) => {
-      if (item.kicked) return;
+      if (item.kicked) {
+        return;
+      }
       game.pickPerms(
         item.ctrl,
         `${cardDef.name}: choose a creature to sacrifice.`,
@@ -531,7 +565,9 @@ function finishCards() {
         1,
         1,
         ([gone]: any[]) => {
-          if (gone) game.sacrifice(gone);
+          if (gone) {
+            game.sacrifice(gone);
+          }
         },
       );
     };
@@ -548,7 +584,9 @@ function finishCards() {
         rest(row(cardDef, 'When ~ enters')),
         [],
         fn((game, ctx) => {
-          if (big(game, ctx.ctrl)) game.draw(ctx.ctrl, 1);
+          if (big(game, ctx.ctrl)) {
+            game.draw(ctx.ctrl, 1);
+          }
         }),
       ),
       { when: (game, self, event) => entersSelf(game, self, event) && big(game, self.ctrl) },
@@ -601,7 +639,9 @@ function finishCards() {
             0,
             1,
             ([card]: any[]) => {
-              if (!card) return;
+              if (!card) {
+                return;
+              }
               game.event(`${game.pname(ctx.ctrl)} reveals ${card.name}.`);
               game.life(ctx.ctrl, 3);
             },
@@ -621,7 +661,9 @@ function finishCards() {
         [creature('noncreature artifact you control')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (permanent) eot(permanent, { add: ['creature'], base: [4, 4] });
+          if (permanent) {
+            eot(permanent, { add: ['creature'], base: [4, 4] });
+          }
         }),
       ),
     );
@@ -658,7 +700,9 @@ function finishCards() {
         [battlefield('nonland permanent')],
         fn((game, ctx) => {
           const target = game.perm(ctx.targets[0]);
-          if (!target) return;
+          if (!target) {
+            return;
+          }
           const name = game.nameOf(target);
           game.destroyAll(game.battlefield.filter((permanent: any) => game.nameOf(permanent) === name));
         }),
@@ -695,7 +739,9 @@ function finishCards() {
         // Its power as it is now, or as it last was on the battlefield.
         const { perm } = ctx.ev;
         const n = game.here(perm) ? game.power(perm) : (game.lki(perm.id)?.power ?? 0);
-        if (n > 0) game.exec({ ...tokenOf(line), n }, ctx);
+        if (n > 0) {
+          game.exec({ ...tokenOf(line), n }, ctx);
+        }
       }),
     );
     trig(cardDef, 'etb', mode);
@@ -735,7 +781,9 @@ function finishCards() {
   ) => {
     cardDef.kicker = kicker;
     hooks(cardDef).check = (game, playerIndex, choice) => {
-      if (choice.kicked) return kicked && !kicked.can(game, playerIndex) ? kicked.why : null;
+      if (choice.kicked) {
+        return kicked && !kicked.can(game, playerIndex) ? kicked.why : null;
+      }
       return plain.can(game, playerIndex) ? null : `${plain.why} Send "kicked": true to pay ${kicker.text}.`;
     };
     hooks(cardDef).onCast = (game, item) => (item.kicked ? kicked?.pay(game, item.ctrl) : plain.pay(game, item.ctrl));
@@ -828,16 +876,24 @@ function finishCards() {
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
           const self = ctx.ev.self ?? game.perm(ctx.source);
-          if (!player.library.length) return;
+          if (!player.library.length) {
+            return;
+          }
           game.may(ctx.ctrl, `${ctx.name}: exile the top card of your library? You may play it.`, () => {
             const card = player.library.shift();
-            if (!card) return;
+            if (!card) {
+              return;
+            }
             player.exile.push(card);
             // The card exiled before stops being playable now.
             const held = game.perm(ctx.source) ?? self;
-            if (held?.note && game.grants.get(held.note)?.foes === held.id) game.grants.delete(held.note);
+            if (held?.note && game.grants.get(held.note)?.foes === held.id) {
+              game.grants.delete(held.note);
+            }
             game.grant(card, { by: ctx.ctrl, zone: 'exile', foes: held?.id });
-            if (held) held.note = card.id;
+            if (held) {
+              held.note = card.id;
+            }
             game.event(`${player.name} exiles ${card.name} from the top of their library and may play it.`);
           });
         }),
@@ -868,7 +924,9 @@ function finishCards() {
         fn((game, ctx) => {
           game.life(ctx.ctrl, 1);
           const entered = ctx.ev.perm;
-          if (game.here(entered) && sub(game, entered, 'Spider')) game.putCounters(entered, '+1/+1', 1);
+          if (game.here(entered) && sub(game, entered, 'Spider')) {
+            game.putCounters(entered, '+1/+1', 1);
+          }
         }),
       ),
       { when: otherOfMine },
@@ -889,7 +947,9 @@ function finishCards() {
         fn((game, ctx) => {
           const self = game.perm(ctx.source);
           const target = game.perm(ctx.targets[0]);
-          if (!self || !target || !self.counters['+1/+1']) return;
+          if (!self || !target || !self.counters['+1/+1']) {
+            return;
+          }
           self.counters['+1/+1'] -= 1;
           game.putCounters(target, '+1/+1', 1);
         }),
@@ -941,7 +1001,9 @@ function finishCards() {
         [creature('creature you control')],
         fn((game, ctx) => {
           const target = game.perm(ctx.targets[0]);
-          if (target) game.putCounters(target, '+1/+1', ctx.ev.perm.counters['+1/+1'] ?? 0);
+          if (target) {
+            game.putCounters(target, '+1/+1', ctx.ev.perm.counters['+1/+1'] ?? 0);
+          }
         }),
       ),
       { when: leavesSelf },
@@ -958,7 +1020,9 @@ function finishCards() {
         rest(row(cardDef, 'end step')),
         [],
         fn((game, ctx) => {
-          if (!two(game, ctx.ctrl)) return;
+          if (!two(game, ctx.ctrl)) {
+            return;
+          }
           game.draw(ctx.ctrl, 1);
           game.life(ctx.ctrl, 2);
         }),
@@ -975,7 +1039,9 @@ function finishCards() {
         { op: 'pump', t: 0, p: 2, tt: 2, kws: ['flying'] },
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (permanent && sub(game, permanent, 'Spider')) game.life(ctx.ctrl, 2);
+          if (permanent && sub(game, permanent, 'Spider')) {
+            game.life(ctx.ctrl, 2);
+          }
         }),
       ),
     ),
@@ -1033,7 +1099,9 @@ function finishCards() {
         [battlefield('nonland permanent')],
         { op: 'bounce', t: 0 },
         fn((game, ctx) => {
-          if (ctx.kicked) game.draw(ctx.ctrl, 1);
+          if (ctx.kicked) {
+            game.draw(ctx.ctrl, 1);
+          }
         }),
       ),
     );
@@ -1062,8 +1130,12 @@ function finishCards() {
         [creature()],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (permanent) game.leave(permanent, 'bottom');
-          if (!controls(game, ctx.ctrl, 'Villain')) game.life(ctx.ctrl, -2);
+          if (permanent) {
+            game.leave(permanent, 'bottom');
+          }
+          if (!controls(game, ctx.ctrl, 'Villain')) {
+            game.life(ctx.ctrl, -2);
+          }
         }),
       ),
     ),
@@ -1090,7 +1162,9 @@ function finishCards() {
               1,
               1,
               ([card]: any[]) => {
-                if (!card) return;
+                if (!card) {
+                  return;
+                }
                 game.grant(card, {
                   by: ctx.ctrl,
                   zone: 'exile',
@@ -1139,7 +1213,9 @@ function finishCards() {
         [creature('creature you control')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (permanent) eot(permanent, { p: 3, t: 1, add: ['Dinosaur'] });
+          if (permanent) {
+            eot(permanent, { p: 3, t: 1, add: ['Dinosaur'] });
+          }
         }),
       ),
     );
@@ -1152,10 +1228,14 @@ function finishCards() {
         [creature()],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (!permanent) return;
+          if (!permanent) {
+            return;
+          }
           const attacking = attackers(game).includes(permanent);
           game.damagePerm(permanent, game.power(permanent), game.kws(permanent), permanent.ctrl, permanent);
-          if (attacking) game.damagePlayer(permanent.ctrl, 2, ctx.kws, ctx.ctrl, game.dealer(ctx));
+          if (attacking) {
+            game.damagePlayer(permanent.ctrl, 2, ctx.kws, ctx.ctrl, game.dealer(ctx));
+          }
         }),
       ),
     ),
@@ -1200,7 +1280,9 @@ function finishCards() {
           const team = chosen(game, ctx, 0, 2);
           for (const permanent of team) eot(permanent, { p: 1 });
           const victim = game.perm(ctx.targets[2]);
-          if (!victim) return;
+          if (!victim) {
+            return;
+          }
           for (const permanent of team) {
             game.damagePerm(victim, game.power(permanent), game.kws(permanent), permanent.ctrl, permanent);
           }
@@ -1237,7 +1319,9 @@ function finishCards() {
         { op: 'pump', t: 0, p: 1, tt: 0, kws: [] },
         fn((game, ctx) => {
           const [first, second] = [game.perm(ctx.targets[0]), game.perm(ctx.targets[1])];
-          if (!first || !second) return;
+          if (!first || !second) {
+            return;
+          }
           const [firstPower, secondPower] = [game.power(first), game.power(second)];
           const [firstKws, secondKws] = [game.kws(first), game.kws(second)];
           // CR 120.4a: damage beyond what is lethal, where any damage from a source with deathtouch is lethal.
@@ -1246,7 +1330,9 @@ function finishCards() {
           // What was dealt after prevention and the effects that add to it.
           const dealt = game.damagePerm(second, firstPower, firstKws, first.ctrl, first);
           game.damagePerm(first, secondPower, secondKws, second.ctrl, second);
-          if (dealt <= lethal) return;
+          if (dealt <= lethal) {
+            return;
+          }
           reflex(
             game,
             ctx,
@@ -1295,7 +1381,9 @@ function finishCards() {
       fn((game, ctx) => {
         const self = game.perm(ctx.source);
         const n = mine(game, ctx.ctrl, permanent => sub(game, permanent, 'Spider')).length;
-        if (self && n) eot(self, { p: n, t: n });
+        if (self && n) {
+          eot(self, { p: n, t: n });
+        }
       }),
     );
     trig(cardDef, 'attacks', mode);
@@ -1310,7 +1398,9 @@ function finishCards() {
         [],
         { op: 'draw', n: 1 },
         fn((game, ctx) => {
-          if (controls(game, ctx.ctrl, 'Hero', ctx.source)) game.life(ctx.ctrl, 2);
+          if (controls(game, ctx.ctrl, 'Hero', ctx.source)) {
+            game.life(ctx.ctrl, 2);
+          }
         }),
       ),
     ),
@@ -1348,12 +1438,16 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const card = cards.get(ctx.source ?? '');
-          if (card && game.players[card.owner].graveyard.includes(card)) game.move(card, 'hand');
+          if (card && game.players[card.owner].graveyard.includes(card)) {
+            game.move(card, 'hand');
+          }
         }),
       ),
       {
         when: (_game, self, event) => {
-          if (self.attached !== event.perm.id) return false;
+          if (self.attached !== event.perm.id) {
+            return false;
+          }
           cards.set(self.id, self.card);
           return !self.token;
         },
@@ -1363,10 +1457,14 @@ function finishCards() {
   defineCard('Claim Jumper', cardDef => {
     const behind = (game: G, me: number) => game.lands(1 - me).length > game.lands(me).length;
     const fetch = (game: G, me: number, again: boolean) => {
-      if (!behind(game, me)) return;
+      if (!behind(game, me)) {
+        return;
+      }
       // The process repeats whether or not the player searched the first time.
       const next = () => {
-        if (again) fetch(game, me, false);
+        if (again) {
+          fetch(game, me, false);
+        }
       };
       game.may(
         me,
@@ -1431,7 +1529,9 @@ function finishCards() {
         [creature()],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (!permanent) return;
+          if (!permanent) {
+            return;
+          }
           game.createTokens(ctx.ctrl, [{ copyOf: permanent, n: ctx.kicked ? 5 : 1 }]);
         }),
       ),
@@ -1457,9 +1557,13 @@ function finishCards() {
           fn((game, ctx) => {
             const { card } = ctx.ev;
             const inYard = () => game.same(ctx.ev.ref);
-            if (!inYard()) return;
+            if (!inYard()) {
+              return;
+            }
             game.may(ctx.ctrl, `Return ${card.name} from your graveyard to the battlefield?`, () => {
-              if (inYard() && game.take(card)) game.enter(card, card.owner);
+              if (inYard() && game.take(card)) {
+                game.enter(card, card.owner);
+              }
             });
           }),
         ),
@@ -1503,7 +1607,9 @@ function finishCards() {
         [battlefield('creature or enchantment an opponent controls')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (!permanent) return;
+          if (!permanent) {
+            return;
+          }
           const { mv } = game.defOf(permanent);
           game.destroy(permanent);
           game.life(ctx.ctrl, -mv);
@@ -1526,7 +1632,9 @@ function finishCards() {
         rest(line),
         [],
         fn((game, ctx) => {
-          if (six(game, ctx.ctrl)) game.exec(dragonToken(line), ctx);
+          if (six(game, ctx.ctrl)) {
+            game.exec(dragonToken(line), ctx);
+          }
         }),
       ),
       { when: (game, self, event) => yours(game, self, event) && six(game, self.ctrl) },
@@ -1581,9 +1689,13 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const self = game.perm(ctx.source);
-          if (!self) return;
+          if (!self) {
+            return;
+          }
           game.may(ctx.ctrl, `Put a +1/+1 counter on ${game.label(self)}?`, () => {
-            if (game.here(self)) game.putCounters(self, '+1/+1', 1);
+            if (game.here(self)) {
+              game.putCounters(self, '+1/+1', 1);
+            }
           });
         }),
       ),
@@ -1633,7 +1745,9 @@ function finishCards() {
         [battlefield('permanent an opponent controls')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          if (!permanent) return;
+          if (!permanent) {
+            return;
+          }
           const who: number = permanent.ctrl;
           game.destroy(permanent);
           game.may(who, 'Search your library for a basic land card and put it onto the battlefield?', () =>
@@ -1674,7 +1788,9 @@ function finishCards() {
               // ponytail: sacrificed one after the other in the same effect, not in one event; nothing yet reads the gap.
               const gone = [first, second].filter(permanent => permanent && game.sacrifice(permanent));
               const lost = gone.find((permanent: any) => permanent.ctrl === ctx.ctrl);
-              if (!lost) return;
+              if (!lost) {
+                return;
+              }
               game.pickCards(
                 ctx.ctrl,
                 'You may return another permanent card from your graveyard to your hand.',
@@ -1684,7 +1800,9 @@ function finishCards() {
                 0,
                 1,
                 ([card]: any[]) => {
-                  if (card) game.move(card, 'hand');
+                  if (card) {
+                    game.move(card, 'hand');
+                  }
                 },
               );
             }),
@@ -1746,7 +1864,9 @@ function finishCards() {
         rest(line),
         [],
         fn((game, ctx) => {
-          if (!ready(game, ctx.ctrl)) return;
+          if (!ready(game, ctx.ctrl)) {
+            return;
+          }
           const n = game.lands(ctx.ctrl).length;
           createNamed(game, ctx.ctrl, primo, { afterEntering: (token: any) => game.putCounters(token, '+1/+1', n) });
         }),
@@ -1840,7 +1960,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const self = game.perm(ctx.source);
-          if (!self) return;
+          if (!self) {
+            return;
+          }
           game.restrict({
             until: thisTurn(game),
             block: (inner: G, blocker: any, attacker: any) =>
@@ -1872,7 +1994,9 @@ function finishCards() {
               [creature('creature you control')],
               fn((game, ctx) => {
                 const permanent = game.perm(ctx.targets[0]);
-                if (permanent) game.explore(permanent);
+                if (permanent) {
+                  game.explore(permanent);
+                }
               }),
             ),
           ],
@@ -1893,7 +2017,9 @@ function finishCards() {
           [],
           fn((game, ctx) => {
             const land = game.perm(ctx.source);
-            if (!land) return;
+            if (!land) {
+              return;
+            }
             eot(land, { add: ['creature'], ...becomes });
             also?.(game, land);
           }),
@@ -1983,7 +2109,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const self = game.perm(ctx.source);
-          if (!counted(self)) return;
+          if (!counted(self)) {
+            return;
+          }
           game.may(ctx.ctrl, `${ctx.name}: remove a +1/+1 counter from it to draw a card?`, () => {
             self.counters['+1/+1'] -= 1;
             game.draw(ctx.ctrl, 1);
@@ -2037,13 +2165,17 @@ function finishCards() {
                 [],
                 fn((inner, later) => {
                   const { item } = later.ev;
-                  if (inner.stack.includes(item)) inner.copySpell(item, later.ctrl, { legendary: false });
+                  if (inner.stack.includes(item)) {
+                    inner.copySpell(item, later.ctrl, { legendary: false });
+                  }
                 }),
               ),
             ],
             {
               test: (event: any) => {
-                if (done || event.player !== ctx.ctrl || !event.d.types.includes('creature')) return false;
+                if (done || event.player !== ctx.ctrl || !event.d.types.includes('creature')) {
+                  return false;
+                }
                 done = true;
                 return true;
               },
@@ -2081,8 +2213,12 @@ function finishCards() {
   const oneTarget = (item: any) => (item.targets ?? []).filter(Boolean).length === 1;
   const idLabel = (game: G, id: string) => {
     const permanent = game.perm(id);
-    if (permanent) return game.label(permanent);
-    if (/^P\d$/.test(id)) return game.pname(+id[1]);
+    if (permanent) {
+      return game.label(permanent);
+    }
+    if (/^P\d$/.test(id)) {
+      return game.pname(+id[1]);
+    }
     const item = game.stack.find((entry: any) => entry.id === id);
     const card = game.players.flatMap((player: any) => player.graveyard).find((each: any) => each.id === id);
     return item?.name ?? card?.name ?? id;
@@ -2098,7 +2234,9 @@ function finishCards() {
         [onStack('spell or ability with a single target', oneTarget)],
         fn((game, ctx) => {
           const item = game.stack.find((entry: any) => entry.id === ctx.targets[0]);
-          if (!item || !oneTarget(item)) return;
+          if (!item || !oneTarget(item)) {
+            return;
+          }
           // CR 115.7a: the target must change to another legal target if there is one, and stays as it is if not. A
           // spell or ability can never become its own target (CR 115.5).
           const slot = item.targets.findIndex(Boolean);
@@ -2111,7 +2249,9 @@ function finishCards() {
           const options = game
             .candidates(item.mode.targets[slot], item.ctrl, item.source, aim)
             .filter((id: string) => id !== was && id !== item.id && legal(id));
-          if (!options.length) return;
+          if (!options.length) {
+            return;
+          }
           game.choose(
             ctx.ctrl,
             `${ctx.name}: choose the new target of ${item.name} in place of ${idLabel(game, was)}.`,
@@ -2143,7 +2283,9 @@ function finishCards() {
       };
       const left = open(game, self, types);
       if (left.length < 2) {
-        if (left[0]) mark(left[0]);
+        if (left[0]) {
+          mark(left[0]);
+        }
         return;
       }
       game.queue.unshift(() =>
@@ -2158,7 +2300,9 @@ function finishCards() {
       );
     };
     hooks(cardDef).permit = (game, self, playerIndex) => {
-      if (game.active !== playerIndex) return [];
+      if (game.active !== playerIndex) {
+        return [];
+      }
       const { graveyard } = game.players[playerIndex];
       return graveyard.flatMap((card: any) => {
         const whole = def(card.name);
@@ -2170,7 +2314,9 @@ function finishCards() {
         // The card itself, and any other face of it that is a permanent spell, such as a modal card's back face.
         return [whole.name, ...(whole.faces ?? [])].flatMap(face => {
           const types = def(face).types.filter(type => kinds.includes(type));
-          if (!open(game, self, types).length) return [];
+          if (!open(game, self, types).length) {
+            return [];
+          }
           return [
             {
               c: card,
@@ -2206,7 +2352,9 @@ function finishCards() {
     // attachment if one arrives.
     hooks(cardDef).entering = (game, source) => {
       const host = game.perm(source.attached);
-      if (host) blankWhile(host, source);
+      if (host) {
+        blankWhile(host, source);
+      }
     };
     // It keeps its supertypes and land types (CR 205.1b) and loses every other type.
     hooks(cardDef).types = (game, source, permanent) =>

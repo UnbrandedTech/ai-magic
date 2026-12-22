@@ -54,7 +54,9 @@ export const CODES = [...Object.keys(PLUGINS), ...LATER];
 export const DATA_SETS = Object.keys(PLUGINS);
 // The plugin that owns a card, from the set code of its printing in the Standard download.
 export const pluginOf = (set: string) => {
-  if (set === 'big') return 'otj';
+  if (set === 'big') {
+    return 'otj';
+  }
   return CODES.includes(set) ? set : 'misc';
 };
 
@@ -73,7 +75,9 @@ const loading = new Map<string, Promise<void>>();
 // Loads one set, after the sets it requires, unless that has been done or is under way.
 function load(name: string): Promise<void> {
   const code = name.toLowerCase();
-  if (!CODES.includes(code)) throw new Error(`There is no set plugin for "${name}".`);
+  if (!CODES.includes(code)) {
+    throw new Error(`There is no set plugin for "${name}".`);
+  }
   let pending = loading.get(code);
   if (!pending) {
     pending = (async () => {
@@ -99,7 +103,9 @@ function load(name: string): Promise<void> {
       plugin.cards?.();
       for (const set of Object.keys(SET_NAMES)) {
         const covered = coverage(set);
-        if (covered.of >= 150 && covered.ok / covered.of >= DRAFTABLE) SETS[set] ??= SET_NAMES[set];
+        if (covered.of >= 150 && covered.ok / covered.of >= DRAFTABLE) {
+          SETS[set] ??= SET_NAMES[set];
+        }
       }
     })();
     loading.set(code, pending);

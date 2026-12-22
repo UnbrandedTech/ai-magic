@@ -36,7 +36,9 @@ const result = {
 };
 for (const first of playable) {
   for (const second of playable) {
-    if (first.id >= second.id) continue;
+    if (first.id >= second.id) {
+      continue;
+    }
     for (let seed = 1; seed <= games; seed += 1) {
       let state = seed * 7919 + first.id.length * 31 + second.id.length;
       const rng = () => {
@@ -63,7 +65,9 @@ for (const first of playable) {
             break;
           }
         }
-        if (game.winner === null && steps >= 20000) result.stuck += 1;
+        if (game.winner === null && steps >= 20000) {
+          result.stuck += 1;
+        }
         if (game.winner !== null && game.winner >= 0) {
           const winner = [first.id, second.id][game.winner];
           result.wins[winner] = (result.wins[winner] ?? 0) + 1;
@@ -83,4 +87,6 @@ for (const first of playable) {
     }
   }
 }
-if (games) console.log(JSON.stringify({ ...result, errors: result.errors.slice(0, 10) }, null, 1));
+if (games) {
+  console.log(JSON.stringify({ ...result, errors: result.errors.slice(0, 10) }, null, 1));
+}

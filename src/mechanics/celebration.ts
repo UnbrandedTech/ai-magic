@@ -16,6 +16,8 @@ export const celebration: Mechanic = {
   uses: cardDef => !!cardDef.flags?.includes(FLAG),
 
   entering(game, permanent) {
-    if (!game.hasType(permanent, 'land')) game.bump(permanent.ctrl, STAT);
+    if (!game.hasType(permanent, 'land')) {
+      game.bump(permanent.ctrl, STAT);
+    }
   },
 };

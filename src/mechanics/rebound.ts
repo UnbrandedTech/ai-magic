@@ -21,7 +21,9 @@ export const rebound: Mechanic = {
   resolved(game, item) {
     const { card } = item;
     const has = given.has(item) || game.spellDef(item).keywords.includes('rebound');
-    if (!card || item.copy || item.exileAfter || item.bottomAfter || item.from !== 'hand' || !has) return false;
+    if (!card || item.copy || item.exileAfter || item.bottomAfter || item.from !== 'hand' || !has) {
+      return false;
+    }
     game.players[card.owner].exile.push(card);
     game.event(`${card.name} is exiled with rebound.`);
     const ref = game.ref(card);
@@ -33,12 +35,16 @@ export const rebound: Mechanic = {
       text: `Rebound: you may cast ${card.name} from exile without paying its mana cost.`,
       until: Number.POSITIVE_INFINITY,
       test: (event: any) => {
-        if (done || event.player !== card.owner) return false;
+        if (done || event.player !== card.owner) {
+          return false;
+        }
         done = true;
         return true;
       },
       fn: () => {
-        if (!game.same(ref)) return;
+        if (!game.same(ref)) {
+          return;
+        }
         game.may(card.owner, `Rebound: cast ${card.name} from exile without paying its mana cost?`, () =>
           game.castFree(card.owner, card),
         );

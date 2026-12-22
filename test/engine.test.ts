@@ -37,7 +37,9 @@ test('no file but zones.ts puts cards onto a graveyard list itself', () => {
   const root = new URL('../src/', import.meta.url);
   const files = readdirSync(root, { recursive: true }).filter(name => String(name).endsWith('.ts'));
   const pushes = files.flatMap(name => {
-    if (String(name) === 'engine/zones.ts') return [];
+    if (String(name) === 'engine/zones.ts') {
+      return [];
+    }
     return readFileSync(new URL(String(name), root), 'utf8')
       .split('\n')
       .flatMap((line, i) =>
@@ -61,7 +63,9 @@ test('random bots finish 200 games without the engine getting stuck', () => {
       const view = game.view(seat);
       const action = botAction(view, rng);
       const result = game.act(seat, action);
-      if (i % 25 === 0) checkIndex(game, `seed ${seed}, action ${i}`);
+      if (i % 25 === 0) {
+        checkIndex(game, `seed ${seed}, action ${i}`);
+      }
       if (!result.ok) {
         codes[result.code!] = (codes[result.code!] ?? 0) + 1;
         // Random blocks and ward costs can be illegal; anything else means legal() and act() disagree.

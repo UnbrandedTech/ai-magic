@@ -22,11 +22,15 @@ export const freeEquip: Mechanic = {
   uses: cardDef => !!cardDef.flags?.includes(FLAG),
 
   abilities(game, permanent, _cardDef, out) {
-    if (game.players[permanent.ctrl].stats[COUNT]) return;
+    if (game.players[permanent.ctrl].stats[COUNT]) {
+      return;
+    }
     const allowed = game
       .flagged(FLAG)
       .some((source: any) => source.ctrl === permanent.ctrl && CONDITIONS.get(game.defOf(source).name)?.(game, source));
-    if (!allowed) return;
+    if (!allowed) {
+      return;
+    }
     for (const equip of out.filter(each => each.text.startsWith('Equip') && !each.text.endsWith(NOTE))) {
       // {0} replaces the whole equip cost, whatever else it asked for.
       out.push({ ...equip, cost: { mana: { generic: 0, pips: [] } }, text: equip.text + NOTE });
@@ -34,7 +38,9 @@ export const freeEquip: Mechanic = {
   },
 
   activating(game, playerIndex, _permanent, ability, mode, targets) {
-    if (!ability.text.startsWith('Equip')) return undefined;
+    if (!ability.text.startsWith('Equip')) {
+      return undefined;
+    }
     return {
       paid() {
         game.bump(playerIndex, COUNT);

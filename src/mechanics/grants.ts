@@ -13,7 +13,9 @@ export const grants: Mechanic = {
     // ponytail: walks the battlefield for each permanent asked about; index the sources if this shows in a profile.
     for (const source of game.battlefield as Perm[]) {
       const give = GRANTS.get(game.defOf(source).name);
-      if (give) out.push(...give(game, source, permanent));
+      if (give) {
+        out.push(...give(game, source, permanent));
+      }
     }
   },
 };

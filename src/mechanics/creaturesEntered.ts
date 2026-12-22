@@ -15,7 +15,9 @@ export const creaturesEntered: Mechanic = {
   uses: cardDef => /creatures? (?:that )?entered the battlefield under your control this turn/i.test(cardDef.text),
 
   entering(game, permanent) {
-    if (!game.isCreature(permanent)) return;
+    if (!game.isCreature(permanent)) {
+      return;
+    }
     game.bump(permanent.ctrl, STAT);
     // Remembered on the permanent, so that it is not counted as "another" creature for its own ability.
     permanent.used[COUNTED] = permanent.ctrl + 1;

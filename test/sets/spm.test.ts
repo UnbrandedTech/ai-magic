@@ -168,7 +168,9 @@ test('Rent Is Due draws for two tapped permanents and is sacrificed otherwise', 
   const before = game.players[0].hand.length;
   until(game, x => x.pending?.options?.some((option: any) => option.id === 'yes'), 'the offer');
   choose(game, 'yes');
-  if (game.pending) choose(game, first.id, second.id);
+  if (game.pending) {
+    choose(game, first.id, second.id);
+  }
   assert.equal(game.players[0].hand.length, before + 1);
   assert.equal(onBf(game, rent), true);
   const lone = put(game, 1, 'Rent Is Due');
@@ -346,7 +348,9 @@ test('The Soul Stone works only once it is harnessed', () => {
   until(game, x => x.turn === 3 && x.step === 'main1', 'my next turn');
   assert.equal(named(game, 'Web-Warriors').length, 0, 'not harnessed yet');
   ok(game, 0, { type: 'activate', permanent: stone.id, ability: abilityAt(game, stone, 'Harness') });
-  if (game.pending) choose(game, bear.id);
+  if (game.pending) {
+    choose(game, bear.id);
+  }
   settle(game);
   assert.equal(inZone(game, 0, 'exile', 'Bear Cub'), true);
   until(game, x => x.turn === 5 && x.pending?.kind === 'targets', 'the upkeep after');
@@ -375,7 +379,9 @@ test('Urban Retreat comes in from the hand for a tapped creature', () => {
   const bear = put(game, 0, 'Bear Cub', { tapped: true });
   const retreat = hand(game, 0, 'Urban Retreat');
   ok(game, 0, { type: 'activate', permanent: retreat.id, ability: 0 });
-  if (game.pending) choose(game, bear.id);
+  if (game.pending) {
+    choose(game, bear.id);
+  }
   settle(game);
   const [land] = named(game, 'Urban Retreat');
   assert.equal(land.tapped, true);
@@ -389,14 +395,18 @@ test('Passenger Ferry makes another attacker unblockable when {U} is paid', () =
   const ferry = put(game, 0, 'Passenger Ferry');
   const [pilot, bear] = [put(game, 0, 'Bear Cub'), put(game, 0, 'Bear Cub')];
   ok(game, 0, { type: 'activate', permanent: ferry.id, ability: abilityAt(game, ferry, 'Crew') });
-  if (game.pending) choose(game, pilot.id);
+  if (game.pending) {
+    choose(game, pilot.id);
+  }
   settle(game);
   until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
   ok(game, 0, { type: 'declare_attackers', attackers: [ferry.id, bear.id] });
   until(game, x => x.pending?.kind === 'choose', 'the offer to pay');
   choose(game, 'yes');
   until(game, x => x.pending?.kind === 'targets' || x.stack.at(-1)?.targets.length, 'the reflexive trigger');
-  if (game.pending?.kind === 'targets') ok(game, 0, { type: 'choose_targets', targets: [bear.id] });
+  if (game.pending?.kind === 'targets') {
+    ok(game, 0, { type: 'choose_targets', targets: [bear.id] });
+  }
   until(game, x => !x.stack.length && !x.pending, 'it to resolve');
   assert.equal(game.kws(bear).has("can't be blocked"), true);
 });
@@ -461,7 +471,9 @@ test('Venom trades a creature for cards and a permanent of that size', () => {
   ok(game, 0, { type: 'declare_attackers', attackers: [eddie.id] });
   until(game, x => x.pending?.kind === 'choose', 'the offer');
   choose(game, 'yes');
-  if (game.pending?.options?.some((option: any) => option.id === food.id)) choose(game, food.id);
+  if (game.pending?.options?.some((option: any) => option.id === food.id)) {
+    choose(game, food.id);
+  }
   until(game, x => x.pending?.kind === 'choose', 'the card to put onto the battlefield');
   assert.equal(
     game.pending.options.some((option: any) => option.id === big.id),
@@ -1218,7 +1230,9 @@ test('Urban Retreat does nothing if the card left the hand and came back before 
   const bear = put(game, 0, 'Bear Cub', { tapped: true });
   const retreat = hand(game, 0, 'Urban Retreat');
   ok(game, 0, { type: 'activate', permanent: retreat.id, ability: 0 });
-  if (game.pending) choose(game, bear.id);
+  if (game.pending) {
+    choose(game, bear.id);
+  }
   const player = game.players[0];
   player.hand = player.hand.filter((card: any) => card !== retreat);
   player.graveyard.push(retreat);

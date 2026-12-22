@@ -13,7 +13,9 @@ export const grantedAbilities: Mechanic = {
   uses: cardDef => GRANTED.has(cardDef.name),
   abilities(game, permanent, _cardDef, out) {
     for (const source of game.battlefield as Perm[]) {
-      if (source.attached === permanent.id) out.push(...(GRANTED.get(game.defOf(source).name) ?? []));
+      if (source.attached === permanent.id) {
+        out.push(...(GRANTED.get(game.defOf(source).name) ?? []));
+      }
     }
   },
 };

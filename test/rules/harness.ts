@@ -28,7 +28,9 @@ export const makeCard = (game: any, playerIndex: number, name: string) => game.n
 // Gives a permanent keywords for the whole game, by wrapping the engine's keyword lookup for this one game.
 export function grant(game: any, permanent: any, ...kws: string[]) {
   (permanent.testKws ??= []).push(...kws);
-  if (game.kwsPatched) return;
+  if (game.kwsPatched) {
+    return;
+  }
   const original = game.kws.bind(game);
   game.kws = (x: any) => {
     const k = original(x);
@@ -54,7 +56,9 @@ export function put(
   game.enteredNow.length = 0; // nor the batch it entered in (see Zones.flushBatches)
   permanent.sick = !!options.sick;
   permanent.tapped = !!options.tapped;
-  if (options.kws) grant(game, permanent, ...options.kws);
+  if (options.kws) {
+    grant(game, permanent, ...options.kws);
+  }
   return permanent;
 }
 export const lands = (game: any, playerIndex: number, name: string, n: number) =>
@@ -80,18 +84,28 @@ export const castPaid = (game: any, playerIndex: number, name: string) => {
 export const rejected = (game: any, playerIndex: number, action: any, code?: string, ruleId?: string) => {
   const result = game.act(playerIndex, action);
   assert.equal(result.ok, false, `${JSON.stringify(action)} should have been rejected`);
-  if (code) assert.equal(result.code, code, result.error);
-  if (ruleId) assert.equal(result.rule, ruleId, result.error);
+  if (code) {
+    assert.equal(result.code, code, result.error);
+  }
+  if (ruleId) {
+    assert.equal(result.rule, ruleId, result.error);
+  }
   return result;
 };
 // Whoever has to act does the least possible: passes priority, attacks or blocks with nothing, picks the minimum.
 // A player who is controlled by another has their decisions made by that player (see Turns.driver).
 export function step(game: any) {
   const { pending } = game;
-  if (!pending) return ok(game, game.driver(game.prio), { type: 'pass' });
+  if (!pending) {
+    return ok(game, game.driver(game.prio), { type: 'pass' });
+  }
   const seat = game.driver(pending.player);
-  if (pending.kind === 'attackers') return ok(game, seat, { type: 'declare_attackers', attackers: [] });
-  if (pending.kind === 'blockers') return ok(game, seat, { type: 'declare_blockers', blocks: [] });
+  if (pending.kind === 'attackers') {
+    return ok(game, seat, { type: 'declare_attackers', attackers: [] });
+  }
+  if (pending.kind === 'blockers') {
+    return ok(game, seat, { type: 'declare_blockers', blocks: [] });
+  }
   if (pending.kind === 'damage') {
     return ok(game, seat, {
       type: 'assign_damage',
@@ -114,8 +128,12 @@ export function step(game: any) {
 }
 export function until(game: any, done: (game: any) => boolean, what = 'the expected state') {
   for (let i = 0; i < 200; i += 1) {
-    if (done(game)) return;
-    if (game.winner !== null) break;
+    if (done(game)) {
+      return;
+    }
+    if (game.winner !== null) {
+      break;
+    }
     step(game);
   }
   assert.fail(`never reached ${what} (turn ${game.turn}, ${game.step})`);

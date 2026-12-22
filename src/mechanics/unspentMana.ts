@@ -22,18 +22,24 @@ const isRed = (unit: string[]) => unit.includes('R') && unit.every(color => colo
 const replace = (game: Game, pool: string[][], i: number, unit: string[]) => {
   const rule = game.poolRules.get(pool[i]);
   pool[i] = unit;
-  if (rule) game.poolRules.set(unit, rule);
+  if (rule) {
+    game.poolRules.set(unit, rule);
+  }
 };
 
 // Marks the red mana of those players as mana that is kept until the turn ends. The unit is replaced rather than
 // changed, since a card's own list of the mana it adds may be the very list in the pool.
 const markRed = (game: Game) => {
   const kept = RED.get(game);
-  if (!kept || kept.turn !== game.turn) return;
+  if (!kept || kept.turn !== game.turn) {
+    return;
+  }
   for (const playerIndex of kept.players) {
     const { pool } = game.players[playerIndex];
     pool.forEach((unit: string[], i: number) => {
-      if (isRed(unit) && !unit.includes('keep')) replace(game, pool, i, [...unit, 'keep']);
+      if (isRed(unit) && !unit.includes('keep')) {
+        replace(game, pool, i, [...unit, 'keep']);
+      }
     });
   }
 };
@@ -68,7 +74,9 @@ const becomeRed = (game: Game) => {
     if (!game.has(playerIndex, 'manaBecomesRed')) {
       pool.forEach((unit: string[], i: number) => {
         const keptRed = !!red && red.turn === game.turn && red.players.has(playerIndex) && isRed(unit);
-        if (!MARKED.has(unit) || keptRed) return;
+        if (!MARKED.has(unit) || keptRed) {
+          return;
+        }
         const plain = unit.filter(color => color !== 'keep');
         replace(game, pool, i, plain);
       });
@@ -76,18 +84,27 @@ const becomeRed = (game: Game) => {
     }
     if (seen && seen.turn !== game.turn) {
       for (const unit of seen.pools[playerIndex]) {
-        if (pool.includes(unit)) continue;
+        if (pool.includes(unit)) {
+          continue;
+        }
         pool.push(['R']);
         const rule = game.poolRules.get(unit);
-        if (rule) game.poolRules.set(pool.at(-1), rule);
+        if (rule) {
+          game.poolRules.set(pool.at(-1), rule);
+        }
       }
     }
     pool.forEach((unit: string[], i: number) => {
       const marked = MARKED.get(unit);
       let next: string[] | undefined;
-      if (marked === undefined && !unit.includes('keep')) next = [...unit, 'keep'];
-      else if (marked !== undefined && marked !== key && !isRed(unit)) next = ['R', 'keep'];
-      if (!next) return;
+      if (marked === undefined && !unit.includes('keep')) {
+        next = [...unit, 'keep'];
+      } else if (marked !== undefined && marked !== key && !isRed(unit)) {
+        next = ['R', 'keep'];
+      }
+      if (!next) {
+        return;
+      }
       replace(game, pool, i, next);
       MARKED.set(next, key);
     });

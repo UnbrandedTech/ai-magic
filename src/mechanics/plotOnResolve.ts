@@ -16,7 +16,9 @@ export const plotOnResolve: Mechanic = {
   name: 'plotOnResolve',
   uses: cardDef => !!cardDef.flags?.includes(FLAG),
   resolved(game, item) {
-    if (!(item as any).plotOnResolve || !item.card) return false;
+    if (!(item as any).plotOnResolve || !item.card) {
+      return false;
+    }
     game.players[item.card.owner].exile.push(item.card);
     game.event(`${item.card.name} is exiled instead of being put into the graveyard.`);
     plotCard(game, item.card);

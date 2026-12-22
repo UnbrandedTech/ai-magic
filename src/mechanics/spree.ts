@@ -21,8 +21,12 @@ const join = (parts: Mode[]): Mode => {
     const base = shift;
     shift += part.targets.length;
     return part.effects.map(effect => {
-      if (typeof effect.t === 'number') return { ...effect, t: effect.t + base };
-      if (effect.op !== 'fn' || !base) return effect;
+      if (typeof effect.t === 'number') {
+        return { ...effect, t: effect.t + base };
+      }
+      if (effect.op !== 'fn' || !base) {
+        return effect;
+      }
       return {
         op: 'fn',
         fn: (game: any, ctx: any) =>
@@ -60,7 +64,9 @@ export const chosenModes = (mode: Mode): number[] => CHOSEN.get(mode) ?? [];
 
 // What the spell costs through the permission it is being cast with, before the spree costs.
 const baseCost = (cardDef: CardDef, held: any): Cost => {
-  if (held.free) return { generic: 0, pips: [] };
+  if (held.free) {
+    return { generic: 0, pips: [] };
+  }
   const cost: Cost = held.cost ?? cardDef.cost;
   return { generic: cost.generic + (held.more ?? 0), pips: cost.pips };
 };
@@ -68,7 +74,9 @@ const holding = (game: any, playerIndex: number, id: any) => {
   try {
     return game.holding(playerIndex, id);
   } catch (error) {
-    if (!(error instanceof RuleError)) throw error;
+    if (!(error instanceof RuleError)) {
+      throw error;
+    }
     return undefined;
   }
 };
@@ -80,9 +88,13 @@ export const spree: Mechanic = {
   route(game, playerIndex, action) {
     const held = holding(game, playerIndex, action.card);
     const cardDef = held && def(held.c.name);
-    if (!cardDef?.flags?.includes(FLAG)) return undefined;
+    if (!cardDef?.flags?.includes(FLAG)) {
+      return undefined;
+    }
     const mode = cardDef.modes![cardDef.modes!.length === 1 ? 0 : action.mode];
-    if (!mode) return undefined; // the cast itself reports the missing mode
+    if (!mode) {
+      return undefined; // the cast itself reports the missing mode
+    }
     return {
       card: held.c,
       zone: held.zone,
@@ -92,7 +104,9 @@ export const spree: Mechanic = {
       note: '',
       check() {},
       pay() {
-        if (held.once) held.once.used.permit = game.turn;
+        if (held.once) {
+          held.once.used.permit = game.turn;
+        }
       },
     };
   },
@@ -102,9 +116,13 @@ export const spree: Mechanic = {
   legal(game, playerIndex, out) {
     out.cast = out.cast.flatMap((option: any) => {
       const cardDef = def(option.name);
-      if (!cardDef?.flags?.includes(FLAG) || option.plotted) return [option];
+      if (!cardDef?.flags?.includes(FLAG) || option.plotted) {
+        return [option];
+      }
       const held = holding(game, playerIndex, option.card);
-      if (!held) return [];
+      if (!held) {
+        return [];
+      }
       const base = baseCost(cardDef, held);
       const modes = option.modes
         .filter((view: any) => view.targets.every((slot: any) => slot.optional || slot.candidates.length))

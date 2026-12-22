@@ -17,15 +17,21 @@ export const withMayhem = (cardDef: CardDef, cost?: string) => {
   cardDef.h.onCast = (game, item) => {
     before?.(game, item);
     // The permission is used up by the cast, so the record of the discard is what says the mayhem cost was paid.
-    if (item.from === 'graveyard' && game.mayhem?.[item.card.id] === game.turn) item.mayhem = true;
-    if (game.mayhem) delete game.mayhem[item.card.id];
+    if (item.from === 'graveyard' && game.mayhem?.[item.card.id] === game.turn) {
+      item.mayhem = true;
+    }
+    if (game.mayhem) {
+      delete game.mayhem[item.card.id];
+    }
   };
   (cardDef.gyTrigs ??= []).push({
     on: 'discarded',
     modes: [],
     // Never triggers: this only watches for the card's own discard and hands out the permission for the turn.
     when: (game, self: { card: Card }, event) => {
-      if (event.card !== self.card) return false;
+      if (event.card !== self.card) {
+        return false;
+      }
       game.mayhem ??= {};
       game.mayhem[self.card.id] = game.turn;
       game.grant(self.card, {

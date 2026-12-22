@@ -15,7 +15,11 @@ const dump = (value: unknown) =>
   JSON.stringify(value, (_key, inner) => (typeof inner === 'function' ? inner.toString() : inner));
 
 const cards: Record<string, string> = {};
-for (const cardDef of Object.values(CARDS)) if (cardDef.supported) cards[cardDef.name] = hash(dump(cardDef));
+for (const cardDef of Object.values(CARDS)) {
+  if (cardDef.supported) {
+    cards[cardDef.name] = hash(dump(cardDef));
+  }
+}
 
 const games: Record<string, string> = {};
 for (const set of ['trk', 'fra']) {
@@ -31,7 +35,9 @@ for (const set of ['trk', 'fra']) {
       const asked = game.pending ? game.pending.player : game.prio;
       const seat = game.driver?.(asked) ?? asked;
       const action = botAction(game.view(seat), rng);
-      if (!game.act(seat, action).ok && !game.act(seat, fallbackAction(action)).ok) break;
+      if (!game.act(seat, action).ok && !game.act(seat, fallbackAction(action)).ok) {
+        break;
+      }
     }
     games[`${set} ${seed}`] = hash(dump(game.log));
   }

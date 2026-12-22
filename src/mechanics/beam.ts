@@ -24,12 +24,16 @@ export const beam: Mechanic = {
   legalKey: 'beam',
 
   route(game, playerIndex, action) {
-    if (action.beam === undefined) return undefined;
+    if (action.beam === undefined) {
+      return undefined;
+    }
     const { graveyard } = game.players[playerIndex];
     const card: Card | undefined = graveyard.find(
       (entry: Card) => entry.id === action.card || entry.name === action.card,
     );
-    if (!card) throw err('card_not_in_graveyard', `You have no card "${action.card}" in your graveyard to beam up.`);
+    if (!card) {
+      throw err('card_not_in_graveyard', `You have no card "${action.card}" in your graveyard to beam up.`);
+    }
     const cardDef = def(card.name);
     const returned: Perm | undefined = game.perm(action.beam);
     return {

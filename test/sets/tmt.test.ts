@@ -100,7 +100,9 @@ test('Karai returns the card to the battlefield only on the turn her sneak cost 
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Karai, Future of the Foot').id, sneak: bear.id });
   settle(game);
   until(game, x => x.pending?.kind === 'targets' || x.step === 'main2', 'her trigger');
-  if (game.pending) ok(game, 0, { type: 'choose_targets', targets: [dead.id] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose_targets', targets: [dead.id] });
+  }
   until(game, x => x.step === 'main2' && !x.stack.length && !x.pending, 'the second main phase');
   assert.equal(
     game.battlefield.some((permanent: any) => permanent.card === dead),
@@ -412,7 +414,9 @@ test('Lita offers each of her modes once each turn', () => {
     if (game.pending) {
       texts.push(game.pending.data.modes.length);
       ok(game, 0, { type: 'choose_targets', mode: 0, targets: [] });
-    } else texts.push(1);
+    } else {
+      texts.push(1);
+    }
     settle(game);
   }
   assert.deepEqual(texts, [3, 2, 1]);
@@ -637,7 +641,9 @@ for (const [crewer, counters] of [
     const crew = put(game, 0, crewer);
     const index = game.abilities(van).findIndex((ability: any) => /^Crew/.test(ability.text));
     ok(game, 0, { type: 'activate', permanent: van.id, ability: index });
-    if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [crew.id] });
+    if (game.pending?.kind === 'choose') {
+      ok(game, 0, { type: 'choose', ids: [crew.id] });
+    }
     settle(game);
     attackTrigger(game, [van]);
     assert.deepEqual(game.pending.data.modes[0].targets[0].candidates, [crew.id]);
@@ -766,7 +772,9 @@ const decline = (game: any) => {
   const asked = (x: any) => x.pending?.options?.some((option: any) => option.id === 'no');
   for (;;) {
     until(game, x => asked(x) || (!x.stack.length && !x.trigQ.length && !x.pending), 'a question');
-    if (!asked(game)) return;
+    if (!asked(game)) {
+      return;
+    }
     ok(game, game.pending.player, { type: 'choose', ids: ['no'] });
   }
 };
@@ -866,7 +874,9 @@ test('Rat King sacrifices its three Rats at once', () => {
   const emit = game.emit.bind(game);
   let died = 0;
   game.emit = (on: string, ...rest: any[]) => {
-    if (on === 'creaturesDied') died += 1;
+    if (on === 'creaturesDied') {
+      died += 1;
+    }
     return emit(on, ...rest);
   };
   ok(game, 0, { type: 'activate', permanent: king.id, ability: 0, targets: [dead.id] });
@@ -1040,7 +1050,9 @@ test('The Last Ronin destroys all creatures at once', () => {
   const emit = game.emit.bind(game);
   let died = 0;
   game.emit = (on: string, ...rest: any[]) => {
-    if (on === 'creaturesDied') died += 1;
+    if (on === 'creaturesDied') {
+      died += 1;
+    }
     return emit(on, ...rest);
   };
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'The Last Ronin').id });

@@ -87,7 +87,9 @@ export class RuleError extends Error {
     super(message);
     this.code = code;
     this.rule = citeRule(code, message);
-    if (this.rule) this.message += ` (CR ${this.rule})`;
+    if (this.rule) {
+      this.message += ` (CR ${this.rule})`;
+    }
   }
 }
 export const err = (code: string, msg: string) => new RuleError(code, msg);
@@ -522,10 +524,18 @@ export const costText = (cost: Cost) =>
   (cost.generic ? `{${cost.generic}}` : '') + cost.pips.map(pip => `{${pip.join('/')}}`).join('') || '{0}';
 
 export function describeTarget(spec: TargetSpec): string {
-  if (spec.desc) return spec.desc;
-  if (spec.zone === 'any') return 'any target (a creature, a planeswalker or a player, as P0 or P1)';
-  if (spec.zone === 'player') return 'a player (P0 or P1)';
-  if (spec.zone === 'opp') return 'an opponent';
+  if (spec.desc) {
+    return spec.desc;
+  }
+  if (spec.zone === 'any') {
+    return 'any target (a creature, a planeswalker or a player, as P0 or P1)';
+  }
+  if (spec.zone === 'player') {
+    return 'a player (P0 or P1)';
+  }
+  if (spec.zone === 'opp') {
+    return 'an opponent';
+  }
   if (spec.zone === 'stack') {
     return `a spell on the stack${spec.filter?.mvLE !== undefined ? ` with mana value ${spec.filter.mvLE} or less` : ''}`;
   }

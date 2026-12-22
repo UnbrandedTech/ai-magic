@@ -13,8 +13,9 @@ const giftOf = (cardDef: CardDef) =>
 export const giveGift = (game: any, giver: number, what: Gift) => {
   const opponent = 1 - giver;
   game.event(`${game.pname(giver)} gives ${game.pname(opponent)} a gift: a ${what}.`);
-  if (what === 'card') game.draw(opponent, 1);
-  else {
+  if (what === 'card') {
+    game.draw(opponent, 1);
+  } else {
     const name = what === 'tapped Fish' ? tokenName('Fish', 1, 1, ['U'], ['Fish'], false, []) : what;
     game.createTokens(opponent, [{ name, n: 1, tapped: what === 'tapped Fish' }]);
   }
@@ -30,7 +31,9 @@ export const withGift = (cardDef: CardDef, what: Gift) => {
 export const giftFx = (what: Gift): Effect => ({
   op: 'fn',
   fn: (game: any, ctx: any) => {
-    if (ctx.kicked) giveGift(game, ctx.ctrl, what);
+    if (ctx.kicked) {
+      giveGift(game, ctx.ctrl, what);
+    }
   },
 });
 
@@ -40,7 +43,9 @@ export const gift: Mechanic = {
 
   entered(game, permanent, cardDef) {
     const what = giftOf(cardDef);
-    if (!what || !permanent.cast?.kicked) return;
+    if (!what || !permanent.cast?.kicked) {
+      return;
+    }
     const { ctrl } = permanent;
     game.stackFnLater(
       ctrl,

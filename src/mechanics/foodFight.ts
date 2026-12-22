@@ -39,7 +39,9 @@ export const foodFight: Mechanic = {
   uses: cardDef => !!cardDef.flags?.includes(FLAG),
 
   abilities(game, permanent, _cardDef, out) {
-    if (!granted || !game.hasType(permanent, 'artifact')) return;
+    if (!granted || !game.hasType(permanent, 'artifact')) {
+      return;
+    }
     // Each Food Fight gives its own copy of the ability.
     for (let i = game.has(permanent.ctrl, FLAG); i > 0; i -= 1) out.push(granted);
   },

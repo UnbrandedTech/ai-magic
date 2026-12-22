@@ -30,7 +30,9 @@ const hear = (game: any, on: string) => {
   const heard: any[] = [];
   const emit = game.emit.bind(game);
   game.emit = (name: string, event: any, extra: any) => {
-    if (name === on) heard.push(event);
+    if (name === on) {
+      heard.push(event);
+    }
     emit(name, event, extra);
   };
   return heard;
@@ -46,7 +48,11 @@ defineCard(PHOTON, cardDef =>
       cardDef.text.split('\n')[1],
       [],
       fn((game, ctx) => {
-        for (const other of creatures(game, ctx.ctrl)) if (other.id !== ctx.source) game.putCounters(other, '+1/+1', 1);
+        for (const other of creatures(game, ctx.ctrl)) {
+          if (other.id !== ctx.source) {
+            game.putCounters(other, '+1/+1', 1);
+          }
+        }
       }),
     ),
   ),
@@ -306,7 +312,9 @@ test('random games with the new layouts do not crash, and replay exactly from th
     for (let steps = 0; game.winner === null && steps < 20000; steps += 1) {
       const seat = game.pending ? game.pending.player : game.prio;
       const action = botAction(game.view(seat), rng);
-      if (!game.act(seat, action).ok) assert.equal(game.act(seat, fallbackAction(action)).ok, true, `seed ${seed}`);
+      if (!game.act(seat, action).ok) {
+        assert.equal(game.act(seat, fallbackAction(action)).ok, true, `seed ${seed}`);
+      }
     }
     assert.notEqual(game.winner, null, `seed ${seed} finishes`);
     assert.equal(
@@ -315,14 +323,20 @@ test('random games with the new layouts do not crash, and replay exactly from th
       `seed ${seed} replays`,
     );
     for (const entry of game.log) {
-      if (/is exiled on an adventure/.test(entry.text ?? '')) seen.adventure += 1;
+      if (/is exiled on an adventure/.test(entry.text ?? '')) {
+        seen.adventure += 1;
+      }
       if (entry.kind === 'action' && entry.ok && entry.action.type === 'cast' && !entry.action.face) {
         if (game.log.some((earlier: any) => earlier.seq < entry.seq && earlier.action?.card === entry.action.card)) {
           seen.exile += 1;
         }
       }
-      if (/ unlocks /.test(entry.text ?? '')) seen.unlocks += 1;
-      if (/ transforms into /.test(entry.text ?? '')) seen.transforms += 1;
+      if (/ unlocks /.test(entry.text ?? '')) {
+        seen.unlocks += 1;
+      }
+      if (/ transforms into /.test(entry.text ?? '')) {
+        seen.transforms += 1;
+      }
     }
   }
   for (const [what, count] of Object.entries(seen)) assert.equal(count > 0, true, `${what} happened in some game`);

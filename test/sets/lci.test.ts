@@ -1204,7 +1204,9 @@ test("Brass's Tunnel-Grinder rummages, gathers bore counters as you descend and 
   const heard: any[] = [];
   const emit = game.emit.bind(game);
   game.emit = (on: string, event: any, extra: any) => {
-    if (on === 'discover') heard.push(event.n);
+    if (on === 'discover') {
+      heard.push(event.n);
+    }
     emit(on, event, extra);
   };
   const mountains = game.battlefield.filter((x: any) => x.ctrl === 0 && game.defOf(x).name === 'Mountain');

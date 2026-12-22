@@ -10,7 +10,9 @@ export const minus: Mechanic = {
   uses: cardDef => /-1\/-1|\bblights?\b|\bwither\b|\bpersist\b/i.test(cardDef.text),
   sba(_game, permanent) {
     const both = Math.min(permanent.counters['+1/+1'] ?? 0, permanent.counters[MINUS] ?? 0);
-    if (!both) return false;
+    if (!both) {
+      return false;
+    }
     permanent.counters['+1/+1'] -= both;
     permanent.counters[MINUS] -= both;
     return true;
@@ -37,7 +39,9 @@ export const blight = (game: any, playerIndex: number, count: number, then: (per
     1,
     1,
     ([permanent]: any[]) => {
-      if (!permanent) return;
+      if (!permanent) {
+        return;
+      }
       game.putCounters(permanent, MINUS, count);
       game.event(`${game.pname(playerIndex)} blights ${count}: ${game.label(permanent)}.`);
       then(permanent);

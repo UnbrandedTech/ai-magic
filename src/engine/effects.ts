@@ -43,7 +43,9 @@ export class Effects extends Zones {
     if (effect.t === 'made') {
       // Once for each token the mode made, as though it were the target.
       for (const token of ctx.made ?? []) {
-        if (this.here(token)) this.exec({ ...effect, t: 0 }, { ...ctx, targets: [token.id] });
+        if (this.here(token)) {
+          this.exec({ ...effect, t: 0 }, { ...ctx, targets: [token.id] });
+        }
       }
       return;
     }
@@ -51,21 +53,33 @@ export class Effects extends Zones {
     const opp = 1 - me;
     const src = this.perm(ctx.source);
     let ref: string | null | undefined;
-    if (effect.t === 'self') ref = ctx.source;
+    if (effect.t === 'self') {
+      ref = ctx.source;
+    }
     // What an Aura or Equipment is attached to, or was as it last existed if it has left (CR 608.2h).
-    else if (effect.t === 'attached') ref = src ? src.attached : this.lki(ctx.source)?.attached;
-    else if (effect.t !== undefined) ref = ctx.targets[effect.t];
-    if (effect.t !== undefined && !ref) return; // target missing, illegal or not chosen
+    else if (effect.t === 'attached') {
+      ref = src ? src.attached : this.lki(ctx.source)?.attached;
+    } else if (effect.t !== undefined) {
+      ref = ctx.targets[effect.t];
+    }
+    if (effect.t !== undefined && !ref) {
+      return; // target missing, illegal or not chosen
+    }
     const permanent = this.perm(ref);
     const tpl = ref?.match(/^P([01])$/) ? +ref[1] : undefined;
     const n = this.amt(effect.n, ctx);
     let each = [tpl ?? me];
-    if (effect.each === 'all') each = [me, opp];
-    else if (effect.each === 'opp') each = [opp];
+    if (effect.each === 'all') {
+      each = [me, opp];
+    } else if (effect.each === 'opp') {
+      each = [opp];
+    }
     // A divided effect is carried out once for each target, with the share its controller gave that target.
     if (effect.divided) {
       ctx.targets.forEach((id, i) => {
-        if (id && ctx.divide?.[i]) this.exec({ ...effect, divided: false, t: i, n: ctx.divide[i] }, ctx);
+        if (id && ctx.divide?.[i]) {
+          this.exec({ ...effect, divided: false, t: i, n: ctx.divide[i] }, ctx);
+        }
       });
       return;
     }
@@ -73,20 +87,25 @@ export class Effects extends Zones {
     const needPerm =
       ['destroy', 'exile', 'bounce', 'tap', 'stun', 'attach', 'fight'].includes(effect.op) ||
       (['pump', 'counters', 'untap'].includes(effect.op) && !effect.team && !effect.filter);
-    if (needPerm && !permanent && !effect.ts) return;
+    if (needPerm && !permanent && !effect.ts) {
+      return;
+    }
     switch (effect.op) {
       // `ts` (a list of target positions in place of `t`), here and for 'bounce', is every one of those targets at the
       // same time: "destroy up to three target creatures".
       case 'destroy':
-        if (effect.ts) this.destroyAll(this.slotPerms(effect.ts, ctx));
-        else {
+        if (effect.ts) {
+          this.destroyAll(this.slotPerms(effect.ts, ctx));
+        } else {
           ctx.lastCtrl = permanent!.ctrl;
           this.destroy(permanent!);
         }
         break;
       case 'exile':
         this.leave(permanent!, 'exile');
-        if (src && !permanent!.token) this.hold(src, permanent!.card);
+        if (src && !permanent!.token) {
+          this.hold(src, permanent!.card);
+        }
         break;
       case 'fn':
         effect.fn(this, ctx);
@@ -107,7 +126,9 @@ export class Effects extends Zones {
               1,
             );
             player.exile.push(card);
-            if (src) this.hold(src, card);
+            if (src) {
+              this.hold(src, card);
+            }
             this.event(`${player.name} exiles ${card.name} from their hand.`);
           });
         }
@@ -125,7 +146,9 @@ export class Effects extends Zones {
       case 'gyShuffle':
         for (const player of this.players) {
           const i = player.graveyard.findIndex(card => card.id === ref);
-          if (i < 0) continue;
+          if (i < 0) {
+            continue;
+          }
           const [otherCard] = player.graveyard.splice(i, 1);
           player.library.push(otherCard);
           this.shuffle(player.library);
@@ -133,8 +156,11 @@ export class Effects extends Zones {
         }
         break;
       case 'bounce':
-        if (effect.ts) this.leaveAll(this.slotPerms(effect.ts, ctx).map(perm => ({ perm, to: 'hand' })));
-        else this.leave(permanent!, 'hand');
+        if (effect.ts) {
+          this.leaveAll(this.slotPerms(effect.ts, ctx).map(perm => ({ perm, to: 'hand' })));
+        } else {
+          this.leave(permanent!, 'hand');
+        }
         break;
       case 'tap':
         this.tap(permanent!, me);
@@ -149,7 +175,9 @@ export class Effects extends Zones {
       case 'copySpell': {
         // t is a spell this ability targets; without one it is the spell whose casting triggered the ability.
         const item = effect.t === undefined ? ctx.ev?.item : this.stack.find(entry => entry.id === ref);
-        if (item && this.stack.includes(item)) this.copySpell(item, me);
+        if (item && this.stack.includes(item)) {
+          this.copySpell(item, me);
+        }
         break;
       }
       case 'stun':
@@ -157,7 +185,9 @@ export class Effects extends Zones {
         this.putCounters(permanent!, 'stun', n, false, me);
         break;
       case 'attach':
-        if (src) this.attach(src, permanent!); // not if the Equipment left before its equip ability resolved
+        if (src) {
+          this.attach(src, permanent!); // not if the Equipment left before its equip ability resolved
+        }
         break;
       case 'damageAll':
         for (const candidate of this.battlefield.filter(
@@ -168,9 +198,13 @@ export class Effects extends Zones {
         for (const i of effect.opp ? [opp] : [me, opp]) this.damagePlayer(i, n, ctx.kws, me, dealer);
         break;
       case 'damage':
-        if (effect.each) for (const i of each) this.damagePlayer(i, n, ctx.kws, me, dealer);
-        else if (tpl !== undefined) this.damagePlayer(tpl, n, ctx.kws, me, dealer);
-        else if (permanent) this.damagePerm(permanent, n, ctx.kws, me, dealer);
+        if (effect.each) {
+          for (const i of each) this.damagePlayer(i, n, ctx.kws, me, dealer);
+        } else if (tpl !== undefined) {
+          this.damagePlayer(tpl, n, ctx.kws, me, dealer);
+        } else if (permanent) {
+          this.damagePerm(permanent, n, ctx.kws, me, dealer);
+        }
         break;
       case 'pump': {
         let who = [permanent!];
@@ -218,7 +252,9 @@ export class Effects extends Zones {
             0,
             1,
             ids => {
-              if (!ids.length) return;
+              if (!ids.length) {
+                return;
+              }
               const player = this.players[me];
               this.bury(
                 player.hand.splice(
@@ -235,7 +271,9 @@ export class Effects extends Zones {
         for (const i of each) this.life(i, n);
         break;
       case 'exileUntil': {
-        if (!permanent || !src) break; // CR 610.3c: if the source is already gone, nothing is exiled
+        if (!permanent || !src) {
+          break; // CR 610.3c: if the source is already gone, nothing is exiled
+        }
         const { card } = permanent;
         const { token } = permanent;
         this.leave(permanent, 'exile');
@@ -247,13 +285,17 @@ export class Effects extends Zones {
           this.hold(src, card);
           src.exiled = exiled;
           (src.onLeave ??= []).push(() => {
-            if (this.same(exiled) && this.take(card)) this.enter(card, card.owner);
+            if (this.same(exiled) && this.take(card)) {
+              this.enter(card, card.owner);
+            }
           });
         }
         break;
       }
       case 'sacSelf':
-        if (src) this.sacrifice(src);
+        if (src) {
+          this.sacrifice(src);
+        }
         break;
       case 'empower':
         this.empower(me, n);
@@ -262,7 +304,9 @@ export class Effects extends Zones {
         permanent?.mods.push({ p: 0, t: 0, kws: [], base: effect.base });
         break;
       case 'handPick': {
-        if (tpl === undefined) break;
+        if (tpl === undefined) {
+          break;
+        }
         const player = this.players[tpl];
         this.event(
           `${player.name} reveals their hand: ${player.hand.map(card => card.name).join(', ') || 'no cards'}.`,
@@ -271,7 +315,9 @@ export class Effects extends Zones {
           this.cardMatches({ not: ['land'], ...(effect.permanent && { types: ['permanent'] }) }, card),
         );
         this.pickCards(me, `Choose a card from ${player.name}'s hand.`, ok, 1, 1, ([card]) => {
-          if (!card) return;
+          if (!card) {
+            return;
+          }
           if (!effect.exile) {
             this.discardCards(tpl, [card], me);
             return;
@@ -300,8 +346,11 @@ export class Effects extends Zones {
             text: `${effect.how === 'exile' ? 'Exile' : 'Sacrifice'} the token(s) made earlier this turn.`,
             fn: () => {
               const still = made.filter(candidate => this.here(candidate));
-              if (effect.how === 'exile') this.leaveAll(still.map(perm => ({ perm, to: 'exile' })));
-              else this.sacrificeAll(still);
+              if (effect.how === 'exile') {
+                this.leaveAll(still.map(perm => ({ perm, to: 'exile' })));
+              } else {
+                this.sacrificeAll(still);
+              }
             },
           });
         }
@@ -382,7 +431,9 @@ export class Effects extends Zones {
       }
       case 'counter': {
         const item = this.stack.find(entry => entry.id === (effect.id ?? ref));
-        if (!item) break;
+        if (!item) {
+          break;
+        }
         // A spell's own "can't be countered", or a permanent's `noCounter` hook, which is asked of abilities as well
         // ("spells and abilities can't be countered") and tells them apart by `item.kind`.
         if (
@@ -394,12 +445,15 @@ export class Effects extends Zones {
         }
         const counter = () => {
           this.stack = this.stack.filter(stackItem => stackItem !== item);
-          if (item.card && !item.copy) this.offStack(item, ctx.ctrl);
+          if (item.card && !item.copy) {
+            this.offStack(item, ctx.ctrl);
+          }
           this.event(`${item.name} is countered.`);
         };
         const tax = this.plan(item.ctrl, { generic: effect.unless ?? 0, pips: [] });
-        if (!effect.unless || !tax) counter();
-        else {
+        if (!effect.unless || !tax) {
+          counter();
+        } else {
           this.choose(
             item.ctrl,
             `${ctx.name} will counter ${item.name} unless you pay {${effect.unless}}.`,
@@ -413,7 +467,9 @@ export class Effects extends Zones {
               if (id === 'pay') {
                 this.pay(item.ctrl, this.plan(item.ctrl, { generic: effect.unless, pips: [] })!);
                 this.event(`${this.pname(item.ctrl)} pays {${effect.unless}}.`);
-              } else counter();
+              } else {
+                counter();
+              }
             },
           );
         }
@@ -425,8 +481,12 @@ export class Effects extends Zones {
         // `basic` asks for the basic supertype too ("a basic Forest card"). Islandcycling finds a nonbasic Island.
         const found = player.library.filter(card => {
           const cardDef = def(card.name);
-          if (effect.planet && cardDef.subtypes.includes('Planet')) return true;
-          if (effect.what === 'basic') return cardDef.basic && cardDef.types.includes('land');
+          if (effect.planet && cardDef.subtypes.includes('Planet')) {
+            return true;
+          }
+          if (effect.what === 'basic') {
+            return cardDef.basic && cardDef.types.includes('land');
+          }
           return (
             (!effect.basic || cardDef.basic) &&
             (cardDef.subtypes.includes(effect.what) || cardDef.types.includes(effect.what.toLowerCase()))
@@ -441,8 +501,11 @@ export class Effects extends Zones {
               1,
             )[0];
             this.event(`${player.name} searches their library and finds ${card.name}.`);
-            if (effect.to === 'hand') player.hand.push(card);
-            else this.enter(card, me, { tapped: true });
+            if (effect.to === 'hand') {
+              player.hand.push(card);
+            } else {
+              this.enter(card, me, { tapped: true });
+            }
           }
           this.shuffle(player.library);
         });
@@ -453,19 +516,29 @@ export class Effects extends Zones {
       case 'exileCard':
         for (const player of this.players) {
           const i = player.graveyard.findIndex(card => card.id === ref);
-          if (i < 0) continue;
+          if (i < 0) {
+            continue;
+          }
           const [otherCard] = player.graveyard.splice(i, 1);
-          if (effect.op === 'gyTop') player.library.unshift(otherCard);
-          else (effect.op === 'raise' ? player.hand : player.exile).push(otherCard);
+          if (effect.op === 'gyTop') {
+            player.library.unshift(otherCard);
+          } else {
+            (effect.op === 'raise' ? player.hand : player.exile).push(otherCard);
+          }
           let outcome = 'is exiled from the graveyard';
-          if (effect.op === 'raise') outcome = "returns to its owner's hand from the graveyard";
-          else if (effect.op === 'gyTop') outcome = "is put on top of its owner's library from the graveyard";
+          if (effect.op === 'raise') {
+            outcome = "returns to its owner's hand from the graveyard";
+          } else if (effect.op === 'gyTop') {
+            outcome = "is put on top of its owner's library from the graveyard";
+          }
           this.event(`${otherCard.name} ${outcome}.`);
         }
         break;
       case 'fight': {
         const blocker = this.perm(ctx.targets[effect.t2]);
-        if (!blocker) break;
+        if (!blocker) {
+          break;
+        }
         const firstPower = this.power(permanent!);
         const secondPower = this.power(blocker);
         const firstKeywords = this.kws(permanent!);
@@ -486,8 +559,9 @@ export class Effects extends Zones {
                 this.matches({ ...effect.filter, ctrl: undefined }, candidate, i) &&
                 this.canSacrifice(candidate),
             );
-            if (mine.length === 1) chosen.push(mine[0]);
-            else if (mine.length) {
+            if (mine.length === 1) {
+              chosen.push(mine[0]);
+            } else if (mine.length) {
               this.choose(
                 i,
                 'Choose a permanent to sacrifice.',
@@ -539,7 +613,9 @@ export class Effects extends Zones {
         }
         this.players[me].pool.push(...ruled);
         // A mana ability with {T} in its cost, activated by its controller: its permanent was tapped for mana.
-        if (ctx.tapMana && src) this.manaMade(me, src, effect.out);
+        if (ctx.tapMana && src) {
+          this.manaMade(me, src, effect.out);
+        }
         break;
       }
       case 'endTurn':
@@ -551,8 +627,12 @@ export class Effects extends Zones {
       default: {
         // An effect that belongs to a mechanic. It does nothing in a game where no card has that mechanic.
         const known = MECHANICS.find(mechanic => mechanic.ops?.[effect.op]);
-        if (!known) throw new Error(`unknown effect op ${effect.op}`);
-        if (this.mechanics.includes(known)) known.ops![effect.op](this, effect, ctx, permanent);
+        if (!known) {
+          throw new Error(`unknown effect op ${effect.op}`);
+        }
+        if (this.mechanics.includes(known)) {
+          known.ops![effect.op](this, effect, ctx, permanent);
+        }
       }
     }
   }
@@ -579,7 +659,9 @@ export class Effects extends Zones {
       this.battlefield.find(
         permanent => permanent.ctrl === playerIndex && permanent.token && this.subtypes(permanent).includes('Jace'),
       ) ?? this.createTokens(playerIndex, [{ name: 'Jace', n: 1 }])[0];
-    if (!jace) return;
+    if (!jace) {
+      return;
+    }
     this.putCounters(jace, 'loyalty', n);
     this.event(
       `${this.pname(playerIndex)} empowers Jace ${n}: ${this.label(jace)} has ${jace.counters.loyalty ?? 0} loyalty.`,
@@ -639,12 +721,16 @@ export class Effects extends Zones {
   exileFaceDown(cards: Card[], lookers: number[] = []) {
     let n = 0;
     for (const card of cards) {
-      if (!this.take(card)) continue;
+      if (!this.take(card)) {
+        continue;
+      }
       this.players[card.owner].exile.push(card);
       this.hidden.set(card, [...lookers]);
       n += 1;
     }
-    if (n) this.event(`${n === 1 ? 'A card is' : `${n} cards are`} exiled face down.`);
+    if (n) {
+      this.event(`${n === 1 ? 'A card is' : `${n} cards are`} exiled face down.`);
+    }
   }
 
   // A card in a graveyard gains an activated ability that the player may activate, until `until(game)` is true
@@ -655,12 +741,19 @@ export class Effects extends Zones {
   }
 
   move(card: Card, to: 'hand' | 'graveyard' | 'exile' | 'top' | 'bottom') {
-    if (!this.take(card)) return;
+    if (!this.take(card)) {
+      return;
+    }
     const player = this.players[card.owner];
-    if (to === 'graveyard') this.bury(card);
-    else if (to === 'top') player.library.unshift(card);
-    else if (to === 'bottom') player.library.push(card);
-    else player[to].push(card);
+    if (to === 'graveyard') {
+      this.bury(card);
+    } else if (to === 'top') {
+      player.library.unshift(card);
+    } else if (to === 'bottom') {
+      player.library.push(card);
+    } else {
+      player[to].push(card);
+    }
   }
 
   gyCard(id?: string | null): Card | undefined {
@@ -714,8 +807,9 @@ export class Effects extends Zones {
     const apply = (option: { source: Perm; out: TokenSpec[] }) => {
       const used = [...applied, option.source];
       const may = this.defOf(option.source).h?.tokensMay;
-      if (!may) this.replaceTokens(ctrl, option.out, used, done);
-      else {
+      if (!may) {
+        this.replaceTokens(ctrl, option.out, used, done);
+      } else {
         this.may(
           ctrl,
           `${this.label(option.source)}: ${may}`,
@@ -758,8 +852,12 @@ export class Effects extends Zones {
   // The name of the definition a token of this spec is made from: its own, or that of what it copies.
   protected specName(spec: TokenSpec): string {
     const of = spec.copyOf;
-    if (of === undefined) return spec.name!;
-    if (typeof of === 'string') return of;
+    if (of === undefined) {
+      return spec.name!;
+    }
+    if (typeof of === 'string') {
+      return of;
+    }
     return of.face ?? of.as ?? of.card.name;
   }
 
@@ -823,7 +921,9 @@ export class Effects extends Zones {
 
   win(playerIndex: number, why: string) {
     // CR 104.3: a player who can't lose the game doesn't, so the other player can't win it.
-    if (this.has(1 - playerIndex, 'cantLose')) return;
+    if (this.has(1 - playerIndex, 'cantLose')) {
+      return;
+    }
     this.winner = playerIndex;
     this.event(`${why} ${this.pname(playerIndex)} wins the game.`);
   }
@@ -837,11 +937,15 @@ export class Effects extends Zones {
       this.controlFor(permanent, playerIndex, untilEndOfTurn ? until : () => false);
       return;
     }
-    if (was === playerIndex) return;
+    if (was === playerIndex) {
+      return;
+    }
     this.changeControl(permanent, playerIndex, untilEndOfTurn ? ' until end of turn' : '');
     if (untilEndOfTurn) {
       this.atCleanup.push(() => {
-        if (!this.here(permanent)) return;
+        if (!this.here(permanent)) {
+          return;
+        }
         const thief = permanent.ctrl;
         permanent.ctrl = was;
         permanent.sick = true;
@@ -858,7 +962,9 @@ export class Effects extends Zones {
     permanent.ctrl = playerIndex;
     permanent.sick = true;
     permanent.ctrlChanges = (permanent.ctrlChanges ?? 0) + 1;
-    if (this.combat) this.combat.attackers = this.combat.attackers.filter(attack => attack.id !== permanent.id);
+    if (this.combat) {
+      this.combat.attackers = this.combat.attackers.filter(attack => attack.id !== permanent.id);
+    }
     this.event(`${this.pname(playerIndex)} gains control of ${this.label(permanent)}${how}.`);
     this.emit('controlChanged', { perm: permanent, from: was, to: playerIndex, player: playerIndex });
   }
@@ -869,7 +975,9 @@ export class Effects extends Zones {
   // that lasts while an Aura stays attached passes a test of the Aura's `attached`. A permanent's `control` hook is
   // the static kind, as an Aura that steals its creature has, whose timestamp is when its source entered.
   controlFor(permanent: Perm, playerIndex: number, until: (game: any) => boolean) {
-    if (!this.here(permanent)) return;
+    if (!this.here(permanent)) {
+      return;
+    }
     permanent.baseCtrl ??= { ctrl: permanent.ctrl, ts: 0 };
     (permanent.control ??= []).push({ ts: this.stamp(), ctrl: playerIndex, until });
     this.controlled.add(permanent);
@@ -880,20 +988,30 @@ export class Effects extends Zones {
   // Applies the control effects with a duration and the `control` hooks; true when a controller changed.
   protected controlEffects() {
     const givers = this.holders('h:control');
-    if (!this.controlled.size && !givers.size) return false;
+    if (!this.controlled.size && !givers.size) {
+      return false;
+    }
     let changed = false;
     for (const permanent of givers.size ? this.battlefield : [...this.controlled]) {
       if (!this.here(permanent)) {
         this.controlled.delete(permanent);
         continue;
       }
-      if (permanent.control) permanent.control = permanent.control.filter(effect => !effect.until(this));
+      if (permanent.control) {
+        permanent.control = permanent.control.filter(effect => !effect.until(this));
+      }
       const base = permanent.baseCtrl ?? { ctrl: permanent.ctrl, ts: 0 };
       let best = base;
-      for (const effect of permanent.control ?? []) if (effect.ts >= best.ts) best = effect;
+      for (const effect of permanent.control ?? []) {
+        if (effect.ts >= best.ts) {
+          best = effect;
+        }
+      }
       for (const source of givers) {
         const who = this.defOf(source).h?.control?.(this, source, permanent);
-        if (who !== undefined && source.ts! >= best.ts) best = { ctrl: who, ts: source.ts! };
+        if (who !== undefined && source.ts! >= best.ts) {
+          best = { ctrl: who, ts: source.ts! };
+        }
       }
       if (best.ctrl !== permanent.ctrl) {
         permanent.baseCtrl = base;
@@ -929,7 +1047,9 @@ export class Effects extends Zones {
   // Its controller may choose new targets unless `newTargets` is false. An item marked uncopiable is not copied,
   // and the result is undefined then.
   copyItem(item: StackItem, playerIndex: number, options: { newTargets?: boolean; except?: Partial<Boost> } = {}) {
-    if (item.uncopiable) return undefined;
+    if (item.uncopiable) {
+      return undefined;
+    }
     const { except } = options;
     const copy: StackItem = {
       ...item,
@@ -949,7 +1069,9 @@ export class Effects extends Zones {
     };
     this.stack.push(copy);
     this.event(`${this.pname(playerIndex)} copies ${item.name}.`);
-    if (!item.mode.targets.length) return copy;
+    if (!item.mode.targets.length) {
+      return copy;
+    }
     if (options.newTargets === false) {
       this.wardTriggers(copy);
       return copy;
@@ -958,7 +1080,9 @@ export class Effects extends Zones {
     const aim = this.aimOf(item);
     const [view] = this.modeViews([item.mode], playerIndex, source, aim);
     // ponytail: a copy whose targets have all gone keeps the old ones and fizzles, since there is nothing to choose.
-    if (view.targets.some(slot => !slot.optional && !slot.candidates.length)) return copy;
+    if (view.targets.some(slot => !slot.optional && !slot.candidates.length)) {
+      return copy;
+    }
     this.ask({
       player: playerIndex,
       kind: 'targets',
@@ -978,7 +1102,9 @@ export class Effects extends Zones {
   // choose them; an answer that is illegal or changes nothing leaves the targets as they were. Ward triggers for
   // what becomes a target.
   retarget(item: StackItem, playerIndex: number, options: { single?: boolean } = {}) {
-    if (!this.stack.includes(item) || !item.mode.targets.length) return;
+    if (!this.stack.includes(item) || !item.mode.targets.length) {
+      return;
+    }
     const aim = this.aimOf(item);
     const old = item.targets;
     const slot = options.single ? old.findIndex(Boolean) : -1;
@@ -1007,7 +1133,9 @@ export class Effects extends Zones {
           old,
         );
       } catch (error) {
-        if (!(error instanceof RuleError)) throw error;
+        if (!(error instanceof RuleError)) {
+          throw error;
+        }
         targets = old;
       }
       const moved = targets.map((id, i) => (id !== old[i] ? id : null));
@@ -1038,9 +1166,13 @@ export class Effects extends Zones {
   // whose effect moved it, if one did.
   protected offStack(item: StackItem, cause?: number) {
     const card = item.card!;
-    if (item.exileAfter) this.players[card.owner].exile.push(card);
-    else if (item.bottomAfter) this.players[card.owner].library.push(card);
-    else this.bury(card, { from: 'stack', ctrl: item.ctrl, ...(cause !== undefined && { cause }) });
+    if (item.exileAfter) {
+      this.players[card.owner].exile.push(card);
+    } else if (item.bottomAfter) {
+      this.players[card.owner].library.push(card);
+    } else {
+      this.bury(card, { from: 'stack', ctrl: item.ctrl, ...(cause !== undefined && { cause }) });
+    }
   }
 
   // "You may cast any number of spells with total mana value N or less from among them without paying their mana
@@ -1062,7 +1194,9 @@ export class Effects extends Zones {
       0,
       1,
       ([card]) => {
-        if (!card) return;
+        if (!card) {
+          return;
+        }
         const rest = cards.filter(x => x !== card);
         // The total goes down by a spell that is cast, and not by one the player stops casting.
         let total = options.total === undefined ? undefined : options.total - def(card.name).mv;
@@ -1123,18 +1257,24 @@ export class Effects extends Zones {
     of: Perm | string,
     options: { except?: CopyExcept; until?: (game: any) => boolean } = {},
   ) {
-    if (!this.here(permanent)) return;
+    if (!this.here(permanent)) {
+      return;
+    }
     const name = typeof of === 'string' ? of : (of.face ?? of.as ?? of.card.name);
     const perma =
       typeof of === 'string' ? [] : (of.perma ?? []).filter(boost => boost.copiable).map(boost => ({ ...boost }));
     const except = typeof of === 'object' && of.nonLegend ? { legendary: false, ...options.except } : options.except;
     const was = this.label(permanent);
-    if (!permanent.copies?.length) permanent.uncopied = { as: permanent.as, face: permanent.face };
+    if (!permanent.copies?.length) {
+      permanent.uncopied = { as: permanent.as, face: permanent.face };
+    }
     permanent.copies = [
       ...(permanent.copies ?? []),
       { as: except ? this.copyDef(name, except) : name, perma, until: options.until },
     ];
-    if (perma.length) permanent.perma = [...(permanent.perma ?? []), ...perma];
+    if (perma.length) {
+      permanent.perma = [...(permanent.perma ?? []), ...perma];
+    }
     this.copied.add(permanent);
     this.showCopy(permanent);
     this.event(`${was} becomes a copy of ${def(name).name}.`);
@@ -1144,7 +1284,9 @@ export class Effects extends Zones {
   protected showCopy(permanent: Perm) {
     const top = permanent.copies?.at(-1);
     this.become(permanent, top ? top.as : permanent.uncopied?.as);
-    if (!top && permanent.uncopied?.face) this.turnFace(permanent, permanent.uncopied.face);
+    if (!top && permanent.uncopied?.face) {
+      this.turnFace(permanent, permanent.uncopied.face);
+    }
   }
 
   // Ends the copy effects whose time is up. It runs with the state-based actions and as each turn begins.
@@ -1155,10 +1297,14 @@ export class Effects extends Zones {
         continue;
       }
       const over = permanent.copies!.filter(copy => copy.until?.(this));
-      if (!over.length) continue;
+      if (!over.length) {
+        continue;
+      }
       permanent.copies = permanent.copies!.filter(copy => !over.includes(copy));
       permanent.perma = permanent.perma?.filter(boost => !over.some(copy => copy.perma.includes(boost)));
-      if (!permanent.copies.length) this.copied.delete(permanent);
+      if (!permanent.copies.length) {
+        this.copied.delete(permanent);
+      }
       const was = this.label(permanent);
       this.showCopy(permanent);
       this.event(`${was} is no longer a copy of ${def(over.at(-1)!.as).name}.`);
@@ -1167,7 +1313,9 @@ export class Effects extends Zones {
 
   // Assimilate: the card enters under your control with a +1/+1 counter as a Borg artifact creature.
   assimilate(card: Card, ctrl: number) {
-    if (!this.take(card)) return undefined;
+    if (!this.take(card)) {
+      return undefined;
+    }
     return this.enter(card, ctrl, { counters: { '+1/+1': 1 }, perma: [{ subs: ['Borg'], add: ['artifact'] }] });
   }
 
@@ -1175,9 +1323,13 @@ export class Effects extends Zones {
   // card, land } follows: the card revealed (undefined when the library was empty) and whether it was a land.
   explore(permanent: Perm, applied: Perm[] = []) {
     for (const source of [...this.holders('h:explore')]) {
-      if (applied.includes(source)) continue;
+      if (applied.includes(source)) {
+        continue;
+      }
       const again = () => this.explore(permanent, [...applied, source]);
-      if (this.defOf(source).h?.explore?.(this, source, permanent, again)) return;
+      if (this.defOf(source).h?.explore?.(this, source, permanent, again)) {
+        return;
+      }
     }
     const player = this.players[permanent.ctrl];
     const card = player.library[0];
@@ -1193,13 +1345,17 @@ export class Effects extends Zones {
       this.emit('explored', explored);
       return;
     }
-    if (this.here(permanent)) this.putCounters(permanent, '+1/+1', 1);
+    if (this.here(permanent)) {
+      this.putCounters(permanent, '+1/+1', 1);
+    }
     this.emit('explored', explored);
     this.may(
       permanent.ctrl,
       `Explore: put ${card.name} into your graveyard? Otherwise it stays on top of your library.`,
       () => {
-        if (player.library[0] === card) this.bury(player.library.shift()!);
+        if (player.library[0] === card) {
+          this.bury(player.library.shift()!);
+        }
       },
     );
   }
@@ -1240,7 +1396,9 @@ export class Effects extends Zones {
       (!cost.sac || sacs.length > 0) &&
       (!(cost.discard || cost.exileHand) || player.hand.length > 0) &&
       (!cost.exileGy || player.graveyard.length > 0);
-    if (!able) return;
+    if (!able) {
+      return;
+    }
     const then = () => {
       if (effect.reflex) {
         // CR 603.12: a reflexive triggered ability is one of the permanent whose ability made it.
@@ -1254,7 +1412,9 @@ export class Effects extends Zones {
           },
           this.perm(ctx.source),
         );
-      } else this.run(effect.after.effects, ctx);
+      } else {
+        this.run(effect.after.effects, ctx);
+      }
     };
     const pick = (
       prompt: string,
@@ -1266,8 +1426,11 @@ export class Effects extends Zones {
         callback(id);
         next();
       };
-      if (opts.length === 1) done(opts[0].id);
-      else this.choose(me, prompt, opts, 1, 1, ([id]) => done(id));
+      if (opts.length === 1) {
+        done(opts[0].id);
+      } else {
+        this.choose(me, prompt, opts, 1, 1, ([id]) => done(id));
+      }
     };
     const take = (from: Card[], id: string) =>
       from.splice(
@@ -1322,7 +1485,9 @@ export class Effects extends Zones {
             const x = take(player.hand, id);
             player.exile.push(x);
             const src = this.perm(ctx.source);
-            if (src) this.hold(src, x);
+            if (src) {
+              this.hold(src, x);
+            }
             this.event(`${player.name} exiles ${x.name} from their hand.`);
           },
           next,
@@ -1359,7 +1524,9 @@ export class Effects extends Zones {
       1,
       1,
       ([id]) => {
-        if (id === 'yes') runStep(0);
+        if (id === 'yes') {
+          runStep(0);
+        }
       },
     );
   }
@@ -1370,17 +1537,25 @@ export class Effects extends Zones {
   // Each permanent that becomes a target raises `targeted` { perm, by, item }, each player `playerTargeted`
   // { player, by, item }, and each spell `spellTargeted` { item, by }; `by` controls what targets them.
   protected wardTriggers(item: StackItem) {
-    if (!item.uncast) this.crime(item);
+    if (!item.uncast) {
+      this.crime(item);
+    }
     for (const targetId of new Set(item.targets)) {
       const permanent = this.perm(targetId);
-      if (permanent) this.emit('targeted', { perm: permanent, by: item.ctrl, item });
+      if (permanent) {
+        this.emit('targeted', { perm: permanent, by: item.ctrl, item });
+      }
       if (targetId === 'P0' || targetId === 'P1') {
         this.emit('playerTargeted', { player: +targetId[1], by: item.ctrl, item });
       }
       // A spell on the stack becoming a target: `item` is that spell, `by` who controls what targets it.
       const aimed = this.stack.find(entry => entry.id === targetId && entry.kind === 'spell');
-      if (aimed) this.emit('spellTargeted', { item: aimed, by: item.ctrl });
-      if (!permanent || permanent.ctrl === item.ctrl) continue;
+      if (aimed) {
+        this.emit('spellTargeted', { item: aimed, by: item.ctrl });
+      }
+      if (!permanent || permanent.ctrl === item.ctrl) {
+        continue;
+      }
       if ([...this.holders('h:noWard')].some(source => this.defOf(source).h?.noWard?.(this, source, permanent))) {
         continue;
       }
@@ -1432,7 +1607,9 @@ export class Effects extends Zones {
           this.stack.some(entry => entry.id === id && entry.ctrl === opp) ||
           this.players[opp].graveyard.some(card => card.id === id)),
     );
-    if (!crooked) return;
+    if (!crooked) {
+      return;
+    }
     this.bump(item.ctrl, 'crimes');
     this.emit('crime', { player: item.ctrl, item });
   }
@@ -1450,7 +1627,9 @@ export class Effects extends Zones {
     source?: string,
     aim: Aim = {},
   ): Mode {
-    if (!mode.slots) return mode;
+    if (!mode.slots) {
+      return mode;
+    }
     const [spec, ...others] = mode.targets;
     const n =
       mode.slots === 'candidates'
@@ -1469,7 +1648,9 @@ export class Effects extends Zones {
   // ponytail: the slots shown are the most an X could fill, whether or not that X can be paid; the cast or
   // activation checks what is paid.
   protected unpicked(mode: Mode, ctrl: number, source: string | undefined, aim: Aim, most: boolean): Mode {
-    if (!mode.slotsFromX) return this.slotted(mode, this.perm(source), ctrl, aim.ev, aim.x, source, aim);
+    if (!mode.slotsFromX) {
+      return this.slotted(mode, this.perm(source), ctrl, aim.ev, aim.x, source, aim);
+    }
     const n = most ? new Set(this.candidates(mode.targets[0], ctrl, source, aim)).size : 0;
     return this.slotted(mode, this.perm(source), ctrl, aim.ev, n, source, aim);
   }
@@ -1506,13 +1687,17 @@ export class Effects extends Zones {
     const printed = queued.trig.modes;
     const open = printed.filter(mode => !mode.ok || mode.ok(this, self, queued.ctrl, queued.ev));
     const modes = open.map(mode => this.slotted(mode, self, queued.ctrl, queued.ev, castX, queued.source, aim));
-    if (!modes.length) return;
+    if (!modes.length) {
+      return;
+    }
     const put = (mode: Mode, targets: (string | null)[], given?: any) => {
       const divide = this.shares(mode, targets, given, { ctrl: queued.ctrl, source: queued.source });
       // Which printed mode this is, for a modal trigger (see StackItem's `chosen`), and the mode's own record of it.
       const index = printed.indexOf(open[modes.indexOf(mode)]);
       let chosen: number[] | undefined = mode.chosen;
-      if (!chosen && printed.length > 1 && index >= 0) chosen = [index];
+      if (!chosen && printed.length > 1 && index >= 0) {
+        chosen = [index];
+      }
       mode.picked?.(this, self, queued.ctrl, queued.ev);
       this.stack.push({
         id: this.newId('s'),
@@ -1539,7 +1724,9 @@ export class Effects extends Zones {
       // An ability triggering: `item` is it on the stack, `source` the permanent whose ability it is and `on` the
       // event it triggered on. A copy put on the stack raises nothing (CR 707.10).
       this.emit('abilityTriggered', { item, player: queued.ctrl, source: queued.source, on: queued.trig.on });
-      if (modes.length > 1) (this as any).dilemma(queued.ctrl);
+      if (modes.length > 1) {
+        (this as any).dilemma(queued.ctrl);
+      }
       this.passes = 0;
       this.prio = this.active;
     };
@@ -1563,7 +1750,9 @@ export class Effects extends Zones {
         put(modes[0], this.checkTargets(modes[0], only, queued.ctrl, queued.source, aim));
         return;
       } catch (error) {
-        if (!(error instanceof RuleError)) throw error; // for example two slots that would need the same permanent
+        if (!(error instanceof RuleError)) {
+          throw error; // for example two slots that would need the same permanent
+        }
       }
     }
     this.pending = {

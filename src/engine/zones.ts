@@ -73,8 +73,12 @@ export class Zones extends GameState {
     this.lastPaid = spent.map(paidAs);
     const seen = new Map<Perm, ManaSource>();
     this.lastSources = spent.flatMap(unit => {
-      if (!unit.perm) return unit.from ? [unit.from] : [];
-      if (!seen.has(unit.perm)) seen.set(unit.perm, this.manaSource(unit.perm));
+      if (!unit.perm) {
+        return unit.from ? [unit.from] : [];
+      }
+      if (!seen.has(unit.perm)) {
+        seen.set(unit.perm, this.manaSource(unit.perm));
+      }
       return [seen.get(unit.perm)!];
     });
     if (this.casting) {
@@ -86,22 +90,35 @@ export class Zones extends GameState {
     // What each permanent tapped for mana produced, one entry per mana, for the hooks that add more (CR 605.1b).
     const produced = new Map<Perm, string[][]>();
     for (const unit of mana) {
-      if (unit.perm) produced.set(unit.perm, [...(produced.get(unit.perm) ?? []), [paidAs(unit)]]);
+      if (unit.perm) {
+        produced.set(unit.perm, [...(produced.get(unit.perm) ?? []), [paidAs(unit)]]);
+      }
     }
     // A mana ability that adds more than the cost takes leaves the rest in its controller's pool, and one with a
     // life payment in its cost has it paid.
     const groups = new Set(plan.flatMap(unit => (unit.group ? [unit.group] : [])));
-    for (const kin of groups) if (kin.life) this.payLife(playerIndex, kin.life);
+    for (const kin of groups) {
+      if (kin.life) {
+        this.payLife(playerIndex, kin.life);
+      }
+    }
     const done = new Set<Perm>();
     for (const unit of plan) {
-      if (!unit.perm || done.has(unit.perm)) continue;
+      if (!unit.perm || done.has(unit.perm)) {
+        continue;
+      }
       done.add(unit.perm);
-      if (unit.sac) this.sacrifice(unit.perm);
-      else this.tap(unit.perm, playerIndex);
+      if (unit.sac) {
+        this.sacrifice(unit.perm);
+      } else {
+        this.tap(unit.perm, playerIndex);
+      }
     }
     for (const kin of groups) {
       const left = kin.units.filter(unit => !plan.includes(unit));
-      if (!left.length) continue;
+      if (!left.length) {
+        continue;
+      }
       const shade = kin.oneColor ? plan.find(unit => unit.group === kin)?.as : undefined;
       const from = seen.get(left[0].perm!) ?? this.manaSource(left[0].perm!);
       const added = left.map(unit => {
@@ -117,7 +134,9 @@ export class Zones extends GameState {
       // Paying with a permanent's mana is activating its mana ability (CR 605.3a), as by hand (see activate()).
       this.emit('activated', { player: playerIndex, name: this.defOf(permanent).name, perm: permanent, mana: true });
     }
-    if (!mana.length) return;
+    if (!mana.length) {
+      return;
+    }
     // ponytail: every mana paid counts as spent, including mana paid for a ward cost, which expend (CR 700.14)
     // leaves out. Count only spells and abilities if a card ever turns on the difference.
     const before = this.players[playerIndex].stats.manaSpent ?? 0;
@@ -130,7 +149,9 @@ export class Zones extends GameState {
   hold(permanent: Perm, card: Card) {
     (permanent.held ??= []).push(card);
     const ref = this.ref(card);
-    if (ref) (permanent.heldAs ??= []).push(ref);
+    if (ref) {
+      (permanent.heldAs ??= []).push(ref);
+    }
   }
 
   // Whether the card is still the one the permanent exiled.
@@ -174,7 +195,9 @@ export class Zones extends GameState {
   // CR 122.1d: a permanent with a stun counter that would become untapped loses a stun counter instead. Returns
   // whether it untapped.
   untap(permanent: Perm) {
-    if (!permanent.tapped || this.kws(permanent).has("can't become untapped")) return false;
+    if (!permanent.tapped || this.kws(permanent).has("can't become untapped")) {
+      return false;
+    }
     if (permanent.counters.stun > 0) {
       permanent.counters.stun -= 1;
       return false;
@@ -211,9 +234,13 @@ export class Zones extends GameState {
   // only if it has not transformed since the ability was put on the stack (`flips` counts them).
   transform(permanent: Perm) {
     const { back } = def(permanent.card.name);
-    if (!back || permanent.as || !this.here(permanent)) return;
+    if (!back || permanent.as || !this.here(permanent)) {
+      return;
+    }
     const item = this.resolving as StackItem | undefined;
-    if (item?.source === permanent.id && item.flips !== undefined && item.flips !== (permanent.flips ?? 0)) return;
+    if (item?.source === permanent.id && item.flips !== undefined && item.flips !== (permanent.flips ?? 0)) {
+      return;
+    }
     const was = this.label(permanent);
     permanent.flips = (permanent.flips ?? 0) + 1;
     this.turnFace(permanent, permanent.face ? undefined : back);
@@ -228,7 +255,9 @@ export class Zones extends GameState {
   attach(attachment: Perm, target: Perm, quiet = false) {
     attachment.attached = target.id;
     attachment.ts = this.stamp(); // CR 613.7: an Aura or Equipment is stamped anew as it becomes attached
-    if (!quiet) this.event(`${this.label(attachment)} is attached to ${this.label(target)}.`);
+    if (!quiet) {
+      this.event(`${this.label(attachment)} is attached to ${this.label(target)}.`);
+    }
     this.emit('attached', { perm: attachment, to: target });
   }
 
@@ -261,7 +290,9 @@ export class Zones extends GameState {
       this.enterBatch += 1;
       this.emit('enteredTogether', { perms, batch });
     }
-    if (!this.tappedNow.length) return;
+    if (!this.tappedNow.length) {
+      return;
+    }
     const taps = this.tappedNow.splice(0);
     for (const tapper of new Set(taps.map(tap => tap.by))) {
       this.emit('tappedTogether', { perms: taps.filter(tap => tap.by === tapper).map(tap => tap.perm), by: tapper });
@@ -288,9 +319,13 @@ export class Zones extends GameState {
       player.hand.push(card);
       this.bump(playerIndex, 'drawn');
       // Cards drawn in a draw step, for "except the first one you draw in each of your draw steps".
-      if (this.step === 'draw') this.bump(playerIndex, 'drawnInDraw');
+      if (this.step === 'draw') {
+        this.bump(playerIndex, 'drawnInDraw');
+      }
       // `first` marks the first card the player has drawn this turn, which miracle asks about (CR 702.94a).
-      if (!quiet) this.emit('draw', { player: playerIndex, card, first: player.stats.drawn === 1 });
+      if (!quiet) {
+        this.emit('draw', { player: playerIndex, card, first: player.stats.drawn === 1 });
+      }
     };
     for (let i = 0; i < n; i += 1) {
       let wanted = 1;
@@ -302,45 +337,64 @@ export class Zones extends GameState {
       }
       for (let k = 0; k < wanted; k += 1) {
         if (!player.library.length && (player.drewEmpty || (k > 0 && skips()))) {
-          if (player.drewEmpty) count += 1;
+          if (player.drewEmpty) {
+            count += 1;
+          }
           continue;
         }
         one();
       }
     }
-    if (!quiet) this.event(`${player.name} draws ${count} card${count === 1 ? '' : 's'}.`);
+    if (!quiet) {
+      this.event(`${player.name} draws ${count} card${count === 1 ? '' : 's'}.`);
+    }
   }
 
   // `paid` marks life paid as a cost, which a `lifeLoss` hook leaves alone (a payment is not "would lose life").
   life(playerIndex: number, amount: number, paid = false) {
     let n = amount;
     if (n > 0) {
-      if (this.flagged('noLifeGain').length || this.has(1 - playerIndex, 'oppNoLifeGain')) return;
+      if (this.flagged('noLifeGain').length || this.has(1 - playerIndex, 'oppNoLifeGain')) {
+        return;
+      }
       for (const source of this.holders('h:lifeGain')) {
         n = this.defOf(source).h?.lifeGain?.(this, source, playerIndex, n) ?? n;
       }
-      if (n < 0) return;
+      if (n < 0) {
+        return;
+      }
     } else if (n < 0 && !paid) {
       for (const source of this.holders('h:lifeLoss')) {
         n = -(this.defOf(source).h?.lifeLoss?.(this, source, playerIndex, -n) ?? -n);
       }
-      if (n > 0) return;
+      if (n > 0) {
+        return;
+      }
     }
-    if (!n) return;
+    if (!n) {
+      return;
+    }
     this.players[playerIndex].life += n;
     this.event(
       `${this.pname(playerIndex)} ${n > 0 ? 'gains' : 'loses'} ${Math.abs(n)} life (now ${this.players[playerIndex].life}).`,
     );
     this.bump(playerIndex, n > 0 ? 'lifeGained' : 'lifeLost', Math.abs(n));
-    if (n > 0) this.emit('gainLife', { player: playerIndex, n });
-    else this.emit('loseLife', { player: playerIndex, n: -n });
+    if (n > 0) {
+      this.emit('gainLife', { player: playerIndex, n });
+    } else {
+      this.emit('loseLife', { player: playerIndex, n: -n });
+    }
   }
 
   // CR 119.4 and 118.3: a player pays life as a cost. A `payLife` hook may replace the payment with something else.
   payLife(playerIndex: number, n: number) {
-    if (n <= 0) return;
+    if (n <= 0) {
+      return;
+    }
     for (const source of [...this.holders('h:payLife')]) {
-      if (this.defOf(source).h?.payLife?.(this, source, playerIndex, n)) return;
+      if (this.defOf(source).h?.payLife?.(this, source, playerIndex, n)) {
+        return;
+      }
     }
     this.life(playerIndex, -n, true);
   }
@@ -369,7 +423,9 @@ export class Zones extends GameState {
     for (const source of this.holders('h:playerCounters')) {
       count = this.defOf(source).h?.playerCounters?.(this, source, playerIndex, 'poison', count, byPlayer) ?? count;
     }
-    if (count <= 0) return;
+    if (count <= 0) {
+      return;
+    }
     const player = this.players[playerIndex];
     player.poison = (player.poison ?? 0) + count;
     this.event(`${player.name} gets ${count} poison counter(s) (now ${player.poison}).`);
@@ -420,7 +476,9 @@ export class Zones extends GameState {
     const settleFrom = (i: number) => {
       if (i < entries.length) {
         this.settle(entries[i], settled => {
-          if (settled) ready.push(settled);
+          if (settled) {
+            ready.push(settled);
+          }
           settleFrom(i + 1);
         });
         return;
@@ -430,13 +488,19 @@ export class Zones extends GameState {
       const watchers = [...this.holders('h:enters')];
       const apart = ready.length > 1;
       const holding = apart && !this.heldEvents;
-      if (holding) this.heldEvents = [];
+      if (holding) {
+        this.heldEvents = [];
+      }
       const placed = ready.map(entry => {
         const each = { entry, ...this.place(entry, watchers) };
-        if (apart) this.drop(each.permanent);
+        if (apart) {
+          this.drop(each.permanent);
+        }
         return each;
       });
-      if (apart) this.put(...placed.map(each => each.permanent));
+      if (apart) {
+        this.put(...placed.map(each => each.permanent));
+      }
       for (const { entry, permanent } of placed) {
         this.turnLog.entered.push({
           player: permanent.ctrl,
@@ -459,10 +523,14 @@ export class Zones extends GameState {
       for (const { entry, permanent, land } of placed) {
         const fires = [true, !permanent.tapped, land, this.isCreature(permanent), true];
         ENTER_EVENTS.forEach((on, k) => {
-          if (fires[k]) this.emit(on, { perm: permanent });
+          if (fires[k]) {
+            this.emit(on, { perm: permanent });
+          }
         });
         const host = this.perm(entry.attachTo);
-        if (host) this.emit('attached', { perm: permanent, to: host });
+        if (host) {
+          this.emit('attached', { perm: permanent, to: host });
+        }
       }
       for (const { entry, permanent, cardDef } of placed) {
         for (const mechanic of this.mechanics) mechanic.entered?.(this, permanent, cardDef);
@@ -489,8 +557,11 @@ export class Zones extends GameState {
     const name = this.enteringName(entry);
     const cardDef = def(name);
     const asking = (ask: () => void) => {
-      if (this.pending) this.queue.unshift(ask);
-      else ask();
+      if (this.pending) {
+        this.queue.unshift(ask);
+      } else {
+        ask();
+      }
     };
     const own =
       entry.asked === true || entry.asked === name ? undefined : (cardDef.h?.asEnters ?? this.riot(cardDef, ctrl));
@@ -504,7 +575,9 @@ export class Zones extends GameState {
         const copying = more.as !== undefined || more.copyOf !== undefined;
         const replaced = copying ? ['as', 'copyOf', 'except', 'nonLegend'] : [];
         for (const [key, value] of Object.entries(entry)) {
-          if (value !== undefined && !replaced.includes(key)) merged[key] = value;
+          if (value !== undefined && !replaced.includes(key)) {
+            merged[key] = value;
+          }
         }
         const counters: Record<string, number> = { ...more.counters };
         for (const [k, n] of Object.entries(entry.counters ?? {})) counters[k] = (counters[k] ?? 0) + n;
@@ -542,16 +615,22 @@ export class Zones extends GameState {
       // A card the caller has taken out of its zone goes back where it was (CR 303.4f), or, when nothing says where
       // that is, to its owner's graveyard.
       // ponytail: a face-down exiled card that goes back is face up; keep its `hidden` entry if one ever matters.
-      if (!entry.token && !this.whereIs(card)) ZoneList.restore(card);
+      if (!entry.token && !this.whereIs(card)) {
+        ZoneList.restore(card);
+      }
       const zone = entry.token ? undefined : this.whereIs(card)?.name;
       const lost = !entry.token && !zone;
       // A card that stays in a hand or library is not named, since both players read the log.
       if (zone !== 'hand' && zone !== 'library') {
         let outcome = lost ? 'is put into the graveyard' : 'stays where it is';
-        if (entry.token) outcome = 'is not created';
+        if (entry.token) {
+          outcome = 'is not created';
+        }
         this.event(`${name} has nothing it could enchant and ${outcome}.`);
       }
-      if (lost) this.bury(card);
+      if (lost) {
+        this.bury(card);
+      }
       done();
       return;
     }
@@ -602,13 +681,25 @@ export class Zones extends GameState {
       as: copied,
       cast: options.cast,
     };
-    if (options.face) permanent.face = options.face;
-    if (options.note !== undefined) permanent.note = options.note;
-    if (options.nonLegend || copyOf?.nonLegend) permanent.nonLegend = true;
-    if (from) permanent.from = from;
+    if (options.face) {
+      permanent.face = options.face;
+    }
+    if (options.note !== undefined) {
+      permanent.note = options.note;
+    }
+    if (options.nonLegend || copyOf?.nonLegend) {
+      permanent.nonLegend = true;
+    }
+    if (from) {
+      permanent.from = from;
+    }
     const copiable = (copyOf?.perma ?? []).filter(boost => boost.copiable).map(boost => ({ ...boost }));
-    if (options.except) copiable.push({ p: 0, t: 0, kws: [], ...options.except, copiable: true });
-    if (copiable.length) permanent.perma = copiable;
+    if (options.except) {
+      copiable.push({ p: 0, t: 0, kws: [], ...options.except, copiable: true });
+    }
+    if (copiable.length) {
+      permanent.perma = copiable;
+    }
     if (options.perma) {
       permanent.perma = [
         ...(permanent.perma ?? []),
@@ -616,15 +707,21 @@ export class Zones extends GameState {
       ];
     }
     // The loss comes first, so what the same effect gives it ("and has haste") is given after it.
-    if (options.blank) permanent.perma = [{ p: 0, t: 0, kws: [], blank: true }, ...(permanent.perma ?? [])];
+    if (options.blank) {
+      permanent.perma = [{ p: 0, t: 0, kws: [], blank: true }, ...(permanent.perma ?? [])];
+    }
     this.put(permanent);
     this.event(`${this.label(permanent)} enters the battlefield under ${this.pname(ctrl)}'s control.`);
     for (const [k, n] of Object.entries(options.counters ?? {})) this.putCounters(permanent, k, n);
-    if (cardDef.loyalty) this.putCounters(permanent, 'loyalty', cardDef.loyalty);
+    if (cardDef.loyalty) {
+      this.putCounters(permanent, 'loyalty', cardDef.loyalty);
+    }
     for (const mechanic of this.mechanics) mechanic.entering?.(this, permanent, cardDef);
     for (const source of watchers) this.defOf(source).h?.enters?.(this, source, permanent);
     (options.blank ? this.defOf(permanent) : cardDef).h?.entering?.(this, permanent);
-    if (cardDef.subtypes.includes('Equipment') || cardDef.subtypes.includes('Spacecraft')) this.bump(ctrl, 'gear');
+    if (cardDef.subtypes.includes('Equipment') || cardDef.subtypes.includes('Spacecraft')) {
+      this.bump(ctrl, 'gear');
+    }
     return { permanent, cardDef, land };
   }
 
@@ -634,7 +731,9 @@ export class Zones extends GameState {
     const has =
       cardDef.flags?.includes('riot') ||
       [...this.holders('h:riot')].some(source => this.defOf(source).h?.riot?.(this, source, cardDef, ctrl));
-    if (!has) return undefined;
+    if (!has) {
+      return undefined;
+    }
     return (game, who, enter) =>
       game.choose(
         who,
@@ -657,7 +756,9 @@ export class Zones extends GameState {
     for (const player of this.players) {
       for (const zone of [player.hand, player.graveyard, player.exile, player.library]) {
         const i = zone.indexOf(card);
-        if (i >= 0) return zone.splice(i, 1)[0];
+        if (i >= 0) {
+          return zone.splice(i, 1)[0];
+        }
       }
     }
     return undefined;
@@ -690,7 +791,9 @@ export class Zones extends GameState {
       1,
       1,
       ([id]) => {
-        if (id === 'pay') this.payLife(ctrl, n);
+        if (id === 'pay') {
+          this.payLife(ctrl, n);
+        }
         this.enter(card, ctrl, { tapped: id !== 'pay' });
       },
     );
@@ -700,7 +803,9 @@ export class Zones extends GameState {
   // `cost` marks counters put there to pay a cost, such as a loyalty ability's.
   // `by` is the player putting them there, which is the permanent's controller unless the caller says otherwise.
   putCounters(permanent: Perm, kind: string, n: number, cost = false, byPlayer = permanent.ctrl) {
-    if (n <= 0 || !this.canHaveCounters(permanent, kind)) return;
+    if (n <= 0 || !this.canHaveCounters(permanent, kind)) {
+      return;
+    }
     let count = n;
     for (const source of [...this.holders('h:counters')]) {
       count = this.defOf(source).h?.counters?.(this, source, permanent, kind, count, cost, byPlayer) ?? count;
@@ -711,7 +816,9 @@ export class Zones extends GameState {
     if (kind === '+1/+1' && byPlayer === permanent.ctrl && this.isCreature(permanent)) {
       count += this.players[permanent.ctrl].stats.extraPlusOne ?? 0;
     }
-    if (count > 0 && !((permanent.counters[kind] ?? 0) > 0)) (permanent.counterTs ??= {})[kind] = this.stamp();
+    if (count > 0 && !((permanent.counters[kind] ?? 0) > 0)) {
+      (permanent.counterTs ??= {})[kind] = this.stamp();
+    }
     permanent.counters[kind] = (permanent.counters[kind] ?? 0) + count;
     if (count > 0) {
       this.turnLog.counters.push({
@@ -768,11 +875,21 @@ export class Zones extends GameState {
   // Where a card was at that last look: the stack or one of its owner's zones.
   protected seenIn(card: Card): Origin | undefined {
     const seen = this.zoneSeen[card.owner];
-    if (!seen) return undefined;
-    if (seen.stack.includes(card)) return 'stack';
-    if (seen.library.includes(card)) return 'library';
-    if (seen.hand.includes(card)) return 'hand';
-    if ([...this.gySeen[card.owner].values()].includes(card)) return 'graveyard';
+    if (!seen) {
+      return undefined;
+    }
+    if (seen.stack.includes(card)) {
+      return 'stack';
+    }
+    if (seen.library.includes(card)) {
+      return 'library';
+    }
+    if (seen.hand.includes(card)) {
+      return 'hand';
+    }
+    if ([...this.gySeen[card.owner].values()].includes(card)) {
+      return 'graveyard';
+    }
     return [...this.exSeen[card.owner].values()].includes(card) ? 'exile' : undefined;
   }
 
@@ -833,7 +950,9 @@ export class Zones extends GameState {
       const swap =
         destination === 'graveyard' && !exiledInstead ? this.instead(permanent.card, permanent, burial) : undefined;
       let to: Destination = exiledInstead ? 'exile' : destination;
-      if (swap) to = swap === 'exile' ? 'exile' : 'bottom';
+      if (swap) {
+        to = swap === 'exile' ? 'exile' : 'bottom';
+      }
       // CR 702.79: persist, as the permanent last existed on the battlefield.
       const persists =
         to === 'graveyard' && !permanent.token && !(permanent.counters['-1/-1'] > 0) && lki.kws.has('persist');
@@ -880,16 +999,26 @@ export class Zones extends GameState {
     persists: boolean;
   }) {
     let outcome = `is put on the ${to} of its owner's library`;
-    if (to === 'graveyard') outcome = wasCreature ? 'dies' : 'is put into the graveyard';
-    else if (to === 'hand') outcome = "returns to its owner's hand";
-    else if (to === 'exile') outcome = 'is exiled';
+    if (to === 'graveyard') {
+      outcome = wasCreature ? 'dies' : 'is put into the graveyard';
+    } else if (to === 'hand') {
+      outcome = "returns to its owner's hand";
+    } else if (to === 'exile') {
+      outcome = 'is exiled';
+    }
     this.event(`${this.label(permanent)} ${outcome}.`);
     const owner = this.players[permanent.card.owner];
     if (!permanent.token) {
-      if (to === 'top') owner.library.unshift(permanent.card);
-      else if (to === 'bottom') owner.library.push(permanent.card);
-      else owner[to].push(permanent.card);
-      if (swap === 'shuffle') this.shuffle(owner.library);
+      if (to === 'top') {
+        owner.library.unshift(permanent.card);
+      } else if (to === 'bottom') {
+        owner.library.push(permanent.card);
+      } else {
+        owner[to].push(permanent.card);
+      }
+      if (swap === 'shuffle') {
+        this.shuffle(owner.library);
+      }
       if (to === 'graveyard' || to === 'exile') {
         this.leftField.set(permanent.card, { to, ctrl: permanent.ctrl, types: lastKinds, creature: wasCreature });
       }
@@ -898,9 +1027,13 @@ export class Zones extends GameState {
       // ponytail: they are not asked about replacements of their own, nor ordered on a library; the first card is.
       for (const other of permanent.melded ?? []) {
         const theirs = this.players[other.owner];
-        if (to === 'top') theirs.library.unshift(other);
-        else if (to === 'bottom') theirs.library.push(other);
-        else theirs[to].push(other);
+        if (to === 'top') {
+          theirs.library.unshift(other);
+        } else if (to === 'bottom') {
+          theirs.library.push(other);
+        } else {
+          theirs[to].push(other);
+        }
         if (to === 'graveyard' || to === 'exile') {
           this.leftField.set(other, { to, ctrl: permanent.ctrl, types: lastKinds, creature: wasCreature });
         }
@@ -921,14 +1054,18 @@ export class Zones extends GameState {
     }
     // The object its card became where it went (see CardRef), for "return that card"; a token has none.
     const ref = permanent.token ? undefined : this.ref(permanent.card);
-    if (to === 'hand') this.bump(permanent.card.owner, 'bounced');
+    if (to === 'hand') {
+      this.bump(permanent.card.owner, 'bounced');
+    }
     // Creatures that left the battlefield under each player's control this turn, and those that died, in all and by
     // each card type and subtype they had: `creaturesLeft`, `left:<type>`, `diedOwn` and `died:<type>`.
     if (wasCreature) {
       this.bump(permanent.ctrl, 'creaturesLeft');
       for (const kind of lastKinds) {
         this.bump(permanent.ctrl, `left:${kind}`);
-        if (to === 'graveyard') this.bump(permanent.ctrl, `died:${kind}`);
+        if (to === 'graveyard') {
+          this.bump(permanent.ctrl, `died:${kind}`);
+        }
       }
     }
     for (const apply of permanent.onLeave ?? []) apply();
@@ -948,7 +1085,9 @@ export class Zones extends GameState {
         this.nameOf(permanent),
         'Persist returns the card to the battlefield with a -1/-1 counter.',
         () => {
-          if (!this.same(ref)) return;
+          if (!this.same(ref)) {
+            return;
+          }
           const { graveyard } = this.players[card.owner];
           graveyard.splice(graveyard.indexOf(card), 1);
           this.enter(card, card.owner, { counters: { '-1/-1': 1 } });
@@ -968,10 +1107,14 @@ export class Zones extends GameState {
   // CR 614: where a card that would be put into a graveyard goes instead, when the card or a permanent says so.
   protected instead(card: Card, permanent?: Perm, burial: Burial = {}): 'exile' | 'shuffle' | 'bottom' | undefined {
     const own = (permanent ? this.defOf(permanent) : def(card.name)).gyInstead;
-    if (own) return own;
+    if (own) {
+      return own;
+    }
     for (const source of this.holders('h:graveyard')) {
       const to = this.defOf(source).h?.graveyard?.(this, source, card, permanent, burial);
-      if (to) return to;
+      if (to) {
+        return to;
+      }
     }
     return undefined;
   }
@@ -983,17 +1126,24 @@ export class Zones extends GameState {
     const owner = this.players[card.owner];
     const told = { ...burial, after: [...(burial.after ?? [])] };
     const swap = this.instead(card, undefined, told);
-    if (!swap) owner.graveyard.push(card);
-    else if (swap === 'exile') owner.exile.push(card);
-    else {
+    if (!swap) {
+      owner.graveyard.push(card);
+    } else if (swap === 'exile') {
+      owner.exile.push(card);
+    } else {
       owner.library.push(card);
-      if (swap === 'shuffle') this.shuffle(owner.library);
+      if (swap === 'shuffle') {
+        this.shuffle(owner.library);
+      }
     }
     for (const then of told.after) then(card);
     if (swap) {
       let outcome = "shuffled into its owner's library";
-      if (swap === 'exile') outcome = 'exiled';
-      else if (swap === 'bottom') outcome = "put on the bottom of its owner's library";
+      if (swap === 'exile') {
+        outcome = 'exiled';
+      } else if (swap === 'bottom') {
+        outcome = "put on the bottom of its owner's library";
+      }
       this.event(`${card.name} is ${outcome} instead.`);
     }
   }
@@ -1010,9 +1160,15 @@ export class Zones extends GameState {
 
   // Whether the permanent is destroyed, once indestructible and the replacements of destruction have had their say.
   protected destroyed(permanent: Perm) {
-    if (!this.hasType(permanent, 'permanent')) return false; // an emblem is not a permanent (CR 114.5)
-    if (this.kws(permanent).has('indestructible')) return false;
-    if (this.shielded(permanent, 'destroyed')) return false;
+    if (!this.hasType(permanent, 'permanent')) {
+      return false; // an emblem is not a permanent (CR 114.5)
+    }
+    if (this.kws(permanent).has('indestructible')) {
+      return false;
+    }
+    if (this.shielded(permanent, 'destroyed')) {
+      return false;
+    }
     if (
       (permanent.counters['+1/+1'] ?? 0) > 0 &&
       this.isCreature(permanent) &&
@@ -1030,7 +1186,9 @@ export class Zones extends GameState {
   // CR 122.1c: a permanent with a shield counter that would be dealt damage or destroyed loses a shield counter
   // instead. Returns whether it did.
   protected shielded(permanent: Perm, what: string) {
-    if (!(permanent.counters.shield > 0)) return false;
+    if (!(permanent.counters.shield > 0)) {
+      return false;
+    }
     permanent.counters.shield -= 1;
     this.event(`${this.label(permanent)} loses a shield counter instead of being ${what}.`);
     return true;
@@ -1051,8 +1209,11 @@ export class Zones extends GameState {
     const lki = src && 'lki' in src ? src : undefined;
     const from = src && !lki && 'ctrl' in src ? (src as Perm) : undefined;
     let card = src as CardDef | undefined;
-    if (from) card = this.defOf(from);
-    else if (lki) card = lki.def;
+    if (from) {
+      card = this.defOf(from);
+    } else if (lki) {
+      card = lki.def;
+    }
     const perm = typeof to === 'number' ? undefined : to;
     const combat = this.inCombatDamage;
     // `batch` is the same for damage dealt at the same time, which is all the combat damage of one damage step;
@@ -1077,21 +1238,30 @@ export class Zones extends GameState {
     for (let again = true; again; ) {
       again = false;
       for (const source of [...this.holders('h:damage')]) {
-        if (applied.has(source)) continue;
+        if (applied.has(source)) {
+          continue;
+        }
         const result = this.defOf(source).h?.damage?.(this, source, event);
         // A hook that leaves the event as it was has not applied, so it is asked again after a redirect.
-        if (result === undefined || result === event.n) continue;
+        if (result === undefined || result === event.n) {
+          continue;
+        }
         applied.add(source);
-        if (typeof result === 'number') event.n = result;
-        else if (result?.redirect !== undefined) {
+        if (typeof result === 'number') {
+          event.n = result;
+        } else if (result?.redirect !== undefined) {
           // CR 614.9: the damage is dealt to the new recipient, and the rest of the replacements are asked anew.
           const onto = result.redirect;
           event.perm = typeof onto === 'number' ? undefined : onto;
           event.player = typeof onto === 'number' ? onto : undefined;
-          if (result.n !== undefined) event.n = result.n;
+          if (result.n !== undefined) {
+            event.n = result.n;
+          }
           again = true;
           break;
-        } else if (result?.n !== undefined) event.n = result.n;
+        } else if (result?.n !== undefined) {
+          event.n = result.n;
+        }
       }
     }
     const target: Perm | undefined = event.perm;
@@ -1102,8 +1272,12 @@ export class Zones extends GameState {
           (combat && kws.has('prevent combat damage')) ||
           this.guards(kws, 'protection from ', from ?? card, srcCtrl))) ||
       (combat && from && this.kws(from).has('deals no combat damage'));
-    if (stopped && !event.unpreventable) event.n = 0;
-    if (target && event.n > 0 && this.shielded(target, 'dealt damage')) event.n = 0;
+    if (stopped && !event.unpreventable) {
+      event.n = 0;
+    }
+    if (target && event.n > 0 && this.shielded(target, 'dealt damage')) {
+      event.n = 0;
+    }
     return event;
   }
 
@@ -1118,7 +1292,9 @@ export class Zones extends GameState {
   damageBatch = 0;
   protected dealtNow: any[] = [];
   flushDamage() {
-    if (!this.dealtNow.length) return;
+    if (!this.dealtNow.length) {
+      return;
+    }
     const hits = this.dealtNow.splice(0);
     this.damageBatch += 1;
     const bySource = new Map<string, any[]>();
@@ -1171,20 +1347,32 @@ export class Zones extends GameState {
     srcCtrl: number,
     src: Source | undefined,
   ) {
-    if (n > 0 && this.players[playerIndex].stats.prevent && this.preventable(this.inCombatDamage)) return 0;
+    if (n > 0 && this.players[playerIndex].stats.prevent && this.preventable(this.inCombatDamage)) {
+      return 0;
+    }
     return this.deal(playerIndex, n, srcKws, srcCtrl, src);
   }
 
   // Damage to a permanent or a player, which replacement effects may send elsewhere (see hit()).
   protected deal(to: Perm | number, n: number, srcKws: Set<string>, srcCtrl: number, src: Source | undefined) {
-    if (n <= 0) return 0;
+    if (n <= 0) {
+      return 0;
+    }
     let dealt = n;
     const victim = typeof to === 'number' ? to : to.ctrl;
-    if (!this.inCombatDamage && victim !== srcCtrl) dealt += this.has(srcCtrl, 'noncombatPlus1');
+    if (!this.inCombatDamage && victim !== srcCtrl) {
+      dealt += this.has(srcCtrl, 'noncombatPlus1');
+    }
     const event = this.hit(dealt, srcCtrl, to, src);
-    if (event.n <= 0) return 0;
-    if (event.perm) return this.markDamage(event.perm, event, srcKws, srcCtrl, src);
-    if (typeof to !== 'number' && this.players[event.player].stats.prevent && this.preventable(event.combat)) return 0;
+    if (event.n <= 0) {
+      return 0;
+    }
+    if (event.perm) {
+      return this.markDamage(event.perm, event, srcKws, srcCtrl, src);
+    }
+    if (typeof to !== 'number' && this.players[event.player].stats.prevent && this.preventable(event.combat)) {
+      return 0;
+    }
     return this.lifeDamage(event.player, event, srcKws, srcCtrl, src);
   }
 
@@ -1192,11 +1380,15 @@ export class Zones extends GameState {
     const dealt: number = event.n;
     // CR 120.3c: damage dealt to a planeswalker removes that many loyalty counters from it.
     if (!this.isCreature(permanent)) {
-      if (!this.hasType(permanent, 'planeswalker')) return 0;
+      if (!this.hasType(permanent, 'planeswalker')) {
+        return 0;
+      }
       const loyalty = permanent.counters.loyalty ?? 0;
       permanent.counters.loyalty = Math.max(0, loyalty - dealt);
       this.recordDamage(event, dealt, src, Math.max(0, dealt - loyalty));
-      if (srcKws.has('lifelink')) this.life(srcCtrl, dealt);
+      if (srcKws.has('lifelink')) {
+        this.life(srcCtrl, dealt);
+      }
       this.event(`${this.label(permanent)} takes ${dealt} damage and has ${permanent.counters.loyalty} loyalty.`);
       this.emit('damage', event, event.src);
       return dealt;
@@ -1211,19 +1403,29 @@ export class Zones extends GameState {
     this.recordDamage(event, dealt, src, Math.max(0, dealt - lethal));
     // CR 702.80c: damage from a source with wither is dealt to a creature as that many -1/-1 counters.
     const wither = srcKws.has('wither');
-    if (!wither) permanent.damage += dealt;
-    if (event.srcId) (permanent.hurtBy ??= []).push(event.srcId);
+    if (!wither) {
+      permanent.damage += dealt;
+    }
+    if (event.srcId) {
+      (permanent.hurtBy ??= []).push(event.srcId);
+    }
     this.emit('damaged', event);
     this.emit('damage', event, event.src);
     if (srcKws.has('deathtouch')) {
       permanent.dt = true;
-      if (wither) permanent.witherDt = true;
+      if (wither) {
+        permanent.witherDt = true;
+      }
     }
-    if (srcKws.has('lifelink')) this.life(srcCtrl, dealt);
+    if (srcKws.has('lifelink')) {
+      this.life(srcCtrl, dealt);
+    }
     if (wither) {
       this.event(`${this.label(permanent)} is dealt ${dealt} damage as -1/-1 counters.`);
       this.putCounters(permanent, '-1/-1', dealt, false, srcCtrl);
-    } else this.event(`${this.label(permanent)} takes ${dealt} damage.`);
+    } else {
+      this.event(`${this.label(permanent)} takes ${dealt} damage.`);
+    }
     return dealt;
   }
 
@@ -1231,7 +1433,9 @@ export class Zones extends GameState {
     const dealt: number = event.n;
     this.recordDamage(event, dealt, src, 0);
     this.life(playerIndex, -dealt);
-    if (srcKws.has('lifelink')) this.life(srcCtrl, dealt);
+    if (srcKws.has('lifelink')) {
+      this.life(srcCtrl, dealt);
+    }
     this.emit('damage', event, event.src);
     if (!this.inCombatDamage) {
       this.bump(playerIndex, 'noncombat');
@@ -1247,10 +1451,15 @@ export class Zones extends GameState {
   // its batch's "damageDealt" (see flushDamage()) with what was dealt and how much of it was excess.
   protected recordDamage(event: any, n: number, src: Source | undefined, excess: number) {
     const from: Perm | undefined = event.src;
-    if (from) from.dealtDamage = true;
+    if (from) {
+      from.dealtDamage = true;
+    }
     let colors: string[] = (src as CardDef | undefined)?.colors ?? [];
-    if (from) colors = this.colorsOf(from);
-    else if (event.lki) colors = event.lki.colors;
+    if (from) {
+      colors = this.colorsOf(from);
+    } else if (event.lki) {
+      colors = event.lki.colors;
+    }
     this.turnLog.damage.push({
       src: event.srcId ?? (src ? this.resolving?.id : undefined),
       ctrl: event.ctrl,
@@ -1266,15 +1475,25 @@ export class Zones extends GameState {
 
   // Whether a trigger with no `when` test of its own answers this event when it is on this permanent.
   protected hearsByDefault(on: string, permanent: Perm, event: any): boolean {
-    if (on === 'damage') return event.src === permanent;
+    if (on === 'damage') {
+      return event.src === permanent;
+    }
     const own = ['etb', 'etbUntapped', 'chapter', 'dies', 'attacks', 'tapped', 'transformed', 'untapped'];
     if ([...own, 'becameBlocked', 'crewed', 'saddled'].includes(on)) {
       return event.perm === permanent;
     }
-    if (['landfall', 'creatureEnters'].includes(on)) return event.perm!.ctrl === permanent.ctrl;
-    if (on === 'otherCreatureDies') return event.perm !== permanent;
-    if (on === 'creatureDies') return true;
-    if (on === 'equippedAttacks') return permanent.attached === event.perm!.id;
+    if (['landfall', 'creatureEnters'].includes(on)) {
+      return event.perm!.ctrl === permanent.ctrl;
+    }
+    if (on === 'otherCreatureDies') {
+      return event.perm !== permanent;
+    }
+    if (on === 'creatureDies') {
+      return true;
+    }
+    if (on === 'equippedAttacks') {
+      return permanent.attached === event.perm!.id;
+    }
     return event.player === permanent.ctrl;
   }
 
@@ -1282,7 +1501,9 @@ export class Zones extends GameState {
   // don't cause abilities to trigger"). The `noEtbTriggers` flag is the same for creatures and artifacts entering.
   protected noTrigger(on: string, event: any) {
     for (const source of this.holders('h:noTrigger')) {
-      if (this.defOf(source).h?.noTrigger?.(this, source, on, event)) return true;
+      if (this.defOf(source).h?.noTrigger?.(this, source, on, event)) {
+        return true;
+      }
     }
     return (
       ENTER_EVENTS.includes(on) &&
@@ -1296,7 +1517,9 @@ export class Zones extends GameState {
   // one, one an effect gave it), and those of permanents leaving the battlefield at the same time are asked too.
   // An ability that is no permanent's (an effect's, a card's in a graveyard) triggers once.
   trigTimes(permanent: Perm | undefined, on: string, event: any, entry?: any) {
-    if (!permanent) return 1;
+    if (!permanent) {
+      return 1;
+    }
     let times = 1;
     for (const source of [...this.holders('h:trigX'), ...this.leaving.filter(each => this.defOf(each).h?.trigX)]) {
       times += this.defOf(source).h?.trigX?.(this, source, permanent, on, event, entry) ?? 0;
@@ -1316,9 +1539,13 @@ export class Zones extends GameState {
       this.heldEvents.push([on, event, extra]);
       return;
     }
-    if (this.noTrigger(on, event)) return;
+    if (this.noTrigger(on, event)) {
+      return;
+    }
     for (const trigger of this.turnTrigs) {
-      if (trigger.on !== on || !trigger.test(event)) continue;
+      if (trigger.on !== on || !trigger.test(event)) {
+        continue;
+      }
       // One that takes targets is queued as an ordinary triggered ability, so its controller chooses them each time.
       if (trigger.modes) {
         this.trigQ.push({
@@ -1330,7 +1557,9 @@ export class Zones extends GameState {
           kws: new Set(),
           ev: event,
         });
-      } else this.stackFnLater(trigger.ctrl, trigger.name, trigger.text, () => trigger.fn!(event));
+      } else {
+        this.stackFnLater(trigger.ctrl, trigger.name, trigger.text, () => trigger.fn!(event));
+      }
     }
     for (const player of this.players) {
       for (const card of player.graveyard) {
@@ -1376,12 +1605,20 @@ export class Zones extends GameState {
         ),
       ];
       trigs.forEach(({ trig, key }) => {
-        if (trig.on !== on) return;
-        if (trig.chapters && !(event.perm === permanent && trig.chapters.includes(event.n))) return;
+        if (trig.on !== on) {
+          return;
+        }
+        if (trig.chapters && !(event.perm === permanent && trig.chapters.includes(event.n))) {
+          return;
+        }
         const ok = trig.when ? trig.when(this, permanent, event) : this.hearsByDefault(on, permanent, event);
-        if (!ok) return;
+        if (!ok) {
+          return;
+        }
         if (trig.once) {
-          if (permanent.used[key] === this.turn) return;
+          if (permanent.used[key] === this.turn) {
+            return;
+          }
           permanent.used[key] = this.turn;
         }
         // One that has left has the keywords it last had (CR 608.2h).
@@ -1426,8 +1663,11 @@ export class Zones extends GameState {
   // Puts a question to a player. One that is asked while another waits, as when an effect goes on after putting a card
   // onto the battlefield that asks something as it enters, comes after it instead of replacing it.
   protected ask(question: Pending) {
-    if (this.pending) this.asks.push(question);
-    else this.pending = question;
+    if (this.pending) {
+      this.asks.push(question);
+    } else {
+      this.pending = question;
+    }
   }
 
   protected choose(
@@ -1477,7 +1717,11 @@ export class Zones extends GameState {
   chooseName(player: number, prompt: string, ok: (cardDef: CardDef) => boolean, then: (name: string) => void) {
     const seen = new Set<string>();
     const look = (cards: Card[]) => {
-      for (const card of cards) if (this.sees(player, card)) seen.add(card.name);
+      for (const card of cards) {
+        if (this.sees(player, card)) {
+          seen.add(card.name);
+        }
+      }
     };
     for (const each of this.players) {
       look(each.graveyard);
@@ -1491,7 +1735,9 @@ export class Zones extends GameState {
       const any = Object.keys(CARDS)
         .sort()
         .find(name => ok(CARDS[name]));
-      if (any) examples.push(any);
+      if (any) {
+        examples.push(any);
+      }
     }
     this.ask({
       player,
@@ -1501,8 +1747,12 @@ export class Zones extends GameState {
       answer: answer => {
         const wanted = typeof answer.name === 'string' ? answer.name.trim().toLowerCase() : '';
         const found = Object.keys(CARDS).find(name => name.toLowerCase() === wanted);
-        if (!found) throw err('invalid_choice', `There is no card named "${answer.name}".`);
-        if (!ok(CARDS[found])) throw err('invalid_choice', `${found} is not a name you may choose here: ${prompt}`);
+        if (!found) {
+          throw err('invalid_choice', `There is no card named "${answer.name}".`);
+        }
+        if (!ok(CARDS[found])) {
+          throw err('invalid_choice', `${found} is not a name you may choose here: ${prompt}`);
+        }
         this.event(`${this.pname(player)} chooses the name ${found}.`);
         then(found);
       },
@@ -1515,7 +1765,9 @@ export class Zones extends GameState {
   protected discard(playerIndex: number, n: number, cause?: number) {
     const player = this.players[playerIndex];
     const count = Math.min(n, player.hand.length);
-    if (!count) return;
+    if (!count) {
+      return;
+    }
     this.choose(playerIndex, `Discard ${count} card(s).`, this.cardOpts(player.hand), count, count, ids =>
       this.discardCards(
         playerIndex,
@@ -1529,18 +1781,26 @@ export class Zones extends GameState {
   discardCards(playerIndex: number, cards: Card[], cause?: number, quiet = false) {
     const player = this.players[playerIndex];
     const held = cards.filter(card => player.hand.includes(card));
-    if (!held.length) return;
+    if (!held.length) {
+      return;
+    }
     player.hand = player.hand.filter(card => !held.includes(card));
     for (const card of held) {
-      if (!def(card.name).h?.discarded?.(this, card, cause)) this.bury(card, { from: 'hand', cause });
+      if (!def(card.name).h?.discarded?.(this, card, cause)) {
+        this.bury(card, { from: 'hand', cause });
+      }
     }
-    if (!quiet) this.event(`${player.name} discards ${held.map(card => card.name).join(', ')}.`);
+    if (!quiet) {
+      this.event(`${player.name} discards ${held.map(card => card.name).join(', ')}.`);
+    }
     this.bump(playerIndex, 'discarded', held.length);
     this.emit('discard', { player: playerIndex, n: held.length });
     // `ref` is the object the card became where it went (see CardRef), for "exile it from their graveyard".
     for (const card of held) {
       const ref = this.ref(card);
-      if (ref) this.turnLog.discarded.push(ref);
+      if (ref) {
+        this.turnLog.discarded.push(ref);
+      }
       this.emit('discarded', { player: playerIndex, card, cause, ref });
     }
   }

@@ -70,8 +70,14 @@ export class Turns extends Combat {
       const arrived = [...now].filter(([k]) => !this.gySeen[i].has(k)).map(([, card]) => card);
       // The turn's counts, kept beside the event: `leftGraveyard` and `enteredGraveyard` cards, and which are new.
       for (const card of arrived) this.gyNew[i].add(card.id);
-      for (const id of this.gyNew[i]) if (!player.graveyard.some(card => card.id === id)) this.gyNew[i].delete(id);
-      if (arrived.length) this.bump(i, 'enteredGraveyard', arrived.length);
+      for (const id of this.gyNew[i]) {
+        if (!player.graveyard.some(card => card.id === id)) {
+          this.gyNew[i].delete(id);
+        }
+      }
+      if (arrived.length) {
+        this.bump(i, 'enteredGraveyard', arrived.length);
+      }
       const records = arrived.map(card => record(card, i));
       this.turnLog.graveyard.push(
         ...records,
@@ -82,12 +88,18 @@ export class Turns extends Combat {
         this.emit('leftGraveyard', { player: i, n: gone.length, cards: gone });
       }
       // "Whenever one or more cards are put into your graveyard": the cards, each with where it came from.
-      if (records.length) this.emit('toGraveyard', { player: i, cards: arrived, records });
+      if (records.length) {
+        this.emit('toGraveyard', { player: i, cards: arrived, records });
+      }
       const inExile = new Map(player.exile.map(card => [key(card), card]));
       const put = [...inExile].filter(([k]) => !this.exSeen[i].has(k)).map(([, card]) => card);
       const out = [...this.exSeen[i]].filter(([k]) => !inExile.has(k)).map(([, card]) => card);
-      if (out.length) this.emit('leftExile', { player: i, n: out.length, cards: out });
-      if (put.length) this.bump(i, 'exiled', put.length);
+      if (out.length) {
+        this.emit('leftExile', { player: i, n: out.length, cards: out });
+      }
+      if (put.length) {
+        this.bump(i, 'exiled', put.length);
+      }
       exiled.push(...put.map(card => record(card, i)));
       exiledCards.push(...put);
       this.gySeen[i] = now;
@@ -135,13 +147,17 @@ export class Turns extends Combat {
         player.mulligans += 1;
         this.event(`${player.name} takes a mulligan.`);
       }
-      if (taking.length) this.queue.unshift(() => this.mulliganRound(taking));
+      if (taking.length) {
+        this.queue.unshift(() => this.mulliganRound(taking));
+      }
     };
     // A player who keeps after mulligans puts one card on the bottom for each mulligan taken.
     const bottom = (playerIndex: number) => {
       const player = this.players[playerIndex];
       const n = player.mulligans;
-      if (!n) return;
+      if (!n) {
+        return;
+      }
       this.choose(
         playerIndex,
         `Put ${n} card(s) from your hand on the bottom of your library.`,
@@ -190,7 +206,9 @@ export class Turns extends Combat {
         1,
         1,
         ([id]) => {
-          if (id === 'mulligan') taking.push(playerIndex);
+          if (id === 'mulligan') {
+            taking.push(playerIndex);
+          }
           this.event(id === 'mulligan' ? `${player.name} will take a mulligan.` : `${player.name} keeps.`);
           next(id !== 'mulligan');
         },
@@ -207,7 +225,9 @@ export class Turns extends Combat {
         .map(
           card => () =>
             this.may(playerIndex, `Begin the game with ${card.name} on the battlefield?`, () => {
-              if (this.take(card)) this.enter(card, playerIndex);
+              if (this.take(card)) {
+                this.enter(card, playerIndex);
+              }
             }),
         ),
     );
@@ -218,7 +238,9 @@ export class Turns extends Combat {
   endTurn(ctx?: Ctx) {
     const ending = ctx?.item && !this.stack.includes(ctx.item) ? [ctx.item] : [];
     for (const item of [...this.stack.splice(0), ...ending]) {
-      if (item.card && !item.copy) this.players[item.card.owner].exile.push(item.card);
+      if (item.card && !item.copy) {
+        this.players[item.card.owner].exile.push(item.card);
+      }
     }
     this.trigQ = [];
     this.queue = [];
@@ -245,7 +267,9 @@ export class Turns extends Combat {
   controlPlayer(ctrl: number, of: number, span: 'turn' | 'combat' = 'turn') {
     const combat = span === 'combat';
     this.controls = this.controls.filter(control => control.of !== of || !!control.combat !== combat);
-    if (ctrl !== of) this.controls.push({ of, by: ctrl, ...(combat && { combat }) });
+    if (ctrl !== of) {
+      this.controls.push({ of, by: ctrl, ...(combat && { combat }) });
+    }
   }
 
   // The player who decides for this one right now.
@@ -255,7 +279,9 @@ export class Turns extends Combat {
 
   protected beginControl(of: number, combat: boolean) {
     const found = this.controls.find(control => control.of === of && !!control.combat === combat);
-    if (!found) return;
+    if (!found) {
+      return;
+    }
     this.controls = this.controls.filter(control => control !== found);
     this.puppet = found;
     this.event(`${this.pname(found.by)} controls ${this.pname(of)} during this ${combat ? 'combat phase' : 'turn'}.`);
@@ -277,14 +303,18 @@ export class Turns extends Combat {
     this.clearSteps();
     for (const [id, x] of this.grants) {
       const gone = x.ref && !this.same(x.ref);
-      if (gone || (x.until ?? Infinity) < this.turn || x.ends?.(this)) this.grants.delete(id);
+      if (gone || (x.until ?? Infinity) < this.turn || x.ends?.(this)) {
+        this.grants.delete(id);
+      }
     }
     this.lasting = this.lasting.filter(lasting => !lasting.until(this));
     this.restrictions = this.restrictions.filter(rule => !rule.until(this));
     this.step = 'untap';
     // Effects that last "until your next turn" end as its untap step begins, before anything untaps.
     this.countStep(playerIndex);
-    if (this.rules.length) this.rules = this.rules.filter(rule => !rule.until(this));
+    if (this.rules.length) {
+      this.rules = this.rules.filter(rule => !rule.until(this));
+    }
     this.copiesEnd();
     this.event(`Turn ${this.turn}: ${this.pname(playerIndex)}.`);
     this.enterStep();
@@ -326,7 +356,9 @@ export class Turns extends Combat {
         extra = this.extraTurns.shift();
         next = extra ?? 1 - next;
       }
-      if (extra !== undefined) this.extraBegun[extra] = true;
+      if (extra !== undefined) {
+        this.extraBegun[extra] = true;
+      }
       this.startTurn(next);
       return;
     }
@@ -390,8 +422,12 @@ export class Turns extends Combat {
     const playerIndex = this.active;
     const player = this.players[playerIndex];
     // Control for a combat phase begins with the phase and is over once a step outside it begins.
-    if (this.puppet?.combat && (this.step === 'beginCombat' || !COMBAT_STEPS.includes(this.step))) this.puppet = null;
-    if (this.step === 'beginCombat' && !this.puppet) this.beginControl(playerIndex, true);
+    if (this.puppet?.combat && (this.step === 'beginCombat' || !COMBAT_STEPS.includes(this.step))) {
+      this.puppet = null;
+    }
+    if (this.step === 'beginCombat' && !this.puppet) {
+      this.beginControl(playerIndex, true);
+    }
     this.prio = playerIndex;
     this.passes = 0;
     switch (this.step) {
@@ -408,21 +444,33 @@ export class Turns extends Combat {
             permanent.sick = false;
             // CR 701.39b: an exerted permanent stays tapped this once.
             const { exerted } = permanent;
-            if (exerted) delete permanent.exerted;
-            if (!permanent.tapped || exerted || this.defOf(permanent).flags?.includes('noUntap')) continue;
-            if (this.flagged('freeze').some(source => source.attached === permanent.id)) continue;
-            if (this.untapBarred(permanent)) continue;
+            if (exerted) {
+              delete permanent.exerted;
+            }
+            if (!permanent.tapped || exerted || this.defOf(permanent).flags?.includes('noUntap')) {
+              continue;
+            }
+            if (this.flagged('freeze').some(source => source.attached === permanent.id)) {
+              continue;
+            }
+            if (this.untapBarred(permanent)) {
+              continue;
+            }
             if (this.defOf(permanent).flags?.includes('mayStayTapped')) {
               this.queue.push(() =>
                 this.may(playerIndex, `Untap ${this.label(permanent)}?`, () => this.untap(permanent)),
               );
-            } else if (this.untap(permanent)) untapped.push(permanent);
+            } else if (this.untap(permanent)) {
+              untapped.push(permanent);
+            }
           } else if (permanent.tapped && this.kws(permanent).has(OTHER_UNTAP) && this.untap(permanent)) {
             untapped.push(permanent);
           }
         }
         // The permanents that untapped during this untap step, all at once.
-        if (untapped.length) this.emit('untapStep', { player: playerIndex, perms: untapped, n: untapped.length });
+        if (untapped.length) {
+          this.emit('untapStep', { player: playerIndex, perms: untapped, n: untapped.length });
+        }
         break;
       }
       case 'upkeep':
@@ -431,7 +479,9 @@ export class Turns extends Combat {
         break;
       case 'draw':
         this.emit('drawStep', { player: playerIndex });
-        if (this.turn > 1) this.draw(playerIndex, 1);
+        if (this.turn > 1) {
+          this.draw(playerIndex, 1);
+        }
         break;
       case 'main1':
         for (const mechanic of this.mechanics) mechanic.step?.(this, 'main1', playerIndex);
@@ -574,7 +624,9 @@ export class Turns extends Combat {
         if (anyFS) {
           this.dealCombat(true, true);
           this.fsStage = 1;
-        } else this.dealCombat(false, false);
+        } else {
+          this.dealCombat(false, false);
+        }
         break;
       }
       case 'endCombat':
@@ -595,7 +647,9 @@ export class Turns extends Combat {
         break;
       case 'cleanup': {
         const most = this.maxHand(playerIndex);
-        if (player.hand.length > most) this.discard(playerIndex, player.hand.length - most);
+        if (player.hand.length > most) {
+          this.discard(playerIndex, player.hand.length - most);
+        }
         this.queue.push(() => {
           for (const permanent of this.battlefield) {
             // "Damage isn't removed from this creature during cleanup steps."
@@ -622,7 +676,9 @@ export class Turns extends Combat {
   // ponytail: the hooks are added together; "is equal to" and "is ten" from two cards would follow timestamps
   // (CR 613.7). Order them if two such cards ever meet.
   maxHand(playerIndex: number) {
-    if ((this.players[playerIndex].noMax ?? -1) >= this.turn || this.has(playerIndex, 'noMaxHand')) return Infinity;
+    if ((this.players[playerIndex].noMax ?? -1) >= this.turn || this.has(playerIndex, 'noMaxHand')) {
+      return Infinity;
+    }
     let n = 7;
     for (const source of this.holders('h:handSize')) {
       n += this.defOf(source).h?.handSize?.(this, source, playerIndex) ?? 0;
@@ -633,7 +689,9 @@ export class Turns extends Combat {
   // Whether a `noUntap` hook says the permanent doesn't untap during its controller's untap step.
   protected untapBarred(permanent: Perm) {
     for (const source of this.holders('h:noUntap')) {
-      if (this.defOf(source).h?.noUntap?.(this, source, permanent)) return true;
+      if (this.defOf(source).h?.noUntap?.(this, source, permanent)) {
+        return true;
+      }
     }
     return false;
   }
@@ -641,7 +699,9 @@ export class Turns extends Combat {
   // Whether a `noLegendRule` hook says the "legend rule" doesn't apply to the permanent.
   protected legendExempt(permanent: Perm) {
     for (const source of this.holders('h:noLegendRule')) {
-      if (this.defOf(source).h?.noLegendRule?.(this, source, permanent)) return true;
+      if (this.defOf(source).h?.noLegendRule?.(this, source, permanent)) {
+        return true;
+      }
     }
     return false;
   }
@@ -650,28 +710,47 @@ export class Turns extends Combat {
     // A card exiled face down that has left exile is a new object, and is no longer hidden.
     // ponytail: a card that leaves exile and comes back face up before the next check stays hidden; clear the mark
     // wherever the card moves if a card ever does that.
-    for (const card of this.hidden.keys()) if (!this.players[card.owner].exile.includes(card)) this.hidden.delete(card);
+    for (const card of this.hidden.keys()) {
+      if (!this.players[card.owner].exile.includes(card)) {
+        this.hidden.delete(card);
+      }
+    }
     // The same for abilities a card in a graveyard was given, which also end when their time is up.
     for (const [id, list] of this.gyAbs) {
-      if (!this.gyCard(id) || list.every(x => x.until?.(this))) this.gyAbs.delete(id);
+      if (!this.gyCard(id) || list.every(x => x.until?.(this))) {
+        this.gyAbs.delete(id);
+      }
     }
     this.copiesEnd();
     const losers = this.players.map((player, i) => {
-      if (this.has(i, 'cantLose')) return null; // CR 104.3: nothing makes this player lose the game
-      if (player.life <= 0 && !this.has(i, 'noLifeLoss')) return `${player.name} has ${player.life} life`;
-      if (player.drewEmpty) return `${player.name} drew from an empty library`;
-      if ((player.poison ?? 0) >= 10) return `${player.name} has ${player.poison} poison counters`; // CR 704.5c
+      if (this.has(i, 'cantLose')) {
+        return null; // CR 104.3: nothing makes this player lose the game
+      }
+      if (player.life <= 0 && !this.has(i, 'noLifeLoss')) {
+        return `${player.name} has ${player.life} life`;
+      }
+      if (player.drewEmpty) {
+        return `${player.name} drew from an empty library`;
+      }
+      if ((player.poison ?? 0) >= 10) {
+        return `${player.name} has ${player.poison} poison counters`; // CR 704.5c
+      }
       return null;
     });
     if (losers.some(Boolean)) {
-      if (losers.every(Boolean)) this.winner = -1;
-      else this.winner = losers[0] ? 1 : 0;
+      if (losers.every(Boolean)) {
+        this.winner = -1;
+      } else {
+        this.winner = losers[0] ? 1 : 0;
+      }
       this.event(
         `${losers.filter(Boolean).join(' and ')}. ${this.winner < 0 ? 'The game is a draw.' : `${this.pname(this.winner)} wins the game.`}`,
       );
       return true;
     }
-    if (this.controlEffects()) return true;
+    if (this.controlEffects()) {
+      return true;
+    }
     let changed = false;
     // CR 704.3: everything one check finds is done at the same time, so what goes to the graveyard is gathered first
     // and leaves together, each as it last existed before any of it went (see leaveAll).
@@ -689,7 +768,9 @@ export class Turns extends Combat {
           (permanent.damage >= toughness || (permanent.dt && (permanent.damage > 0 || permanent.witherDt))) &&
           !this.kws(permanent).has('indestructible')
         ) {
-          if (this.destroyed(permanent)) gone.push(permanent);
+          if (this.destroyed(permanent)) {
+            gone.push(permanent);
+          }
           changed = true;
           continue;
         }
@@ -727,9 +808,12 @@ export class Turns extends Combat {
             ? !host || !this.matches({ ...cardDef.enchant, ctrl: undefined }, host, permanent.ctrl)
             : !host || !this.isCreature(host))
         ) {
-          if (cardDef.enchant) gone.push(permanent);
-          else {
-            if (this.isCreature(permanent)) this.event(`${this.label(permanent)} becomes unattached.`);
+          if (cardDef.enchant) {
+            gone.push(permanent);
+          } else {
+            if (this.isCreature(permanent)) {
+              this.event(`${this.label(permanent)} becomes unattached.`);
+            }
             permanent.attached = undefined;
           }
           changed = true;
@@ -739,8 +823,12 @@ export class Turns extends Combat {
         changed = true;
       }
     }
-    if (gone.length) this.leaveAll(gone.map(perm => ({ perm, to: 'graveyard' })));
-    if (changed) return true;
+    if (gone.length) {
+      this.leaveAll(gone.map(perm => ({ perm, to: 'graveyard' })));
+    }
+    if (changed) {
+      return true;
+    }
     for (const permanent of this.battlefield) {
       const same =
         !this.players[permanent.ctrl].stats.noLegendRule && this.isLegendary(permanent) && !this.legendExempt(permanent)
@@ -752,7 +840,9 @@ export class Turns extends Combat {
                 !this.legendExempt(other),
             )
           : [];
-      if (same.length < 2) continue;
+      if (same.length < 2) {
+        continue;
+      }
       this.choose(
         permanent.ctrl,
         `Legend rule: you control ${same.length} permanents named ${this.nameOf(permanent)}. Choose the one to keep; the rest go to the graveyard.`,
@@ -772,7 +862,9 @@ export class Turns extends Combat {
       // Each step of the queue is one instruction, so the damage it dealt was dealt at the same time.
       this.flushDamage();
       this.flushBatches();
-      if (this.winner !== null || this.pending) return;
+      if (this.winner !== null || this.pending) {
+        return;
+      }
       if (this.asks.length) {
         this.pending = this.asks.shift()!;
         continue;
@@ -782,7 +874,9 @@ export class Turns extends Combat {
         continue;
       }
       this.gyWatch();
-      if (this.sba()) continue;
+      if (this.sba()) {
+        continue;
+      }
       if (this.trigQ.length) {
         this.placeTrigger();
         continue;
@@ -806,13 +900,17 @@ export class Turns extends Combat {
         continue;
       } // only the player who asked stops here
       const top = this.stack.at(-1);
-      if (top && top.ctrl !== playerIndex) priorityPlayer.yieldTurn = -1; // the opponent did something, so stop yielding
+      if (top && top.ctrl !== playerIndex) {
+        priorityPlayer.yieldTurn = -1; // the opponent did something, so stop yielding
+      }
       // Your own spell or ability is on top and you did not ask to hold priority, so you pass, as Arena does.
       if (top && top.ctrl === playerIndex && !top.hold && !this.fullControl) {
         this.pass(playerIndex);
         continue;
       }
-      if (priorityPlayer.yieldTurn !== this.turn && this.hasActions(playerIndex)) return;
+      if (priorityPlayer.yieldTurn !== this.turn && this.hasActions(playerIndex)) {
+        return;
+      }
       this.pass(playerIndex);
     }
     throw new Error('engine did not settle');

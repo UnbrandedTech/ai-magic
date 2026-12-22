@@ -1377,7 +1377,9 @@ test("Vanille's meld trigger does nothing once Vanille has left, and asks for no
   game.leave(vanille, 'hand');
   let asked = false;
   until(game, x => {
-    if (x.pending?.kind === 'choose') asked = true;
+    if (x.pending?.kind === 'choose') {
+      asked = true;
+    }
     return !x.stack.length && !x.trigQ.length && !x.pending;
   });
   assert.equal(asked, false, 'no payment is offered');
@@ -1474,7 +1476,9 @@ test('Summon: Leviathan returns the creatures to their owners’ hands at the sa
   const batches: number[] = [];
   const leaveAll = game.leaveAll.bind(game);
   game.leaveAll = (moves: any[]) => {
-    if (moves.some(move => move.to === 'hand')) batches.push(moves.length);
+    if (moves.some(move => move.to === 'hand')) {
+      batches.push(moves.length);
+    }
     leaveAll(moves);
   };
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Summon: Leviathan').id });
@@ -1547,7 +1551,9 @@ test("Braska's Final Aeon has the opponent sacrifice two creatures together", ()
   const batches: any[] = [];
   const emit = game.emit.bind(game);
   game.emit = (on: string, event: any, extra?: any) => {
-    if (on === 'creaturesDied') batches.push(event.perms.length);
+    if (on === 'creaturesDied') {
+      batches.push(event.perms.length);
+    }
     return emit(on, event, extra);
   };
   jecht.counters.lore = 2;
@@ -1641,7 +1647,9 @@ test('Vincent Valentine counts power as it last was, and transforms once for two
   game.emit('attacks', { perm: vincent }, vincent);
   for (let i = 0; i < 2; i += 1) {
     until(game, x => x.pending?.prompt?.startsWith('Transform') || (!x.stack.length && !x.trigQ.length), 'a trigger');
-    if (game.pending) choose(game, 'yes');
+    if (game.pending) {
+      choose(game, 'yes');
+    }
   }
   settle(game);
   assert.equal(game.defOf(vincent).name, 'Galian Beast');
@@ -1665,7 +1673,9 @@ test('Coral Sword attaches through the engine, so "becomes attached" abilities h
   const heard: any[] = [];
   const emit = game.emit.bind(game);
   game.emit = (on: string, event: any, extra?: any) => {
-    if (on === 'attached') heard.push(event.to);
+    if (on === 'attached') {
+      heard.push(event.to);
+    }
     return emit(on, event, extra);
   };
   game.enter(makeCard(game, 0, 'Coral Sword'), 0);

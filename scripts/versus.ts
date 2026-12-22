@@ -73,7 +73,9 @@ const steer = (botAction: any, view: any, keep: any, rng: () => number) => {
   const none = { lands: [], cast: [], activate: [], cycle: [], foretell: [], plot: [], beam: [], ninjutsu: [] };
   for (let k = 0; k < 12; k += 1) {
     const tried = botAction({ ...view, decision: { ...view.decision, ...none, ...keep } }, rng);
-    if (tried.type !== 'pass') return tried;
+    if (tried.type !== 'pass') {
+      return tried;
+    }
   }
   return undefined;
 };
@@ -84,7 +86,9 @@ const steer = (botAction: any, view: any, keep: any, rng: () => number) => {
 function pays(kit: any, name: string): string[] {
   const { newGame, put, hand, botAction, fallbackAction, CARDS } = kit;
   const { cost, types } = CARDS[name];
-  if (types.includes('land')) return [];
+  if (types.includes('land')) {
+    return [];
+  }
   const rng = dice(hash(name));
   const colors: string[] = cost.pips.flatMap((pip: string[]) => LAND[pip[0]] ?? []);
   const lines: string[] = [];
@@ -104,7 +108,9 @@ function pays(kit: any, name: string): string[] {
           const action = cast.length && steer(botAction, view, { cast }, rng);
           if (action) {
             let result = play.act(0, action);
-            if (!result.ok) result = play.act(0, fallbackAction(action));
+            if (!result.ok) {
+              result = play.act(0, fallbackAction(action));
+            }
             const tapped = play.battlefield.filter((permanent: any) => permanent.ctrl === 0 && permanent.tapped);
             went = result.ok
               ? `taps ${tapped.map((permanent: any) => permanent.card.name).sort()} for ${play.stack.at(-1)?.spent?.length} mana`
@@ -149,7 +155,9 @@ function game(kit: any, name: string, seed: number): string[] {
     const bearer = CARDS[name].subtypes.includes('Equipment')
       ? play.battlefield.find((permanent: any) => permanent.ctrl === 0 && play.isCreature(permanent))
       : undefined;
-    if (!held) play.enter(card, 0, { attachTo: bearer?.id });
+    if (!held) {
+      play.enter(card, 0, { attachTo: bearer?.id });
+    }
     // A card with another face on its back shows that face in one game, which is the only way its back is played.
     const front = play.battlefield.find((permanent: any) => permanent.card === card);
     if (front && seed % 4 === 1 && CARDS[name].back) {
@@ -182,9 +190,15 @@ function game(kit: any, name: string, seed: number): string[] {
         lines.push(
           struck ? `${play.nameOf(struck)} is destroyed with that ability on the stack` : `the card is ${fate}`,
         );
-        if (fate === 'destroyed') play.destroy(struck ?? mine);
-        if (fate === 'exiled') play.leave(mine, 'exile');
-        if (fate === 'copied and sacrificed' && play.createTokens(1, [{ copyOf: mine, n: 1 }])) play.sacrifice(mine);
+        if (fate === 'destroyed') {
+          play.destroy(struck ?? mine);
+        }
+        if (fate === 'exiled') {
+          play.leave(mine, 'exile');
+        }
+        if (fate === 'copied and sacrificed' && play.createTokens(1, [{ copyOf: mine, n: 1 }])) {
+          play.sacrifice(mine);
+        }
         // An engine from before the layer system reads the flag, and one from after it reads the effect.
         if (fate === 'left without its abilities') {
           mine.blank = true;
@@ -207,7 +221,9 @@ function game(kit: any, name: string, seed: number): string[] {
         const about = (option: any) => option.card === card.id || (mine && option.permanent === mine.id);
         const offers = [...decision.cast, ...decision.activate].filter(about);
         lines.push(`? P${seat} may ${offers.map(offer => `${offer.name ?? offer.ability} (${slots(offer)})`).sort()}`);
-      } else lines.push(`? P${seat} ${decision.answerWith} ${slots(decision)}`);
+      } else {
+        lines.push(`? P${seat} ${decision.answerWith} ${slots(decision)}`);
+      }
       let action = botAction(view, rng);
       // In half of the games the bot takes as many as it may of what it is offered, because what goes wrong with
       // several cards at once does not go wrong with the one or two that a random choice mostly takes.
@@ -217,23 +233,40 @@ function game(kit: any, name: string, seed: number): string[] {
       // The card is cast or played as soon as it can be, whatever else the bot would rather do.
       if (!play.pending && seat === 0 && held && !used) {
         const cast = decision.cast?.filter((option: any) => option.card === held.id) ?? [];
-        if (decision.lands?.includes(held.id)) action = { type: 'play_land', card: held.id };
-        else if (cast.length) action = steer(botAction, view, { cast }, rng) ?? action;
+        if (decision.lands?.includes(held.id)) {
+          action = { type: 'play_land', card: held.id };
+        } else if (cast.length) {
+          action = steer(botAction, view, { cast }, rng) ?? action;
+        }
         used = action.card === held.id;
         // An X of nothing would show nothing.
-        if (action.card === held.id && action.x !== undefined) action.x = 1 + (seed % 3);
+        if (action.card === held.id && action.x !== undefined) {
+          action.x = 1 + (seed % 3);
+        }
       }
       if (!play.pending && seat === 0 && mine && rng() < 0.8) {
         const activate = decision.activate?.filter((option: any) => option.permanent === mine.id) ?? [];
-        if (activate.length && action.type === 'pass') action = steer(botAction, view, { activate }, rng) ?? action;
+        if (activate.length && action.type === 'pass') {
+          action = steer(botAction, view, { activate }, rng) ?? action;
+        }
       }
       const depth = play.stack.length;
       let result = play.act(seat, action);
-      if (!result.ok) result = play.act(seat, fallbackAction(action));
-      if (action.type === 'activate' && play.stack.length > depth) activated.add(play.stack.at(-1).id);
+      if (!result.ok) {
+        result = play.act(seat, fallbackAction(action));
+      }
+      if (action.type === 'activate' && play.stack.length > depth) {
+        activated.add(play.stack.at(-1).id);
+      }
       lines.push(`${play.step} P${seat} ${JSON.stringify(action)}${result.ok ? '' : ` REFUSED ${result.error}`}`);
-      if (!result.ok) break;
-      for (const entry of play.log.slice(seen)) if (entry.text) lines.push(`  ${entry.text}`);
+      if (!result.ok) {
+        break;
+      }
+      for (const entry of play.log.slice(seen)) {
+        if (entry.text) {
+          lines.push(`  ${entry.text}`);
+        }
+      }
       seen = play.log.length;
       const field = play.battlefield
         .filter((permanent: any) => !BASICS.includes(permanent.card.name))
@@ -267,7 +300,9 @@ async function worker([root, out, share, shares, seeds, cards]: string[]) {
   const names = [...new Set(supported.map((cardDef: any) => cardDef.name as string))];
   const traces: Record<string, string[]> = {};
   for (const name of cards ? cards.split('|').filter(each => kit.CARDS[each]) : names) {
-    if (hash(name) % +shares !== +share) continue;
+    if (hash(name) % +shares !== +share) {
+      continue;
+    }
     for (let seed = 1; seed <= +seeds; seed += 1) traces[`${name} #${seed}`] = game(kit, name, seed);
     traces[`${name} #pay`] = pays(kit, name);
     for (const key of Object.keys(traces)) traces[key] = traces[key].map(line => line.replaceAll(root, ''));
@@ -278,7 +313,9 @@ async function worker([root, out, share, shares, seeds, cards]: string[]) {
 // The directory holding a version: one that exists is used as it is, and anything else is a commit, unpacked once
 // with the card data and the dependencies of this checkout.
 function versionAt(ref: string) {
-  if (existsSync(ref)) return resolve(ref);
+  if (existsSync(ref)) {
+    return resolve(ref);
+  }
   const sha = execFileSync('git', ['rev-parse', '--short', `${ref}^{commit}`])
     .toString()
     .trim();
@@ -288,7 +325,9 @@ function versionAt(ref: string) {
     execSync(`git archive ${sha} | tar -x -C ${dir}`);
     symlinkSync(resolve('node_modules'), join(dir, 'node_modules'));
     for (const file of readdirSync('data')) {
-      if (!existsSync(join(dir, 'data', file))) symlinkSync(resolve('data', file), join(dir, 'data', file));
+      if (!existsSync(join(dir, 'data', file))) {
+        symlinkSync(resolve('data', file), join(dir, 'data', file));
+      }
     }
   }
   return dir;
@@ -297,7 +336,9 @@ function versionAt(ref: string) {
 async function main(args: string[]) {
   const option = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
   const refs = args.filter((arg, i) => !arg.startsWith('--') && !args[i - 1]?.startsWith('--'));
-  if (!refs.length) throw new Error('Name the commit, branch or checkout to compare with.');
+  if (!refs.length) {
+    throw new Error('Name the commit, branch or checkout to compare with.');
+  }
   const roots = [versionAt(refs[0]), versionAt(refs[1] ?? '.')];
   const cards = option('--cards');
   const seeds = option('--seeds') ?? '4';
@@ -341,8 +382,12 @@ async function main(args: string[]) {
     for (let spot = 0; spot < Math.max(old.length, cur.length) && (apart || found.length < 3); spot += 1) {
       const boards = board(old[spot]) && board(cur[spot]);
       if (old[spot] === cur[spot]) {
-        if (boards && apart) found.at(-1)!.passes = true;
-        if (boards) apart = false;
+        if (boards && apart) {
+          found.at(-1)!.passes = true;
+        }
+        if (boards) {
+          apart = false;
+        }
         continue;
       }
       if (!apart) {
@@ -351,7 +396,9 @@ async function main(args: string[]) {
           from: picks.map((each, side) => each[spot] ?? traces[side].length),
         });
       }
-      if (!boards) break;
+      if (!boards) {
+        break;
+      }
       apart = true;
     }
     return found;
@@ -365,14 +412,18 @@ async function main(args: string[]) {
     const [before, after] = [0, 1].map(side => JSON.parse(readFileSync(file(side, share), 'utf8')));
     for (const [key, lines] of Object.entries<string[]>(after)) {
       const halt = lines.find(line => /CRASH | REFUSED /.test(line));
-      if (halt) halts.push(`${key}: ${halt.slice(0, 200)}`);
+      if (halt) {
+        halts.push(`${key}: ${halt.slice(0, 200)}`);
+      }
     }
     // A card that only the later version supports has nothing to be compared with, so its games are listed only
     // when one of them stops.
     for (const key of Object.keys(after).filter(each => !before[each])) {
       added += 1;
       const halt = after[key].find((line: string) => /CRASH | REFUSED /.test(line));
-      if (!halt) continue;
+      if (!halt) {
+        continue;
+      }
       differing.add(key);
       const lines = ['the card was not supported', halt.replaceAll(key.slice(0, key.lastIndexOf(' #')), '~')];
       const sign = lines.join('\n').replace(/\d+/g, 'N');
@@ -389,7 +440,9 @@ async function main(args: string[]) {
       // How the game went is compared first, and the wording only between two games that went the same.
       const play = [...stop, ...differ(traces, told).filter(each => each.lines[1] !== stop[0]?.lines[1])];
       const found = play.length ? play : differ(traces, () => true);
-      if (found.length) differing.add(key);
+      if (found.length) {
+        differing.add(key);
+      }
       const name = key.slice(0, key.lastIndexOf(' #'));
       for (const each of found) {
         let lines: string[] = each.lines.map((line: string) => line.replaceAll(name, '~'));
@@ -424,7 +477,9 @@ async function main(args: string[]) {
   const count = (list: Group[]) => new Set(list.flatMap(group => [...group.keys])).size;
   for (const play of [true, false]) {
     const list = sorted.filter(group => group.play === play);
-    if (!list.length) continue;
+    if (!list.length) {
+      continue;
+    }
     console.log(`\n=== ${count(list)} games ${play ? 'go differently' : 'go the same way and only read differently'}`);
     for (const group of list) {
       const names = [...new Set([...group.keys].map(key => key.slice(0, key.lastIndexOf(' #'))))];
@@ -433,7 +488,9 @@ async function main(args: string[]) {
     }
   }
   console.log(`\n${games} games were played with each version, and ${differing.size} of them differ.`);
-  if (added) console.log(`${added} more were played of cards that only the later version supports.`);
+  if (added) {
+    console.log(`${added} more were played of cards that only the later version supports.`);
+  }
   console.log(`The later version crashes or refuses a play in ${halts.length} of its games.`);
   for (const halt of halts.slice(0, 40)) console.log(`  ${halt}`);
   process.exitCode = sorted.length ? 1 : 0;

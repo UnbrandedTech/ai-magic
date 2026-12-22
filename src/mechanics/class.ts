@@ -11,7 +11,9 @@ export const classes: Mechanic = {
     // The level ability of level N-1 resolving. "level" triggers hear the permanent and the level it reached.
     level(game, effect, _ctx, permanent) {
       const face = permanent && `${game.defOf(permanent).name} (level ${effect.n})`;
-      if (!face || !def(face) || game.defOf(permanent).level !== effect.n - 1) return;
+      if (!face || !def(face) || game.defOf(permanent).level !== effect.n - 1) {
+        return;
+      }
       game.turnFace(permanent, face);
       game.event(`${game.label(permanent)} becomes level ${effect.n}.`);
       game.emit('level', { player: permanent.ctrl, perm: permanent, n: effect.n });

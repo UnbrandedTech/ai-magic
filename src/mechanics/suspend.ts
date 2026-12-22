@@ -12,7 +12,9 @@ const suspended = new WeakMap<object, Map<Card, { zc: number; n: number }>>();
 const castBySuspend = new WeakSet<Card>();
 
 const table = (game: any) => {
-  if (!suspended.has(game)) suspended.set(game, new Map());
+  if (!suspended.has(game)) {
+    suspended.set(game, new Map());
+  }
   return suspended.get(game)!;
 };
 // How many time counters a suspended card in exile has, or undefined when it is not suspended.
@@ -22,16 +24,22 @@ export const timeCounters = (game: any, card: Card) => {
 };
 const tick = (game: any, card: Card) => {
   const n = timeCounters(game, card);
-  if (!n) return;
+  if (!n) {
+    return;
+  }
   table(game).get(card)!.n = n - 1;
   game.event(`A time counter is removed from ${card.name}; it has ${n - 1}.`);
-  if (n > 1) return;
+  if (n > 1) {
+    return;
+  }
   game.stackFnLater(
     card.owner,
     card.name,
     'Suspend: when the last time counter is removed, you may cast it without paying its mana cost.',
     () => {
-      if (timeCounters(game, card) !== 0) return;
+      if (timeCounters(game, card) !== 0) {
+        return;
+      }
       table(game).delete(card);
       game.may(card.owner, `Cast ${card.name} without paying its mana cost?`, () => {
         castBySuspend.add(card);
@@ -67,7 +75,9 @@ export const suspend: Mechanic = {
 
   // ponytail: haste lasts while it stays on the battlefield, not only while its caster controls it.
   entering(game, permanent) {
-    if (!castBySuspend.has(permanent.card)) return;
+    if (!castBySuspend.has(permanent.card)) {
+      return;
+    }
     castBySuspend.delete(permanent.card);
     if (permanent.cast && game.isCreature(permanent)) {
       permanent.perma = [...(permanent.perma ?? []), { p: 0, t: 0, kws: ['haste'] }];

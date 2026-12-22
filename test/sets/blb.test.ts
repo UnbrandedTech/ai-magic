@@ -305,7 +305,9 @@ test('Three Tree City offers creature types only', () => {
 // A Class at the level a test needs, without paying for the levels below it.
 const classAt = (game: any, playerIndex: number, name: string, level: number) => {
   const talent = put(game, playerIndex, name);
-  if (level > 1) game.turnFace(talent, `${name} (level ${level})`);
+  if (level > 1) {
+    game.turnFace(talent, `${name} (level ${level})`);
+  }
   return talent;
 };
 const tokenOf = (game: any, playerIndex: number, name: string) =>
@@ -975,7 +977,9 @@ test('Starfall Invocation destroys every creature at once and returns one of you
   const died: number[] = [];
   const emit = game.emit.bind(game);
   game.emit = (on: string, event: any, extra?: any) => {
-    if (on === 'creaturesDied') died.push(event.perms.length);
+    if (on === 'creaturesDied') {
+      died.push(event.perms.length);
+    }
     return emit(on, event, extra);
   };
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Starfall Invocation').id, kicked: true });
@@ -1128,7 +1132,9 @@ test('Sunspine Lynx deals its enters damage as the creature it last was, even af
   const hits: any[] = [];
   const emit = game.emit.bind(game);
   game.emit = (on: string, event: any, extra?: any) => {
-    if (on === 'damage') hits.push(event);
+    if (on === 'damage') {
+      hits.push(event);
+    }
     return emit(on, event, extra);
   };
   settle(game);
@@ -1334,7 +1340,9 @@ test('Zoraline returns an Aura onto a creature, with a finality counter', () => 
   ok(game, 0, { type: 'choose', ids: ['yes'] });
   chooseTargets(game, [card.id]);
   until(game, x => x.pending?.kind === 'choose' || !x.stack.length, 'the choice of a creature');
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [victim.id] });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [victim.id] });
+  }
   settle(game);
   const [sleep] = named(game, 'Charmed Sleep');
   assert.equal(sleep?.attached, victim.id);

@@ -31,7 +31,9 @@ const pickTeam = (game: any, playerIndex: number, need: number): Perm[] => {
         game.defOf(left).mana.length - game.defOf(right).mana.length || game.power(right) - game.power(left),
     );
   for (const permanent of ranked) {
-    if (total(game, team) >= need) break;
+    if (total(game, team) >= need) {
+      break;
+    }
     team.push(permanent);
   }
   return team;
@@ -42,7 +44,9 @@ export const teamwork: Mechanic = {
   uses: cardDef => teamworkOf(cardDef) !== undefined,
 
   route(game, playerIndex, action) {
-    if (!action.kicked) return undefined;
+    if (!action.kicked) {
+      return undefined;
+    }
     const player = game.players[playerIndex];
     const permit = game
       .permits(playerIndex)
@@ -50,7 +54,9 @@ export const teamwork: Mechanic = {
     const card: Card | undefined =
       permit?.c ?? player.hand.find((entry: Card) => entry.id === action.card || entry.name === action.card);
     const need = card && teamworkOf(def(card.name));
-    if (!card || need === undefined) return undefined;
+    if (!card || need === undefined) {
+      return undefined;
+    }
     // ponytail: teamwork is offered from the hand and for a plain "you may play this card" permission. A permission
     // with terms of its own (flashback, a free cast, a changed cost) is cast without teamwork; carry those terms
     // through CastRoute if a card ever combines the two.
@@ -90,7 +96,9 @@ export const teamwork: Mechanic = {
   legal(game, playerIndex, out) {
     for (const option of out.cast) {
       const need = teamworkOf(def(option.name));
-      if (need === undefined || !option.kicker) continue;
+      if (need === undefined || !option.kicker) {
+        continue;
+      }
       const team = helpers(game, playerIndex);
       if (
         total(

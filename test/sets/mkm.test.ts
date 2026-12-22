@@ -191,7 +191,9 @@ test('Agency Coroner draws two when the sacrificed creature was suspected', () =
   const sizes = [plain, guilty].map(victim => {
     const before = game.players[0].hand.length;
     ok(game, 0, { type: 'activate', permanent: coroner.id, ability: 0 });
-    if (game.pending) ok(game, 0, { type: 'choose', ids: [victim.id] });
+    if (game.pending) {
+      ok(game, 0, { type: 'choose', ids: [victim.id] });
+    }
     settle(game);
     return game.players[0].hand.length - before;
   });
@@ -271,7 +273,9 @@ test('Sample Collector chooses its target only once evidence was collected', () 
   assert.equal(game.stack.length, 0);
   ok(game, 0, { type: 'choose', ids: ['yes'] });
   until(game, x => x.pending, 'the next decision');
-  if (game.pending.kind === 'choose') ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  if (game.pending.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  }
   until(game, x => x.pending?.kind === 'targets', 'the reflexive ability to ask for its target');
   ok(game, 0, { type: 'choose_targets', targets: [collector.id] });
   until(game, () => collector.counters['+1/+1'] === 1, 'the counter');
@@ -304,7 +308,9 @@ test('Hedge Whisperer animates a land until it untaps, and tapping it again does
     ability: abilityAt(game, whisperer, 'Collect evidence'),
     targets: [forests[4].id],
   });
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  }
   settle(game);
   const land = forests[4];
   assert.equal(game.isCreature(land), true);
@@ -375,7 +381,9 @@ test('Cryptex taps for mana as it collects evidence, and is sacrificed only with
   const sacrifice = abilityAt(game, cryptex, 'Surveil');
   rejected(game, 0, { type: 'activate', permanent: cryptex.id, ability: sacrifice });
   ok(game, 0, { type: 'activate', permanent: cryptex.id, ability: abilityAt(game, cryptex, 'Collect evidence') });
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  }
   assert.equal(game.stack.length, 0);
   assert.equal(game.players[0].pool.length, 1);
   assert.equal(cryptex.counters.unlock, 1);
@@ -620,12 +628,16 @@ test('Tenth District Hero becomes a 4/4 Detective, then Mileva, whose other crea
   bury(game, 0, 'Absolving Lammasu', 2);
   const mileva = abilityAt(game, hero, 'Collect evidence 4');
   ok(game, 0, { type: 'activate', permanent: hero.id, ability: mileva });
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  }
   settle(game);
   assert.equal(game.nameOf(hero), 'Tenth District Hero', 'it was not a Detective yet');
   bury(game, 0, 'Absolving Lammasu', 2);
   ok(game, 0, { type: 'activate', permanent: hero.id, ability: abilityAt(game, hero, 'Collect evidence 2') });
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  }
   settle(game);
   assert.deepEqual([game.power(hero), game.toughness(hero)], [4, 4]);
   assert.equal(game.hasType(hero, 'Detective'), true);
@@ -635,7 +647,9 @@ test('Tenth District Hero becomes a 4/4 Detective, then Mileva, whose other crea
   bury(game, 0, 'Absolving Lammasu');
   lands(game, 0, 'Plains', 3);
   ok(game, 0, { type: 'activate', permanent: hero.id, ability: mileva });
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [game.players[0].graveyard[0].id] });
+  }
   settle(game);
   assert.equal(game.nameOf(hero), 'Mileva, the Stalwart');
   assert.equal(game.isLegendary(hero), true);
@@ -1457,7 +1471,9 @@ const deathBatches = (game: any) => {
   const sizes: number[] = [];
   const emit = game.emit.bind(game);
   game.emit = (on: string, event: any, extra?: any) => {
-    if (on === 'creaturesDied') sizes.push(event.perms.length);
+    if (on === 'creaturesDied') {
+      sizes.push(event.perms.length);
+    }
     return emit(on, event, extra);
   };
   return sizes;
@@ -1481,7 +1497,9 @@ test('Rakdos, Patron of Chaos: the opponent who agrees sacrifices the two perman
   const cubs = [put(game, 1, 'Bear Cub'), put(game, 1, 'Bear Cub')];
   until(game, x => x.pending?.kind === 'choose' && x.pending.player === 1, 'the offer to sacrifice');
   ok(game, 1, { type: 'choose', ids: ['yes'] });
-  if (game.pending?.kind === 'choose') ok(game, 1, { type: 'choose', ids: cubs.map(cub => cub.id) });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 1, { type: 'choose', ids: cubs.map(cub => cub.id) });
+  }
   assert.ok(cubs.every(cub => !onBf(game, cub)));
   assert.equal(game.players[1].stats.sacrificed, 2);
 });

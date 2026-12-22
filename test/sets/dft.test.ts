@@ -54,7 +54,9 @@ test('a Mount triggers on attacking only while saddled', () => {
     const rider = put(game, 0, 'Camera Launcher');
     if (saddled) {
       use(game, mustang, 'Saddle');
-      if (game.pending) choose(game, rider.id);
+      if (game.pending) {
+        choose(game, rider.id);
+      }
       settle(game);
       assert.equal(rider.tapped, true);
     }
@@ -243,7 +245,9 @@ test('Dune Drifter returns a card whose mana value is X or less', () => {
     game.players[0].graveyard.push(makeCard(game, 0, 'Camera Launcher'));
     ok(game, 0, { type: 'cast', card: hand(game, 0, 'Dune Drifter').id, x });
     until(game, now => named(now, 'Dune Drifter').length === 1, 'the Drifter to resolve');
-    if (game.pending?.kind === 'targets') target(game, [game.players[0].graveyard[0].id]);
+    if (game.pending?.kind === 'targets') {
+      target(game, [game.players[0].graveyard[0].id]);
+    }
     settle(game);
     assert.equal(named(game, 'Camera Launcher').length, x === 3 ? 1 : 0);
   }
@@ -266,7 +270,9 @@ test('Spikeshell Harrier slows down an opponent who is ahead, but never below 1'
     game.players[1].speed = theirs;
     const wurm = put(game, 1, 'Hazard of the Dunes');
     arrive(game, 0, 'Spikeshell Harrier');
-    if (game.pending?.kind === 'targets') target(game, [wurm.id]);
+    if (game.pending?.kind === 'targets') {
+      target(game, [wurm.id]);
+    }
     settle(game);
     assert.equal(game.battlefield.includes(wurm), false);
     assert.equal(speedOf(game, 1), after);
@@ -362,7 +368,9 @@ test("Valor's Flagship cycles for X Pilots, and a Pilot crews as though its powe
   assert.equal(named(game, 'Pilot 1/1').length, 1);
   const ship = put(game, 0, "Valor's Flagship");
   use(game, ship, 'Crew');
-  if (game.pending) choose(game, pilot.id);
+  if (game.pending) {
+    choose(game, pilot.id);
+  }
   settle(game);
   assert.equal(pilot.tapped, true);
   assert.equal(game.isCreature(ship), true, 'a 1/1 Pilot is enough for crew 3');
@@ -373,7 +381,9 @@ test('Interface Ace crews with its toughness and untaps once on your turn', () =
   const ace = put(game, 0, 'Interface Ace');
   const ship = put(game, 0, "Valor's Flagship");
   use(game, ship, 'Crew');
-  if (game.pending) choose(game, ace.id);
+  if (game.pending) {
+    choose(game, ace.id);
+  }
   settle(game);
   assert.equal(game.isCreature(ship), true, 'its toughness of 4 crews a crew 3 Vehicle');
   assert.equal(ace.tapped, false, 'it untapped');
@@ -388,7 +398,9 @@ test('Reckless Velocitaur pumps the Vehicle it crews during your main phase', ()
   const taur = put(game, 0, 'Reckless Velocitaur');
   const unit = put(game, 0, 'Air Response Unit');
   use(game, unit, 'Crew');
-  if (game.pending) choose(game, taur.id);
+  if (game.pending) {
+    choose(game, taur.id);
+  }
   settle(game);
   assert.equal(game.power(unit), 5);
   assert.equal(game.kws(unit).has('trample'), true);
@@ -453,7 +465,9 @@ test('Sab-Sunen draws two when its first main phase counter leaves it with an od
   for (const start of [0, 1]) {
     const game = newGame();
     const god = put(game, 0, 'Sab-Sunen, Luxa Embodied');
-    if (start) game.putCounters(god, '+1/+1', start);
+    if (start) {
+      game.putCounters(god, '+1/+1', start);
+    }
     const before = game.players[0].hand.length;
     until(game, x => x.turn === 3 && x.step === 'main1', 'your next first main phase');
     settle(game);
@@ -524,7 +538,9 @@ test('Possession Engine steals a creature that cannot attack or block until the 
   const game = newGame();
   const theirs = put(game, 1, 'Camera Launcher');
   const engine = arrive(game, 0, 'Possession Engine');
-  if (game.pending?.kind === 'targets') target(game, [theirs.id]);
+  if (game.pending?.kind === 'targets') {
+    target(game, [theirs.id]);
+  }
   settle(game);
   assert.equal(theirs.ctrl, 0);
   assert.equal(game.kws(theirs).has("can't attack or block"), true);
@@ -1003,7 +1019,9 @@ test('Dune Drifter still knows its X when it has left before its trigger resolve
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Dune Drifter').id, x: 3 });
   until(game, now => named(now, 'Dune Drifter').length === 1, 'the Drifter to resolve');
   until(game, now => now.pending?.kind === 'targets' || now.stack.length > 0, 'the trigger');
-  if (game.pending?.kind === 'targets') target(game, [game.players[0].graveyard[0].id]);
+  if (game.pending?.kind === 'targets') {
+    target(game, [game.players[0].graveyard[0].id]);
+  }
   game.leave(named(game, 'Dune Drifter')[0], 'hand');
   settle(game);
   assert.equal(named(game, 'Camera Launcher').length, 1);
@@ -1047,7 +1065,9 @@ test('Lagorin cannot put both of its counters on the same Mount', () => {
   const lagorin = put(game, 0, 'Lagorin, Soul of Alacria');
   const rider = put(game, 0, 'Camera Launcher');
   use(game, lagorin, 'Saddle');
-  if (game.pending) choose(game, rider.id);
+  if (game.pending) {
+    choose(game, rider.id);
+  }
   settle(game);
   until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
   ok(game, 0, { type: 'declare_attackers', attackers: [lagorin.id] });
@@ -1176,7 +1196,9 @@ test('Rover Blades becomes unattached once it is crewed', () => {
   put(game, 0, 'Camera Launcher');
   assert.ok(game.kws(lagac).has('double strike'));
   use(game, blades, 'Crew');
-  if (game.pending) choose(game, game.pending.options.find((option: any) => option.id !== lagac.id).id);
+  if (game.pending) {
+    choose(game, game.pending.options.find((option: any) => option.id !== lagac.id).id);
+  }
   settle(game);
   assert.equal(game.isCreature(blades), true);
   assert.equal(blades.attached, undefined);

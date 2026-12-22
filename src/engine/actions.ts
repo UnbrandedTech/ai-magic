@@ -33,7 +33,9 @@ const ABILITY_X = 'send "x" with the value you choose; each {X} in the cost is t
 // For an ability whose X a cost other than mana sets ("exile artifacts with total mana value X").
 const DEFINED_X = 'send "x" with the value you choose; the cost that is not mana must add up to it';
 const xOf = (ability: Activated) => {
-  if (ability.cost.mana?.x) return { x: ABILITY_X };
+  if (ability.cost.mana?.x) {
+    return { x: ABILITY_X };
+  }
   return ability.cost.extra?.definesX ? { x: DEFINED_X } : {};
 };
 
@@ -44,7 +46,9 @@ export class Actions extends Effects {
 
   protected inHand(playerIndex: number, id: any): Card {
     const card = this.players[playerIndex].hand.find(entry => entry.id === id || entry.name === id);
-    if (!card) throw err('card_not_in_hand', `You have no card "${id}" in your hand.`);
+    if (!card) {
+      throw err('card_not_in_hand', `You have no card "${id}" in your hand.`);
+    }
     return card;
   }
 
@@ -58,7 +62,9 @@ export class Actions extends Effects {
       for (const zone of ['exile', 'graveyard'] as const) {
         for (const card of owner[zone]) {
           const x = this.granted(card);
-          if (x?.by === playerIndex && x.zone === zone) out.push({ ...x, c: card, zone: owner[zone] });
+          if (x?.by === playerIndex && x.zone === zone) {
+            out.push({ ...x, c: card, zone: owner[zone] });
+          }
         }
       }
     }
@@ -70,7 +76,9 @@ export class Actions extends Effects {
       if (cardDef.flashback) {
         out.push({ c: card, zone: player.graveyard, cost: cardDef.flashback, exile: true, spellOnly: true });
       }
-      if (cardDef.gyCast) out.push({ c: card, zone: player.graveyard, spellOnly: true, ...cardDef.gyCast });
+      if (cardDef.gyCast) {
+        out.push({ c: card, zone: player.graveyard, spellOnly: true, ...cardDef.gyCast });
+      }
     }
     for (const card of player.exile) {
       if (def(card.name).castFrom === 'exile' && !this.granted(card)) {
@@ -78,7 +86,9 @@ export class Actions extends Effects {
       }
     }
     for (const source of this.holders('h:permit')) {
-      if (source.ctrl === playerIndex) out.push(...(this.defOf(source).h?.permit?.(this, source, playerIndex) ?? []));
+      if (source.ctrl === playerIndex) {
+        out.push(...(this.defOf(source).h?.permit?.(this, source, playerIndex) ?? []));
+      }
     }
     for (const source of this.holders('h:permitAll')) {
       out.push(...(this.defOf(source).h?.permitAll?.(this, source, playerIndex, [...out]) ?? []));
@@ -136,18 +146,26 @@ export class Actions extends Effects {
   protected playLand(playerIndex: number, action: any) {
     const held = this.holding(playerIndex, action.card);
     const { c: card, zone } = held;
-    if (!def(card.name).types.includes('land')) throw err('not_a_land', `${card.name} is not a land. Use "cast".`);
+    if (!def(card.name).types.includes('land')) {
+      throw err('not_a_land', `${card.name} is not a land. Use "cast".`);
+    }
     if (!this.sorceryTime(playerIndex)) {
       throw err('timing', 'You can play a land only during your own main phase while the stack is empty.');
     }
     const player = this.players[playerIndex];
-    if (held.spellOnly) throw err('not_a_spell', `${card.name} can only be cast from there, and a land is not cast.`);
+    if (held.spellOnly) {
+      throw err('not_a_spell', `${card.name} can only be cast from there, and a land is not cast.`);
+    }
     if (player.landPlayed >= this.landLimit(playerIndex)) {
       throw err('land_limit', 'You have already played a land this turn.');
     }
     const ban = this.playBan(playerIndex, card);
-    if (ban) throw err('timing', ban);
-    if (held.once) held.once.used.permit = this.turn;
+    if (ban) {
+      throw err('timing', ban);
+    }
+    if (held.once) {
+      held.once.used.permit = this.turn;
+    }
     held.onUse?.(this, card);
     player.landPlayed += 1;
     const from = this.whereIs(card)?.name;
@@ -161,10 +179,15 @@ export class Actions extends Effects {
   }
 
   protected spellModes(cardDef: CardDef): Mode[] {
-    if (cardDef.modes) return cardDef.modes;
+    if (cardDef.modes) {
+      return cardDef.modes;
+    }
     let targets: TargetSpec[] = [];
-    if (cardDef.enchant) targets = [{ zone: 'bf', filter: cardDef.enchant }];
-    else if (cardDef.enchantPlayer) targets = [{ zone: cardDef.enchantPlayer === 'opp' ? 'opp' : 'player' }];
+    if (cardDef.enchant) {
+      targets = [{ zone: 'bf', filter: cardDef.enchant }];
+    } else if (cardDef.enchantPlayer) {
+      targets = [{ zone: cardDef.enchantPlayer === 'opp' ? 'opp' : 'player' }];
+    }
     return [
       {
         text: cardDef.text,
@@ -183,7 +206,9 @@ export class Actions extends Effects {
         this.has(item.ctrl, 'splitSecond') &&
         /instant|sorcery/.test(this.spellDef(item).types.join()),
     );
-    if (spell) return `${spell.name} has split second: nothing can be cast or activated while it is on the stack.`;
+    if (spell) {
+      return `${spell.name} has split second: nothing can be cast or activated while it is on the stack.`;
+    }
     if (/Combat|declare/.test(this.step) && this.flagged('noSpellsInCombat').length) {
       return 'During combat, players cannot cast spells or activate abilities that are not mana abilities.';
     }
@@ -199,9 +224,15 @@ export class Actions extends Effects {
       (resolving ? null : this.locked()) ??
       cardDef.h?.castable?.(this, playerIndex, card) ??
       this.castBan(playerIndex, cardDef, card);
-    if (lock) throw err('timing', lock);
-    if (cardDef.types.includes('land')) throw err('not_a_spell', `${card.name} is a land. Use "play_land".`);
-    if (!cardDef.supported) throw err('unsupported_card', `${card.name} is not implemented by this engine.`);
+    if (lock) {
+      throw err('timing', lock);
+    }
+    if (cardDef.types.includes('land')) {
+      throw err('not_a_spell', `${card.name} is a land. Use "play_land".`);
+    }
+    if (!cardDef.supported) {
+      throw err('unsupported_card', `${card.name} is not implemented by this engine.`);
+    }
     if (
       !resolving &&
       !cardDef.types.includes('instant') &&
@@ -224,14 +255,18 @@ export class Actions extends Effects {
 
   // The record of which printed modes a modal spell or ability was given (see StackItem's `chosen`).
   protected chosenOf(modes: Mode[], mode: Mode) {
-    if (mode.chosen) return { chosen: mode.chosen };
+    if (mode.chosen) {
+      return { chosen: mode.chosen };
+    }
     const index = modes.indexOf(mode);
     return modes.length > 1 && index >= 0 ? { chosen: [index] } : {};
   }
 
   // Why a permanent's `cantCast` hook or a restriction stops this player casting the card from where it is.
   protected castBan(playerIndex: number, cardDef: CardDef, card: Card) {
-    if (!this.holders('h:cantCast').size && !this.restrictions.some(rule => rule.cast || rule.play)) return null;
+    if (!this.holders('h:cantCast').size && !this.restrictions.some(rule => rule.cast || rule.play)) {
+      return null;
+    }
     return (
       this.barred('cantCast', 'cast', playerIndex, cardDef, this.whereIs(card)?.name) ?? this.playBan(playerIndex, card)
     );
@@ -239,7 +274,9 @@ export class Actions extends Effects {
 
   // Why a restriction stops this player playing the card (casting it or playing it as a land) from where it is.
   protected playBan(playerIndex: number, card: Card) {
-    if (!this.restrictions.some(rule => rule.play)) return null;
+    if (!this.restrictions.some(rule => rule.play)) {
+      return null;
+    }
     return this.barred('cantPlay', 'play', playerIndex, card, this.whereIs(card)?.name);
   }
 
@@ -285,7 +322,9 @@ export class Actions extends Effects {
   // the card's own, and those permanents and rules offer (Hooks.altCost), in that order; "alt" picks one by its place.
   // None when the permission sets the cost itself or the spell is cast as an effect resolves.
   protected alternatives(playerIndex: number, card: Card, held: Permit | undefined, cardDef: CardDef): AltCost[] {
-    if (held?.free || held?.cost || held?.resolving) return [];
+    if (held?.free || held?.cost || held?.resolving) {
+      return [];
+    }
     const from = this.whereIs(card)?.name;
     const out = cardDef.alt ? [cardDef.alt] : [];
     for (const source of this.holders('h:altCost')) {
@@ -338,7 +377,9 @@ export class Actions extends Effects {
         `${cardDef.name} takes "sacrifice" as a list of different permanents you control that fit its additional cost.`,
       );
     }
-    if (action.kicked && !cardDef.kicker) throw err('bad_action', `${cardDef.name} has no kicker.`);
+    if (action.kicked && !cardDef.kicker) {
+      throw err('bad_action', `${cardDef.name} has no kicker.`);
+    }
     const kicked = !!action.kicked;
     const want = cardDef.addSac ?? (kicked ? cardDef.kicker!.sac : undefined);
     const sac = want ? this.perm(action.sacrifice) : undefined;
@@ -387,15 +428,20 @@ export class Actions extends Effects {
     // CR 118.7c: a reduction in coloured mana takes off a symbol of that colour, or generic mana when none is left.
     const remove = (color: string) => {
       const i = cost.pips.findIndex(pip => pip.length === 1 && pip[0] === color);
-      if (i >= 0) cost.pips.splice(i, 1);
-      else cost.generic = Math.max(0, cost.generic - 1);
+      if (i >= 0) {
+        cost.pips.splice(i, 1);
+      } else {
+        cost.generic = Math.max(0, cost.generic - 1);
+      }
     };
     for (const change of changes) for (const color of change?.removePips ?? []) remove(color);
     for (const source of this.holders('h:discount')) {
       for (const color of this.defOf(source).h?.discount?.(this, source, playerIndex, cardDef) ?? []) remove(color);
     }
     // Mana of any type may be spent: every coloured symbol left may be paid with any mana.
-    if (held?.any) cost = { generic: cost.generic + cost.pips.length, pips: [] };
+    if (held?.any) {
+      cost = { generic: cost.generic + cost.pips.length, pips: [] };
+    }
     const life = changes.reduce((n, change) => n + (change?.life ?? 0), 0);
     return { x, kicked, sacs: [...(sac ? [sac] : []), ...(sacs as Perm[])], cost, life };
   }
@@ -461,7 +507,9 @@ export class Actions extends Effects {
     if (action.alt !== undefined && action.alt !== false) {
       const which = action.alt === true ? 0 : action.alt;
       alt = route ? undefined : this.alternatives(playerIndex, card, held, cardDef)[which];
-      if (!alt) throw err('bad_action', `${card.name} has no alternative cost numbered ${which} that you can pay now.`);
+      if (!alt) {
+        throw err('bad_action', `${card.name} has no alternative cost numbered ${which} that you can pay now.`);
+      }
       held = { ...held!, noX: true };
     }
     const base = alt?.cost ?? route?.cost ?? printed;
@@ -486,7 +534,9 @@ export class Actions extends Effects {
     );
     const divide = this.shares(mode, targets, action.divide, { ctrl: playerIndex, x });
     const bad = cardDef.h?.check?.(this, playerIndex, { x, kicked, targets, mode: modes.indexOf(picked) });
-    if (bad) throw err('illegal_target', bad);
+    if (bad) {
+      throw err('illegal_target', bad);
+    }
     const extras = [
       ...this.extras(cardDef, held, alt),
       ...(life ? [lifeCost(life)] : []),
@@ -505,7 +555,9 @@ export class Actions extends Effects {
       throw err('bad_action', 'Send "spend" as a list of colour letters: W, U, B, R, G or C.');
     }
     const asked = colors?.length ? this.spending(cost, colors) : cost;
-    if (!asked) throw err('insufficient_mana', `The cost ${costText(cost)} cannot include ${colors.join('')}.`);
+    if (!asked) {
+      throw err('insufficient_mana', `The cost ${costText(cost)} cannot include ${colors.join('')}.`);
+    }
     const prefer = this.manaChoice(action);
     const plan = this.plan(playerIndex, asked, 0, exclude, this.spendTags(cardDef, held, from, playerIndex, x), prefer);
     if (!plan) {
@@ -524,28 +576,41 @@ export class Actions extends Effects {
     // Delve exiles the cards that paid (CR 702.66a); the card being cast has already left the graveyard by then.
     const delved = plan.flatMap(unit => (unit.delve ? [unit.delve] : []));
     for (const each of delved) this.move(each, 'exile');
-    if (delved.length) this.event(`${player.name} exiles ${delved.map(each => each.name).join(', ')} to delve.`);
+    if (delved.length) {
+      this.event(`${player.name} exiles ${delved.map(each => each.name).join(', ')} to delve.`);
+    }
     route?.pay();
     let paid: any = extras.length ? { x } : undefined;
-    if (cardDef.addSacAny) paid = { ...paid, sacrificed: sacs.length };
-    else if (sacs.length) paid = { ...paid, def: this.defOf(sacs[0]), subtypes: this.subtypes(sacs[0]) };
+    if (cardDef.addSacAny) {
+      paid = { ...paid, sacrificed: sacs.length };
+    } else if (sacs.length) {
+      paid = { ...paid, def: this.defOf(sacs[0]), subtypes: this.subtypes(sacs[0]) };
+    }
     for (const sac of sacs) this.sacrifice(sac);
     if (resolving) {
-      if (!held?.copy) this.take(card);
+      if (!held?.copy) {
+        this.take(card);
+      }
     } else {
       const zone = route ? route.zone : held!.zone;
       zone.splice(zone.indexOf(card), 1);
     }
     this.grants.delete(card.id);
     const permit = held ?? route?.permit;
-    if (permit?.once) permit.once.used.permit = this.turn;
+    if (permit?.once) {
+      permit.once.used.permit = this.turn;
+    }
     permit?.onUse?.(this, card);
     alt?.onUse?.(this);
     const finish = () => {
-      if (this.casting === casting) this.casting = undefined;
+      if (this.casting === casting) {
+        this.casting = undefined;
+      }
       this.casts[playerIndex] += 1;
       this.bump(playerIndex, 'spells');
-      if (!cardDef.types.includes('creature')) this.bump(playerIndex, 'noncreature');
+      if (!cardDef.types.includes('creature')) {
+        this.bump(playerIndex, 'noncreature');
+      }
       this.countCast(playerIndex, cardDef, from, x);
       this.stack.push({
         id: this.newId('s'),
@@ -579,10 +644,14 @@ export class Actions extends Effects {
       });
       const item = this.stack.at(-1)!;
       for (const unit of plan) unit.rider?.(this, item);
-      if (action.holdPriority) item.hold = true;
+      if (action.holdPriority) {
+        item.hold = true;
+      }
       // A spell cast as an effect resolves says whether it was free, and names X only when it was paid for.
       let how = route?.note ?? (held?.face ? ` as ${held.face}` : '');
-      if (resolving) how = held?.free ? ' without paying its mana cost' : '';
+      if (resolving) {
+        how = held?.free ? ' without paying its mana cost' : '';
+      }
       const named = (cardDef.cost.x && !held?.free) || cardDef.xExtra || (cardDef.cost.x && !resolving);
       this.event(
         `${player.name} casts ${card.name}${how}${named ? ` with X = ${x}` : ''}${kicked ? ' (kicked)' : ''}${mode.name && !resolving ? ` (${mode.name})` : ''}${targets.some(Boolean) ? ` targeting ${targets.filter(Boolean).join(', ')}` : ''}.`,
@@ -602,7 +671,9 @@ export class Actions extends Effects {
   // `x` is the X chosen, which the mana value of the spell on the stack counts (CR 202.3e).
   protected countCast(playerIndex: number, cardDef: CardDef, from?: string, x = 0) {
     for (const kind of new Set([...cardDef.types, ...cardDef.subtypes])) this.bump(playerIndex, `cast:${kind}`);
-    if (from) this.bump(playerIndex, `castFrom:${from}`);
+    if (from) {
+      this.bump(playerIndex, `castFrom:${from}`);
+    }
     this.turnLog.cast.push({
       player: playerIndex,
       name: cardDef.name,
@@ -624,13 +695,17 @@ export class Actions extends Effects {
     const tapped = plan.flatMap(unit => (unit.perm && !unit.sac && !unit.perm.tapped ? [unit.perm] : []));
     const gone = plan.flatMap(unit => (unit.perm && unit.sac ? [unit.perm] : []));
     for (const permanent of tapped) permanent.tapped = true;
-    if (gone.length) this.battlefield = all.filter(permanent => !gone.includes(permanent));
+    if (gone.length) {
+      this.battlefield = all.filter(permanent => !gone.includes(permanent));
+    }
     player.pool = pool.filter((_, i) => !plan.some(unit => unit.poolIdx === i));
     try {
       return ask();
     } finally {
       for (const permanent of tapped) permanent.tapped = false;
-      if (gone.length) this.battlefield = all;
+      if (gone.length) {
+        this.battlefield = all;
+      }
       player.pool = pool;
     }
   }
@@ -656,9 +731,13 @@ export class Actions extends Effects {
         ev: { player: playerIndex, item },
       });
     }
-    if (!cardDef.types.includes('creature')) this.emit('castNoncreature', { player: playerIndex, item });
+    if (!cardDef.types.includes('creature')) {
+      this.emit('castNoncreature', { player: playerIndex, item });
+    }
     this.emit('cast', { player: playerIndex, item, d: cardDef });
-    if (modal) this.dilemma(playerIndex);
+    if (modal) {
+      this.dilemma(playerIndex);
+    }
     this.passes = 0;
   }
 
@@ -743,12 +822,16 @@ export class Actions extends Effects {
     // Loyalty abilities that other permanents give to planeswalkers.
     if (cardDef.types.includes('planeswalker')) {
       for (const source of this.holders('pwGrant')) {
-        if (source.ctrl === permanent.ctrl) out.push(...(this.defOf(source).pwGrant ?? []));
+        if (source.ctrl === permanent.ctrl) {
+          out.push(...(this.defOf(source).pwGrant ?? []));
+        }
       }
     }
     // Abilities an effect or another permanent's static ability gives it, after its own so those keep their numbers.
     for (const boost of this.granting(permanent)) {
-      if (boost.abilities) out.push(...boost.abilities);
+      if (boost.abilities) {
+        out.push(...boost.abilities);
+      }
       for (const name of boost.gains ?? []) out.push(...this.printedAbilities(permanent, def(name)));
     }
     // Then the activated abilities of other cards it has (see the `abilitiesOf` hook), but not their mana abilities,
@@ -791,9 +874,13 @@ export class Actions extends Effects {
 
   protected activateCheck(playerIndex: number, permanent: Perm, idx: number) {
     const ability = this.abilities(permanent)[idx];
-    if (!ability) throw err('no_such_ability', `${this.label(permanent)} has no ability ${idx}.`);
+    if (!ability) {
+      throw err('no_such_ability', `${this.label(permanent)} has no ability ${idx}.`);
+    }
     const lock = this.locked();
-    if (lock && !ability.mana) throw err('timing', lock);
+    if (lock && !ability.mana) {
+      throw err('timing', lock);
+    }
     const loyal = ability.cost.loyalty !== undefined;
     if (
       (ability.sorcery ||
@@ -816,18 +903,28 @@ export class Actions extends Effects {
       throw err('once_per_turn', 'That ability has already been activated this turn.');
     }
     const why = ability.only?.(this, permanent, playerIndex) ?? this.activateBan(playerIndex, permanent, ability);
-    if (why) throw err('timing', why);
+    if (why) {
+      throw err('timing', why);
+    }
     if (ability.cost.sac && !this.canSacrifice(permanent)) {
       throw err('cannot_pay', `${this.label(permanent)} can't be sacrificed, so that cost can't be paid.`);
     }
     // A permanent that taps itself for {T} is no longer untapped to pay the rest of the cost (tap another).
     const untapped = !permanent.tapped;
-    if (ability.cost.tap && untapped) permanent.tapped = true;
+    if (ability.cost.tap && untapped) {
+      permanent.tapped = true;
+    }
     const able = !ability.cost.extra || ability.cost.extra.can(this, permanent, playerIndex);
-    if (ability.cost.tap && untapped) permanent.tapped = false;
-    if (!able) throw err('cannot_pay', `You cannot pay the cost of that ability: ${ability.text}`);
+    if (ability.cost.tap && untapped) {
+      permanent.tapped = false;
+    }
+    if (!able) {
+      throw err('cannot_pay', `You cannot pay the cost of that ability: ${ability.text}`);
+    }
     if (ability.cost.tap) {
-      if (permanent.tapped) throw err('already_tapped', `${this.label(permanent)} is already tapped.`);
+      if (permanent.tapped) {
+        throw err('already_tapped', `${this.label(permanent)} is already tapped.`);
+      }
       if (this.isCreature(permanent) && permanent.sick && !this.ignoresSickness(permanent)) {
         throw err(
           'summoning_sick',
@@ -847,7 +944,9 @@ export class Actions extends Effects {
     plan: { perm?: Perm; sac?: boolean }[],
   ) {
     const spent = plan.filter(unit => unit.sac).map(unit => unit.perm);
-    if (!ability.cost.extra || !spent.length) return true;
+    if (!ability.cost.extra || !spent.length) {
+      return true;
+    }
     const all = this.battlefield;
     this.battlefield = all.filter(other => !spent.includes(other));
     const can = ability.cost.extra.can(this, permanent, playerIndex);
@@ -887,7 +986,9 @@ export class Actions extends Effects {
   // their pool. Without it the engine chooses.
   protected manaChoice(action: any): string[] | undefined {
     const { mana } = action;
-    if (mana === undefined) return undefined;
+    if (mana === undefined) {
+      return undefined;
+    }
     if (!Array.isArray(mana) || mana.some(id => typeof id !== 'string')) {
       throw err(
         'bad_action',
@@ -902,14 +1003,20 @@ export class Actions extends Effects {
   // ability when that much can be paid.
   protected cheapestAbility(playerIndex: number, ability: Activated, holder: Perm | { card: Card }): Cost {
     const plain = this.abilityCost(playerIndex, ability, holder);
-    if (!this.holders('h:abilityTax').size) return plain;
+    if (!this.holders('h:abilityTax').size) {
+      return plain;
+    }
     const source = 'id' in holder ? holder.id : undefined;
     let best = plain;
     for (const mode of ability.modes) {
-      if (!mode.targets.length) continue;
+      if (!mode.targets.length) {
+        continue;
+      }
       for (const id of this.candidates(mode.targets[0], playerIndex, source)) {
         const cost = this.abilityCost(playerIndex, ability, holder, 0, [id]);
-        if (cost.generic < best.generic) best = cost;
+        if (cost.generic < best.generic) {
+          best = cost;
+        }
       }
     }
     return best;
@@ -918,7 +1025,9 @@ export class Actions extends Effects {
   // The X a player chose for an activated ability with {X} in its mana cost or in a cost that defines X, sent as
   // "x"; 0 for any other ability.
   protected abilityX(ability: Activated, action: any): number {
-    if (!ability.cost.mana?.x && !ability.cost.extra?.definesX) return 0;
+    if (!ability.cost.mana?.x && !ability.cost.extra?.definesX) {
+      return 0;
+    }
     if (!Number.isInteger(action.x) || action.x < 0) {
       throw err('bad_action', 'That ability has X in its cost. Send "x" with the value you choose (0 or more).');
     }
@@ -929,7 +1038,9 @@ export class Actions extends Effects {
   // control have lifelink").
   protected spellKws(item: StackItem, cardDef?: CardDef) {
     const out = new Set([...(cardDef?.keywords ?? []), ...(item.kws ?? [])]);
-    if (item.kind !== 'spell') return out;
+    if (item.kind !== 'spell') {
+      return out;
+    }
     for (const source of this.holders('h:spellKws')) {
       for (const keyword of this.defOf(source).h?.spellKws?.(this, source, item) ?? []) out.add(keyword);
     }
@@ -950,9 +1061,13 @@ export class Actions extends Effects {
     for (const owner of this.players) {
       for (const card of owner.exile) {
         const x = this.exileAbs.get(card.id);
-        if (x?.by === playerIndex && this.same(x.ref)) out.push({ c: card, zone: 'exile', ab: x.ab, ability: 0 });
+        if (x?.by === playerIndex && this.same(x.ref)) {
+          out.push({ c: card, zone: 'exile', ab: x.ab, ability: 0 });
+        }
       }
-      if (!this.gyAbs.size) continue;
+      if (!this.gyAbs.size) {
+        continue;
+      }
       for (const card of owner.graveyard) {
         const own = (def(card.name).zoneAbs ?? []).filter(z => z.zone === 'graveyard').length;
         (this.gyAbs.get(card.id) ?? []).forEach((x, i) => {
@@ -967,7 +1082,9 @@ export class Actions extends Effects {
 
   protected cardAbilityOk(playerIndex: number, z: { c: Card; ab: Activated }) {
     const { ab: ability, c: card } = z;
-    if (this.locked()) return this.locked();
+    if (this.locked()) {
+      return this.locked();
+    }
     if (ability.sorcery && !this.sorceryTime(playerIndex)) {
       return 'That ability can be activated only during your own main phase while the stack is empty.';
     }
@@ -995,7 +1112,9 @@ export class Actions extends Effects {
     const { c: card, ab: ability } = z;
     const player = this.players[playerIndex];
     const why = this.cardAbilityOk(playerIndex, z);
-    if (why) throw err('timing', why);
+    if (why) {
+      throw err('timing', why);
+    }
     const x = this.abilityX(ability, action);
     // The card is the ability's source, for "another target" and for protection from its qualities.
     const aim = { x, by: def(card.name) };
@@ -1014,14 +1133,20 @@ export class Actions extends Effects {
     }
     const cost = this.abilityCost(playerIndex, ability, { card }, x, targets);
     const plan = this.plan(playerIndex, cost, 0, [], this.cardAbilityTag(card, ability.kind), this.manaChoice(action));
-    if (!plan) throw err('insufficient_mana', `You cannot pay ${costText(cost)} with those mana sources.`);
+    if (!plan) {
+      throw err('insufficient_mana', `You cannot pay ${costText(cost)} with those mana sources.`);
+    }
     this.pay(playerIndex, plan);
     // "Discard this card" is a discard, which the log already shows as the activation.
-    if (ability.cost.card === 'discard' && z.zone === 'hand') this.discardCards(playerIndex, [card], playerIndex, true);
-    else if (ability.cost.card) {
+    if (ability.cost.card === 'discard' && z.zone === 'hand') {
+      this.discardCards(playerIndex, [card], playerIndex, true);
+    } else if (ability.cost.card) {
       let destination: 'graveyard' | 'bottom' | 'exile' = 'exile';
-      if (ability.cost.card === 'discard') destination = 'graveyard';
-      else if (ability.cost.card === 'bottom') destination = 'bottom';
+      if (ability.cost.card === 'discard') {
+        destination = 'graveyard';
+      } else if (ability.cost.card === 'bottom') {
+        destination = 'bottom';
+      }
       this.move(card, destination);
     }
     // `ref` is the card as the object it is now (CR 400.7): an ability that returns "this card" finds it only while
@@ -1049,8 +1174,11 @@ export class Actions extends Effects {
       this.emit('activated', { player: playerIndex, name: card.name, card, item, ability });
       this.passes = 0;
     };
-    if (ability.cost.extra) this.payExtra(ability.cost.extra, { card }, playerIndex, paid, push);
-    else push();
+    if (ability.cost.extra) {
+      this.payExtra(ability.cost.extra, { card }, playerIndex, paid, push);
+    } else {
+      push();
+    }
   }
 
   protected activate(playerIndex: number, action: any) {
@@ -1070,10 +1198,16 @@ export class Actions extends Effects {
     const targets = this.checkTargets(mode, action.targets, playerIndex, permanent.id, { x });
     if ((x || ability.cost.extra?.definesX) && ability.cost.extra) {
       const untapped = !permanent.tapped;
-      if (ability.cost.tap && untapped) permanent.tapped = true;
+      if (ability.cost.tap && untapped) {
+        permanent.tapped = true;
+      }
       const able = ability.cost.extra.can(this, permanent, playerIndex, x);
-      if (ability.cost.tap && untapped) permanent.tapped = false;
-      if (!able) throw err('cannot_pay', `You cannot pay the cost of that ability with X = ${x}: ${ability.text}`);
+      if (ability.cost.tap && untapped) {
+        permanent.tapped = false;
+      }
+      if (!able) {
+        throw err('cannot_pay', `You cannot pay the cost of that ability with X = ${x}: ${ability.text}`);
+      }
     }
     // A mechanic may take over the ability: station taps a creature as a cost, a prepared spell is cast.
     let special: Activation | undefined;
@@ -1089,7 +1223,9 @@ export class Actions extends Effects {
       this.abilityTag(permanent, ability),
       this.manaChoice(action),
     );
-    if (!plan) throw err('insufficient_mana', `You cannot pay ${costText(cost)} with those mana sources.`);
+    if (!plan) {
+      throw err('insufficient_mana', `You cannot pay ${costText(cost)} with those mana sources.`);
+    }
     if (!this.affordable(playerIndex, permanent, ability, plan)) {
       throw err('cannot_pay', `You cannot pay the cost of that ability: ${ability.text}`);
     }
@@ -1102,15 +1238,24 @@ export class Actions extends Effects {
     }
     const divide = this.shares(mode, targets, action.divide, { ctrl: playerIndex, source: permanent.id, x: loyaltyX });
     this.pay(playerIndex, plan);
-    if (ability.cost.tap) this.tap(permanent, playerIndex);
-    if (ability.cost.sac) this.sacrifice(permanent);
+    if (ability.cost.tap) {
+      this.tap(permanent, playerIndex);
+    }
+    if (ability.cost.sac) {
+      this.sacrifice(permanent);
+    }
     permanent.used[`a${idx}`] = this.turn;
-    if (ability.onceKey) permanent.used[ability.onceKey] = this.turn;
+    if (ability.onceKey) {
+      permanent.used[ability.onceKey] = this.turn;
+    }
     if (ability.cost.loyalty !== undefined) {
       const loyaltyChange = ability.cost.loyalty === 'X' ? -loyaltyX : ability.cost.loyalty;
       permanent.used.loyalty = this.turn;
-      if (loyaltyChange > 0) this.putCounters(permanent, 'loyalty', loyaltyChange, true);
-      else permanent.counters.loyalty = (permanent.counters.loyalty ?? 0) + loyaltyChange;
+      if (loyaltyChange > 0) {
+        this.putCounters(permanent, 'loyalty', loyaltyChange, true);
+      } else {
+        permanent.counters.loyalty = (permanent.counters.loyalty ?? 0) + loyaltyChange;
+      }
       this.bump(playerIndex, 'loyalty');
       this.emit('loyalty', { player: playerIndex, perm: permanent, removed: -loyaltyChange });
     }
@@ -1118,7 +1263,9 @@ export class Actions extends Effects {
     let chosen = targets;
     if (special) {
       const replaced = special.paid();
-      if (!replaced) return;
+      if (!replaced) {
+        return;
+      }
       item = replaced.mode;
       chosen = replaced.targets;
     }
@@ -1167,11 +1314,16 @@ export class Actions extends Effects {
       this.wardTriggers(pushed);
       // An ability activated that is not a mana ability: `item` is it on the stack and `ability` what was activated.
       this.emit('activated', { player: playerIndex, name, perm: permanent, item: pushed, ability });
-      if (ability.modes.length > 1) this.dilemma(playerIndex);
+      if (ability.modes.length > 1) {
+        this.dilemma(playerIndex);
+      }
       this.passes = 0;
     };
-    if (ability.cost.extra) this.payExtra(ability.cost.extra, permanent, playerIndex, paid, push);
-    else push();
+    if (ability.cost.extra) {
+      this.payExtra(ability.cost.extra, permanent, playerIndex, paid, push);
+    } else {
+      push();
+    }
   }
 
   protected pass(playerIndex: number) {
@@ -1184,7 +1336,9 @@ export class Actions extends Effects {
     if (this.stack.length) {
       this.resolveTop();
       this.prio = this.active;
-    } else this.prio = null;
+    } else {
+      this.prio = null;
+    }
   }
 
   protected resolveTop() {
@@ -1199,8 +1353,12 @@ export class Actions extends Effects {
     );
     // `resolved` is false for a spell that fizzled. A mechanic may put a resolved spell's card somewhere itself.
     const done = (resolved = false) => {
-      if (!item.card || item.copy) return;
-      if (resolved && this.mechanics.some(mechanic => mechanic.resolved?.(this, item))) return;
+      if (!item.card || item.copy) {
+        return;
+      }
+      if (resolved && this.mechanics.some(mechanic => mechanic.resolved?.(this, item))) {
+        return;
+      }
       this.offStack(item);
     };
     if (item.targets.some(Boolean) && !legal.some(Boolean)) {
@@ -1248,7 +1406,9 @@ export class Actions extends Effects {
     // What is resolving, so that damage a spell deals is recorded as dealt by it (see TurnLog's `damage`).
     this.resolving = item;
     this.queue.unshift(() => {
-      if (this.resolving === item) this.resolving = undefined;
+      if (this.resolving === item) {
+        this.resolving = undefined;
+      }
       done(true);
     });
     this.run(item.mode.effects, ctx);
@@ -1280,7 +1440,9 @@ export class Actions extends Effects {
         modes,
       } = this.castCheck(playerIndex, card, face ?? held?.face, resolving, held);
       const from = this.whereIs(card)?.name;
-      if (held?.landOnly || !this.permitsSpell(held, cardDef)) return undefined;
+      if (held?.landOnly || !this.permitsSpell(held, cardDef)) {
+        return undefined;
+      }
       const tags = this.spendTags(cardDef, held, from, playerIndex);
       const aim = { by: cardDef };
       // The costs that are not mana must still be payable once the mana is (see afterMana).
@@ -1344,7 +1506,9 @@ export class Actions extends Effects {
       // A mode whose slots follow X is checked with no slots and shown with the most it could have.
       const least = modes.map(mode => this.unpicked(mode, playerIndex, undefined, aim, false));
       const ready = allowed.map(mode => least[modes.indexOf(mode)]);
-      if ((!normal && !other) || !this.targetable(ready, playerIndex, undefined, aim)) return undefined;
+      if ((!normal && !other) || !this.targetable(ready, playerIndex, undefined, aim)) {
+        return undefined;
+      }
       const fits = new Set(affordable.map(choice => choice.mode));
       const sacrificeOptions = this.battlefield.filter(
         permanent =>
@@ -1356,15 +1520,22 @@ export class Actions extends Effects {
           ) &&
           this.canSacrifice(permanent),
       );
-      if (cardDef.addSac && !sacrificeOptions.length) return undefined;
+      if (cardDef.addSac && !sacrificeOptions.length) {
+        return undefined;
+      }
       let heldIn = 'exile';
-      if (held?.zone === player.graveyard) heldIn = 'graveyard';
-      else if (held?.zone === player.library) heldIn = 'library';
+      if (held?.zone === player.graveyard) {
+        heldIn = 'graveyard';
+      } else if (held?.zone === player.library) {
+        heldIn = 'library';
+      }
       const exes = '{X}'.repeat(cardDef.cost.xn ?? 1);
       // CR 107.3b: a spell cast without paying its mana cost has X = 0, so there is no X to choose.
       const showsX = cardDef.cost.x && !held?.free;
       let terms = held?.cost ? `costs ${costText(held.cost)}` : 'its own cost';
-      if (held?.free) terms = 'without paying its mana cost';
+      if (held?.free) {
+        terms = 'without paying its mana cost';
+      }
       return {
         card: card.id,
         name: card.name,
@@ -1420,7 +1591,9 @@ export class Actions extends Effects {
         ...(other && !normal && { altOnly: true }),
       };
     } catch (error) {
-      if (!(error instanceof RuleError)) throw error;
+      if (!(error instanceof RuleError)) {
+        throw error;
+      }
       return undefined;
     }
   }
@@ -1428,9 +1601,15 @@ export class Actions extends Effects {
   legal(playerIndex: number) {
     const player = this.players[playerIndex];
     const out: Record<string, any[]> = { lands: [], cast: [] };
-    for (const mechanic of this.mechanics) if (mechanic.legalKey) out[mechanic.legalKey] = [];
+    for (const mechanic of this.mechanics) {
+      if (mechanic.legalKey) {
+        out[mechanic.legalKey] = [];
+      }
+    }
     out.activate = [];
-    if (this.pending || this.prio !== playerIndex || this.winner !== null) return out;
+    if (this.pending || this.prio !== playerIndex || this.winner !== null) {
+      return out;
+    }
     const others = this.permits(playerIndex);
     const seen = new Map<Card, number>();
     [...player.hand, ...others.map(x => x.c)].forEach((card, i) => {
@@ -1464,12 +1643,16 @@ export class Actions extends Effects {
           seen.set(card, which + 1);
         }
         const option = this.castOption(playerIndex, card, undefined, undefined, which, others);
-        if (option) out.cast.push(option);
+        if (option) {
+          out.cast.push(option);
+        }
       }
     });
     for (const mechanic of this.mechanics) mechanic.legal?.(this, playerIndex, out);
     for (const z of this.cardAbilities(playerIndex)) {
-      if (this.cardAbilityOk(playerIndex, z)) continue;
+      if (this.cardAbilityOk(playerIndex, z)) {
+        continue;
+      }
       const tags = this.cardAbilityTag(z.c, z.ab.kind);
       if (
         !this.plan(playerIndex, this.cheapestAbility(playerIndex, z.ab, { card: z.c }), 0, [], tags) ||
@@ -1519,7 +1702,9 @@ export class Actions extends Effects {
               playerIndex,
               permanent.id,
             );
-            if (this.mechanics.some(mechanic => mechanic.abilityOption?.(this, activated, modes) === false)) return;
+            if (this.mechanics.some(mechanic => mechanic.abilityOption?.(this, activated, modes) === false)) {
+              return;
+            }
             out.activate.push({
               permanent: permanent.id,
               name: this.defOf(permanent).name,
@@ -1530,7 +1715,9 @@ export class Actions extends Effects {
               ...xOf(activated),
             });
           } catch (error) {
-            if (!(error instanceof RuleError)) throw error;
+            if (!(error instanceof RuleError)) {
+              throw error;
+            }
           }
         });
       }

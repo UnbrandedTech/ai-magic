@@ -1140,7 +1140,9 @@ test('Orcrist makes its Treasures in one event', () => {
   until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
   ok(game, 0, { type: 'declare_attackers', attackers: [bear.id] });
   until(game, x => x.pending?.kind === 'blockers' || x.pending?.kind === 'choose', 'blockers or the type');
-  if (game.pending.kind === 'blockers') ok(game, 1, { type: 'declare_blockers', blocks: [] });
+  if (game.pending.kind === 'blockers') {
+    ok(game, 1, { type: 'declare_blockers', blocks: [] });
+  }
   asked(game);
   answer(game, 'Bear');
   settle(game);

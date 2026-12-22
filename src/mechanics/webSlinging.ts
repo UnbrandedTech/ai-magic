@@ -28,7 +28,9 @@ export const withWebSlinging = (cardDef: CardDef, cost: string) => {
     if (paid?.fresh) {
       paid.fresh = false;
       item.webSlung = paid;
-    } else if (paid) delete game.webs[item.card.id];
+    } else if (paid) {
+      delete game.webs[item.card.id];
+    }
   };
 };
 // Marks a permanent as giving web-slinging with this cost to the spells its controller casts that pass the test.
@@ -66,7 +68,9 @@ export const webSlinging: Mechanic = {
   // ponytail: web-slinging is offered for cards in hand only, as sneak is. A card played from exile with a
   // permission could be web-slung too; CastRoute would need to carry that permission's terms to do it.
   route(game, playerIndex, action) {
-    if (action.webSling === undefined) return undefined;
+    if (action.webSling === undefined) {
+      return undefined;
+    }
     const card: Card = game.inHand(playerIndex, action.card);
     const { face } = action;
     if (face !== undefined && !def(card.name).faces?.includes(face)) {
@@ -111,7 +115,9 @@ export const webSlinging: Mechanic = {
 
   legal(game, playerIndex, out) {
     const creatures = tapped(game, playerIndex);
-    if (!creatures.length) return;
+    if (!creatures.length) {
+      return;
+    }
     for (const card of game.players[playerIndex].hand as Card[]) {
       for (const face of [undefined, ...(def(card.name).faces ?? [])]) {
         costsOf(game, playerIndex, def(face ?? card.name)).forEach((cost, webCost) => {
@@ -126,10 +132,14 @@ export const webSlinging: Mechanic = {
 
   entering(game, permanent) {
     const paid: Paid | undefined = game.webs?.[permanent.card.id];
-    if (!paid) return;
+    if (!paid) {
+      return;
+    }
     delete game.webs[permanent.card.id];
     // A payment that is still fresh never reached a spell, and a permanent that was not cast was not web-slung.
-    if (permanent.cast?.by === undefined || paid.fresh) return;
+    if (permanent.cast?.by === undefined || paid.fresh) {
+      return;
+    }
     (permanent as any).webSlung = paid;
   },
 };

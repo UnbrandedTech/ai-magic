@@ -61,8 +61,9 @@ export async function fetchTokens(set: string, cards: any[]) {
   for (const text of sheets) {
     for (const token of await search(`set:t${text}`).catch(() => [])) {
       const known = tokens[token.name];
-      if (!known) tokens[token.name] = { image: image(token), ...rules(token) };
-      else if (JSON.stringify(rules(token)) !== JSON.stringify(rules(known))) {
+      if (!known) {
+        tokens[token.name] = { image: image(token), ...rules(token) };
+      } else if (JSON.stringify(rules(token)) !== JSON.stringify(rules(known))) {
         known.ambiguous = true;
       }
     }
@@ -122,5 +123,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.argv[2] === 'tokens') {
     const set = process.argv[3] ?? 'trk';
     console.log(await fetchTokens(set, JSON.parse(readFileSync(new URL(`${set}.json`, DIR), 'utf8'))));
-  } else console.log(await fetchData(process.argv[2] ?? 'trk'));
+  } else {
+    console.log(await fetchData(process.argv[2] ?? 'trk'));
+  }
 }

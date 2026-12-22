@@ -10,7 +10,9 @@ import { type Card, err, type Perm } from '../engine/types.ts';
 // The harmonize cost of a card in a graveyard: its own, or one an effect has given it for now.
 const costOf = (game: any, playerIndex: number, card: Card): Cost | undefined => {
   const cardDef = def(card.name);
-  if (/^Harmonize /m.test(cardDef.text)) return cardDef.flashback;
+  if (/^Harmonize /m.test(cardDef.text)) {
+    return cardDef.flashback;
+  }
   const given = game.granted(card);
   return given?.harmonize && given.by === playerIndex ? given.cost : undefined;
 };
@@ -30,12 +32,16 @@ export const harmonize: Mechanic = {
   legalKey: 'harmonize',
 
   route(game, playerIndex, action) {
-    if (action.harmonize === undefined) return undefined;
+    if (action.harmonize === undefined) {
+      return undefined;
+    }
     const { graveyard } = game.players[playerIndex];
     const card: Card | undefined = graveyard.find(
       (entry: Card) => entry.id === action.card || entry.name === action.card,
     );
-    if (!card) throw err('card_not_in_graveyard', `You have no card "${action.card}" in your graveyard.`);
+    if (!card) {
+      throw err('card_not_in_graveyard', `You have no card "${action.card}" in your graveyard.`);
+    }
     const cost = costOf(game, playerIndex, card);
     const creature: Perm | undefined = game.perm(action.harmonize);
     return {
@@ -46,7 +52,9 @@ export const harmonize: Mechanic = {
       exileAfter: true,
       note: ' from the graveyard with harmonize, tapping a creature',
       check() {
-        if (!cost) throw err('no_harmonize', `${card.name} has no harmonize cost.`);
+        if (!cost) {
+          throw err('no_harmonize', `${card.name} has no harmonize cost.`);
+        }
         if (!creature || !tappable(game, playerIndex).includes(creature)) {
           throw err(
             'harmonize_cost',
@@ -64,11 +72,15 @@ export const harmonize: Mechanic = {
     for (const card of game.players[playerIndex].graveyard as Card[]) {
       const cost = costOf(game, playerIndex, card);
       const creatures = tappable(game, playerIndex);
-      if (!cost || !creatures.length) continue;
+      if (!cost || !creatures.length) {
+        continue;
+      }
       // The option is priced for the strongest creature; a weaker one may still be named and leaves more to pay.
       const best = creatures.reduce((first, second) => (game.power(second) > game.power(first) ? second : first));
       const option = game.castOption(playerIndex, card, reduced(game, cost, best));
-      if (option) out.harmonize.push({ ...option, harmonizeOptions: creatures.map(permanent => permanent.id) });
+      if (option) {
+        out.harmonize.push({ ...option, harmonizeOptions: creatures.map(permanent => permanent.id) });
+      }
     }
   },
 };

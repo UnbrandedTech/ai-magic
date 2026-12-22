@@ -6,7 +6,9 @@ import { type Card, costText, err } from '../engine/types.ts';
 // Cycling is an activated ability of the card in hand, so what changes the costs of abilities changes it too.
 const cyclingCost = (game: any, playerIndex: number, card: Card): Cost | undefined => {
   const cycle = def(card.name).cycling;
-  if (!cycle) return undefined;
+  if (!cycle) {
+    return undefined;
+  }
   const ability = { cost: { mana: cycle.cost }, kind: 'cycling', text: 'Cycling', modes: [] };
   return game.abilityCost(playerIndex, ability, { card });
 };
@@ -30,10 +32,14 @@ export const cycling: Mechanic = {
       const card: Card = game.inHand(playerIndex, action.card);
       const cardDef = def(card.name);
       const player = game.players[playerIndex];
-      if (!cardDef.cycling) throw err('no_cycling', `${card.name} has no cycling ability.`);
+      if (!cardDef.cycling) {
+        throw err('no_cycling', `${card.name} has no cycling ability.`);
+      }
       const cost = cyclingCost(game, playerIndex, card)!;
       const plan = game.plan(playerIndex, cost, 0, [], game.cardAbilityTag(card, 'cycling'));
-      if (!plan) throw err('insufficient_mana', `You cannot pay ${costText(cost)} to cycle ${card.name}.`);
+      if (!plan) {
+        throw err('insufficient_mana', `You cannot pay ${costText(cost)} to cycle ${card.name}.`);
+      }
       game.pay(playerIndex, plan);
       game.discardCards(playerIndex, [card], playerIndex, true);
       const effect: Effect = cardDef.cycling.search

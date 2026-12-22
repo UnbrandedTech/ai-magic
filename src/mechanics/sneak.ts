@@ -31,11 +31,17 @@ export const givesSneak = (cardDef: CardDef) => {
 // a player cannot pick between two; give the action a choice if two costs ever differ in a way that matters.
 const sneakCost = (game: any, playerIndex: number, card: Card): Cost | undefined => {
   const player = game.players[playerIndex];
-  if (player.hand.includes(card)) return COSTS.get(card.name);
-  if (!player.graveyard.includes(card)) return undefined;
+  if (player.hand.includes(card)) {
+    return COSTS.get(card.name);
+  }
+  if (!player.graveyard.includes(card)) {
+    return undefined;
+  }
   for (const source of game.holders('h:sneak')) {
     const given = game.defOf(source).h?.sneak?.(game, source, playerIndex, def(card.name));
-    if (given) return COSTS.get(card.name) ?? parseCost(given);
+    if (given) {
+      return COSTS.get(card.name) ?? parseCost(given);
+    }
   }
   return undefined;
 };
@@ -62,12 +68,16 @@ const unblocked = (game: any, playerIndex: number): Perm[] =>
 // so the card is lent flash for the length of that one check. Give CastRoute a timing override and drop this.
 let lent: CardDef | undefined;
 const takeBack = () => {
-  if (lent) lent.keywords.splice(lent.keywords.indexOf('flash'), 1);
+  if (lent) {
+    lent.keywords.splice(lent.keywords.indexOf('flash'), 1);
+  }
   lent = undefined;
 };
 const lend = (cardDef: CardDef) => {
   takeBack();
-  if (cardDef.keywords.includes('flash')) return;
+  if (cardDef.keywords.includes('flash')) {
+    return;
+  }
   cardDef.keywords.push('flash');
   lent = cardDef;
 };
@@ -79,14 +89,20 @@ export const sneak: Mechanic = {
 
   route(game, playerIndex, action) {
     takeBack();
-    if (action.sneak === undefined) return undefined;
+    if (action.sneak === undefined) {
+      return undefined;
+    }
     const card: Card | undefined = sneakable(game, playerIndex).find(
       entry => entry.id === action.card || entry.name === action.card,
     );
-    if (!card) throw err('card_not_in_hand', `${action.card} is not a card you may cast with sneak.`);
+    if (!card) {
+      throw err('card_not_in_hand', `${action.card} is not a card you may cast with sneak.`);
+    }
     const cardDef = def(card.name);
     const cost = sneakCost(game, playerIndex, card);
-    if (!cost) throw err('no_sneak', `${card.name} has no sneak cost there.`);
+    if (!cost) {
+      throw err('no_sneak', `${card.name} has no sneak cost there.`);
+    }
     const returned = unblocked(game, playerIndex).find(permanent => permanent.id === action.sneak);
     if (!returned) {
       throw err(
@@ -96,8 +112,12 @@ export const sneak: Mechanic = {
     }
     // Everything the engine's own check could refuse is refused here first, so the lent flash is always taken back.
     const lock = game.locked() ?? cardDef.h?.castable?.(game, playerIndex);
-    if (lock) throw err('timing', lock);
-    if (!cardDef.supported) throw err('unsupported_card', `${card.name} is not implemented by this engine.`);
+    if (lock) {
+      throw err('timing', lock);
+    }
+    if (!cardDef.supported) {
+      throw err('unsupported_card', `${card.name} is not implemented by this engine.`);
+    }
     lend(cardDef);
     return {
       card,
@@ -119,7 +139,9 @@ export const sneak: Mechanic = {
 
   legal(game, playerIndex, out) {
     const attackers = unblocked(game, playerIndex);
-    if (!attackers.length) return;
+    if (!attackers.length) {
+      return;
+    }
     for (const card of sneakable(game, playerIndex)) {
       const cost = sneakCost(game, playerIndex, card);
       if (cost) {
@@ -144,20 +166,30 @@ export const sneak: Mechanic = {
     if (paid?.fresh) {
       paid.fresh = false;
       item.sneak = paid;
-    } else if (paid) delete game.sneaks[item.card.id];
+    } else if (paid) {
+      delete game.sneaks[item.card.id];
+    }
   },
 
   entering(game, permanent) {
     const paid: Paid | undefined = game.sneaks?.[permanent.card.id];
-    if (!paid) return;
+    if (!paid) {
+      return;
+    }
     delete game.sneaks[permanent.card.id];
     // A sneak spell resolves in the step it was cast in, so anything older is a payment for a spell that was countered.
-    if (permanent.cast?.by === undefined || paid.turn !== game.turn || game.step !== 'declareBlockers') return;
+    if (permanent.cast?.by === undefined || paid.turn !== game.turn || game.step !== 'declareBlockers') {
+      return;
+    }
     (permanent as any).sneaked = game.turn;
-    if (!game.isCreature(permanent)) return;
+    if (!game.isCreature(permanent)) {
+      return;
+    }
     permanent.tapped = true;
     // CR 506.4c-style: with the planeswalker it would attack gone, it enters tapped but is not attacking.
-    if (!game.combat || (paid.target && !game.perm(paid.target))) return;
+    if (!game.combat || (paid.target && !game.perm(paid.target))) {
+      return;
+    }
     game.combat.attackers.push({ id: permanent.id, blockers: [], blocked: false, target: paid.target });
     game.event(`${game.label(permanent)} enters tapped and attacking.`);
   },

@@ -10,7 +10,9 @@ export const cases: Mechanic = {
     // The "to solve" ability resolving: the condition has to hold again. "solved" triggers hear the permanent.
     solve(game, effect, _ctx, permanent) {
       const face = permanent && game.defOf(permanent).solved;
-      if (!face || (effect.test && !effect.test(game, permanent))) return;
+      if (!face || (effect.test && !effect.test(game, permanent))) {
+        return;
+      }
       game.turnFace(permanent, face);
       game.event(`${game.label(permanent)} is solved.`);
       game.emit('solved', { player: permanent.ctrl, perm: permanent });

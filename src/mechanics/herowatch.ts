@@ -13,8 +13,12 @@ export const herowatch: Mechanic = {
   uses: cardDef => !!cardDef.flags?.includes(WATCH),
 
   entered(game, permanent) {
-    if (isHero(game, permanent)) game.bump(permanent.ctrl, 'heroEntered');
-    if (game.hasType(permanent, 'artifact')) game.bump(permanent.ctrl, 'artifactEntered');
+    if (isHero(game, permanent)) {
+      game.bump(permanent.ctrl, 'heroEntered');
+    }
+    if (game.hasType(permanent, 'artifact')) {
+      game.bump(permanent.ctrl, 'artifactEntered');
+    }
   },
 
   // The engine tells a mechanic only that the first main phase began, which comes before every combat of the
@@ -28,7 +32,9 @@ export const herowatch: Mechanic = {
       text: '',
       fn: () => {},
       test: (event: { perm: Perm }) => {
-        if (isHero(game, event.perm)) game.bump(event.perm.ctrl, 'heroAttacked');
+        if (isHero(game, event.perm)) {
+          game.bump(event.perm.ctrl, 'heroAttacked');
+        }
         return false;
       },
     });

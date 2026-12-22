@@ -83,7 +83,9 @@ const hear = (game: any, on: string) => {
   const heard: any[] = [];
   const emit = game.emit.bind(game);
   game.emit = (name: string, event: any, extra: any) => {
-    if (name === on) heard.push(event);
+    if (name === on) {
+      heard.push(event);
+    }
     emit(name, event, extra);
   };
   return heard;
@@ -447,7 +449,9 @@ test('hooks see tokens being created, counters put as a cost, and who caused a d
   const liege = creature({
     h: {
       discarded: (inner, held, cause) => {
-        if (cause === undefined || cause === held.owner) return false;
+        if (cause === undefined || cause === held.owner) {
+          return false;
+        }
         inner.enter(held, held.owner);
         return true;
       },
@@ -1971,7 +1975,9 @@ test('steps and phases can be added after the current one, an added combat can l
   const seen: string[] = [];
   const enter = game.enterStep.bind(game);
   game.enterStep = () => {
-    if (game.turn === 1) seen.push(game.step);
+    if (game.turn === 1) {
+      seen.push(game.step);
+    }
     if (game.step === 'end' && !game.added) {
       game.added = true;
       game.addSteps(['end'], { after: 'step' });
@@ -1982,7 +1988,9 @@ test('steps and phases can be added after the current one, an added combat can l
   until(
     game,
     x => {
-      if (x.pending?.kind === 'attackers') allowed.push(x.view(0).decision.canAttack);
+      if (x.pending?.kind === 'attackers') {
+        allowed.push(x.view(0).decision.canAttack);
+      }
       return x.turn === 2;
     },
     'the next turn',
@@ -2115,7 +2123,9 @@ test('a mode can be spent once chosen, spell modes are checked as cast, and the 
   game.tap(source);
   game.placeTriggers?.();
   until(game, x => x.pending?.kind === 'targets' || x.stack.length > 0, 'the first trigger');
-  if (game.pending) ok(game, 0, { type: 'choose_targets', mode: 0, targets: [] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose_targets', mode: 0, targets: [] });
+  }
   until(game, x => x.stack.length === 2 || (!x.pending && !x.trigQ.length), 'both triggers');
   assert.deepEqual(
     game.stack.map((x: any) => x.chosen),
@@ -2233,7 +2243,9 @@ test('losing life, paying life and milling can be replaced, and a card can go to
         lifeLoss: (_inner: any, source: any, x: number, n: number) => (x === source.ctrl ? n : n * 2),
         mill: (_inner: any, source: any, x: number, n: number) => (x === source.ctrl ? n : n + 4),
         payLife: (inner: any, source: any, x: number, n: number) => {
-          if (x !== source.ctrl) return false;
+          if (x !== source.ctrl) {
+            return false;
+          }
           inner.mill(x, n);
           return true;
         },
@@ -2547,7 +2559,9 @@ test('a hand-picked discard and a "Discard a card" cost both discard, with the p
   const gecko = put(game, 0, 'Flamecache Gecko');
   const fodder = hand(game, 0, BEAR);
   ok(game, 0, { type: 'activate', permanent: gecko.id, ability: 0 });
-  if (game.pending) ok(game, 0, { type: 'choose', ids: [fodder.id] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose', ids: [fodder.id] });
+  }
   assert.equal(discarded.length, 2);
   assert.deepEqual([discarded[1].card, discarded[1].cause], [fodder, 0]);
 });
@@ -2791,7 +2805,9 @@ test('a cost hook changes a spell by its target: more mana, a coloured symbol of
     h: {
       cost: (_game, source, playerIndex, _cardDef, ctx) => {
         assert.equal(source, undefined, "the spell's own hook has no source");
-        if (ctx.targets[0] === `P${playerIndex}`) return { removePips: ['R'] };
+        if (ctx.targets[0] === `P${playerIndex}`) {
+          return { removePips: ['R'] };
+        }
         return ctx.targets[0] ? { generic: 2 } : undefined;
       },
     },
@@ -2937,7 +2953,11 @@ test('a spell or ability whose slots follow X or the candidates gets them as it 
       'Tap X target creatures.',
       [battlefield('creature')],
       fn((inner, ctx) => {
-        for (const id of ctx.targets) if (id) inner.tap(inner.perm(id));
+        for (const id of ctx.targets) {
+          if (id) {
+            inner.tap(inner.perm(id));
+          }
+        }
       }),
     ),
     slots: (_inner: any, _self: any, _ctrl: number, _event: any, x?: number) => x ?? 0,
@@ -3516,7 +3536,9 @@ test('a draw hook is asked about each card drawn', () => {
       types: ['enchantment'],
       h: {
         draw: (_game, _source, playerIndex, n) => {
-          if (playerIndex === 0) asked.push(n);
+          if (playerIndex === 0) {
+            asked.push(n);
+          }
           return n;
         },
       },
@@ -3977,7 +3999,9 @@ test('explore raises explored after its replacements, attaching raises attached,
       types: ['enchantment'],
       h: {
         explore: (inner, source, permanent, again) => {
-          if (permanent.ctrl !== source.ctrl) return false;
+          if (permanent.ctrl !== source.ctrl) {
+            return false;
+          }
           inner.life(source.ctrl, 1);
           again();
           return true;
@@ -4011,7 +4035,9 @@ test('explore raises explored after its replacements, attaching raises attached,
   const transformed = hear(game, 'transformed');
   const emit = game.emit.bind(game);
   game.emit = (on: string, event: any, extra: any) => {
-    if (on === 'transformed') order.push('transformed');
+    if (on === 'transformed') {
+      order.push('transformed');
+    }
     emit(on, event, extra);
   };
   game.transform(flipping);
@@ -4283,7 +4309,9 @@ test('a token copy has its exceptions as it enters, so what hears it enter sees 
   const seen: boolean[] = [];
   const emit = game.emit.bind(game);
   game.emit = (on: string, event: any, extra: any) => {
-    if (on === 'etb') seen.push(game.isLegendary(event.perm), game.kws(event.perm).has('flying'));
+    if (on === 'etb') {
+      seen.push(game.isLegendary(event.perm), game.kws(event.perm).has('flying'));
+    }
     emit(on, event, extra);
   };
   game.createTokens(0, [{ copyOf: legend, n: 1, nonLegend: true, kws: ['flying'] }]);
@@ -4414,7 +4442,9 @@ test('a graveyard trigger leaves its card alone once the card has left the grave
   game.move(fear, 'exile');
   game.move(fear, 'graveyard');
   until(game, x => x.pending?.kind === 'choose' || (!x.stack.length && !x.trigQ.length), 'the trigger to resolve');
-  if (game.pending) ok(game, 0, { type: 'choose', ids: ['yes'] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose', ids: ['yes'] });
+  }
   settle(game);
   assert.deepEqual([game.whereIs(fear)?.name, game.stack.length], ['graveyard', 0]);
 });

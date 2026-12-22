@@ -133,9 +133,13 @@ test('Fear of Abduction gives back the creature exiled for its cost and the one 
   const taken = put(game, 1, 'Entity Tracker');
   rejected(game, 1, { type: 'cast', card: hand(game, 1, 'Fear of Abduction').id });
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Fear of Abduction').id });
-  if (game.pending) answer(game, paid.id);
+  if (game.pending) {
+    answer(game, paid.id);
+  }
   until(game, x => x.pending?.kind === 'targets' || !x.stack.length, 'the enters trigger');
-  if (game.pending?.kind === 'targets') ok(game, 0, { type: 'choose_targets', targets: [taken.id] });
+  if (game.pending?.kind === 'targets') {
+    ok(game, 0, { type: 'choose_targets', targets: [taken.id] });
+  }
   settle(game);
   assert.equal(game.battlefield.includes(paid) || game.battlefield.includes(taken), false);
   const [fear] = named(game, 'Fear of Abduction');
@@ -597,7 +601,9 @@ test('Sawblade Skinripper deals damage equal to the permanents you sacrificed th
   for (let i = 0; i < 2; i += 1) {
     ok(game, 0, { type: 'activate', permanent: ripper.id, ability: abilityAt(game, ripper, 'Sacrifice') });
     // With one creature left to sacrifice, the engine chooses it.
-    if (game.pending?.options) answer(game, game.pending.options[0].id);
+    if (game.pending?.options) {
+      answer(game, game.pending.options[0].id);
+    }
     settle(game);
   }
   until(game, x => x.pending?.kind === 'targets', 'the end step trigger');
@@ -1290,7 +1296,9 @@ test('Say Its Name shuffles the library it searched even when Altanak came from 
   let shuffled = 0;
   const original = game.shuffle.bind(game);
   game.shuffle = (library: any) => {
-    if (library === player.library) shuffled += 1;
+    if (library === player.library) {
+      shuffled += 1;
+    }
     return original(library);
   };
   ok(game, 0, { type: 'activate', permanent: player.graveyard[0].id, ability: 0 });
@@ -1385,7 +1393,9 @@ test('Awakening Hall returns every creature card together, so each one enters se
   const seen: number[] = [];
   const emit = game.emit.bind(game);
   game.emit = (on: string, event: any, extra: any) => {
-    if (on === 'creatureEnters') seen.push(named(game, 'Cult Healer').length);
+    if (on === 'creatureEnters') {
+      seen.push(named(game, 'Cult Healer').length);
+    }
     emit(on, event, extra);
   };
   ok(game, 0, { type: 'activate', permanent: room.id, ability: 0 });

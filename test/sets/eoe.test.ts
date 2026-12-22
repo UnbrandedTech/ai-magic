@@ -704,7 +704,9 @@ test('Dyadrine enters with a counter for each mana spent and trades two counters
   ok(game, 0, { type: 'declare_attackers', attackers: [dyadrine.id] });
   until(game, x => x.pending?.kind === 'choose', 'the offer');
   answer(game, ['yes']);
-  if (game.pending) answer(game, [dyadrine.id, other.id]);
+  if (game.pending) {
+    answer(game, [dyadrine.id, other.id]);
+  }
   assert.equal(dyadrine.counters['+1/+1'], 3);
   assert.equal(other.counters['+1/+1'], 0);
   assert.equal(game.players[0].hand.length, cards + 1);
@@ -725,7 +727,9 @@ test('Ragost makes artifacts Foods with a life ability, and untaps at an end ste
   const food = put(game, 0, 'Thaumaton Torpedo');
   ok(game, 0, { type: 'activate', permanent: ragost.id, ability: abilityAt(game, ragost, 'Sacrifice a Food') });
   until(game, x => !x.stack.length && !x.trigQ.length, 'the ability');
-  if (game.pending) answer(game, [food.id]);
+  if (game.pending) {
+    answer(game, [food.id]);
+  }
   settle(game);
   assert.equal(game.players[1].life, 17);
   assert.equal(ragost.tapped, true);
@@ -877,7 +881,11 @@ test('Tannuk gives red creature cards in hand warp, and Close Encounter may choo
   assert.ok(game.players[0].exile.includes(boar));
   until(game, x => x.turn === 3 && x.step === 'main1', 'your next turn');
   const foe = put(game, 1, 'Quaketusk Boar');
-  for (const permanent of game.battlefield) if (permanent.ctrl === 0) permanent.tapped = false;
+  for (const permanent of game.battlefield) {
+    if (permanent.ctrl === 0) {
+      permanent.tapped = false;
+    }
+  }
   game.sacrifice(named(game, 'Tannuk, Steadfast Second')[0]);
   lands(game, 0, 'Forest', 1);
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Close Encounter').id, targets: [foe.id] });
@@ -1346,7 +1354,9 @@ test('Rescue Skiff returns an Aura card attached to something it can enchant', (
   game.enter(game.newCard('Rescue Skiff', 0), 0);
   chooseTargets(game, [aura.id]);
   until(game, x => x.pending?.kind === 'choose' || (!x.stack.length && !x.trigQ.length), 'what the Aura enchants');
-  if (game.pending?.kind === 'choose') ok(game, 0, { type: 'choose', ids: [host.id] });
+  if (game.pending?.kind === 'choose') {
+    ok(game, 0, { type: 'choose', ids: [host.id] });
+  }
   until(game, x => !x.stack.length && !x.trigQ.length && (!x.pending || x.pending.kind === 'targets'), 'the Aura');
   const [containment] = named(game, 'Hardlight Containment');
   assert.equal(containment?.attached, host.id);

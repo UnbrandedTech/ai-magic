@@ -54,7 +54,9 @@ const hear = (game: any, on: string) => {
   const heard: any[] = [];
   const emit = game.emit.bind(game);
   game.emit = (name: string, event: any, extra: any) => {
-    if (name === on) heard.push(event);
+    if (name === on) {
+      heard.push(event);
+    }
     emit(name, event, extra);
   };
   return heard;
@@ -83,7 +85,9 @@ const attack = (game: any, attackers: any[]) => {
 // Waits until an ability of this permanent is on the stack, and then destroys the permanent if it is to be gone.
 const respond = (game: any, source: any, gone: boolean) => {
   until(game, x => x.stack.some((item: any) => item.source === source.id), 'its ability to be on the stack');
-  if (gone) game.destroy(source);
+  if (gone) {
+    game.destroy(source);
+  }
 };
 
 // ---- Mana ----
@@ -253,7 +257,9 @@ test("a cost can't be paid with permanents that can't be sacrificed", () => {
     const source = put(game, 0, name, STUCK);
     const kept = [1, 2, 3, 4].map(() => put(game, 0, fodder, { token: fodder === 'Clue', ...STUCK }));
     for (const [ability, { text, cost, modes }] of def(name).activated.entries()) {
-      if (!/sacrifice/i.test(text.split(':')[0]) || !cost.extra) continue;
+      if (!/sacrifice/i.test(text.split(':')[0]) || !cost.extra) {
+        continue;
+      }
       const targets = modes[0].targets.map(() => source.id);
       assert.equal(game.act(0, { type: 'activate', permanent: source.id, ability, targets }).ok, false, text);
     }
@@ -418,7 +424,9 @@ test('a trigger keeps the X its permanent was cast with after that permanent has
     allColors(game, 0, 4);
     ok(game, 0, { type: 'cast', card: hand(game, 0, 'Triceraton Commander').id, x: 2 });
     until(game, x => x.stack.some((item: any) => item.kind === 'ability'), 'the trigger');
-    if (gone) game.destroy(named(game, 'Triceraton Commander')[0]);
+    if (gone) {
+      game.destroy(named(game, 'Triceraton Commander')[0]);
+    }
     resolveAll(game);
     return tokens(game).length;
   };
@@ -757,7 +765,9 @@ test('an attack ability that Equipment gives is controlled by the controller of 
     const other = put(game, 0, BEAR);
     put(game, 1, BEAR);
     put(game, 1, name, { attachTo: bearer.id });
-    if (name === 'Combadge') put(game, 0, name, { attachTo: other.id });
+    if (name === 'Combadge') {
+      put(game, 0, name, { attachTo: other.id });
+    }
     const seen = queued(game);
     attack(game, [bearer]);
     assert.ok(seen.length, name);
@@ -796,7 +806,9 @@ test('the controller chooses which of two replacements changes a token that is b
     put(game, 0, 'Holo-Engineer');
     put(game, 0, 'Draconic Visitor');
     game.createTokens(0, [{ name: 'Treasure', n: 1 }]);
-    if (game.pending) ok(game, 0, { type: 'choose', ids: [game.pending.options[first].id] });
+    if (game.pending) {
+      ok(game, 0, { type: 'choose', ids: [game.pending.options[first].id] });
+    }
     resolveAll(game);
     return tokens(game).map((token: any) => game.power(token));
   };

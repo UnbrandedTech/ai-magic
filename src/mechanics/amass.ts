@@ -19,9 +19,15 @@ export const amassNow = (
     game.createTokens(playerIndex, [{ name, n: 1 }]);
   }
   game.pickPerms(playerIndex, `Amass ${type}s ${n}: choose an Army you control.`, armies(), 1, 1, ([army]: any[]) => {
-    if (!army) return;
-    if (n > 0) game.putCounters(army, '+1/+1', n);
-    if (!game.subtypes(army).includes(type)) army.perma = [...(army.perma ?? []), { p: 0, t: 0, kws: [], add: [type] }];
+    if (!army) {
+      return;
+    }
+    if (n > 0) {
+      game.putCounters(army, '+1/+1', n);
+    }
+    if (!game.subtypes(army).includes(type)) {
+      army.perma = [...(army.perma ?? []), { p: 0, t: 0, kws: [], add: [type] }];
+    }
     game.event(`${game.pname(playerIndex)} amasses ${type}s ${n}.`);
     then(army);
   });

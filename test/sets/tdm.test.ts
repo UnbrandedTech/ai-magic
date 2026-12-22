@@ -166,7 +166,9 @@ test('Songcrafter Mage lends harmonize for the turn at the mana cost', () => {
   const blizzard = bury(game, 0, 'Bewildering Blizzard');
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Songcrafter Mage').id });
   until(game, x => x.pending?.kind === 'targets' || (!x.stack.length && !x.trigQ.length), 'the trigger');
-  if (game.pending) ok(game, 0, { type: 'choose_targets', targets: [blizzard.id] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose_targets', targets: [blizzard.id] });
+  }
   settle(game);
   const dragon = put(game, 0, DRAGON);
   lands(game, 0, 'Island', 2);
@@ -182,7 +184,9 @@ test('a resolved Omen is shuffled into its library, and the card can also be the
   const size = game.players[0].library.length;
   ok(game, 0, { type: 'cast', card: regent.id, face: 'Coil and Catch' });
   until(game, x => x.pending?.kind === 'choose' || !x.stack.length, 'the discard');
-  if (game.pending) choose(game, game.pending.options[0].id);
+  if (game.pending) {
+    choose(game, game.pending.options[0].id);
+  }
   settle(game);
   assert.ok(game.players[0].library.includes(regent));
   assert.equal(game.players[0].library.length, size - 3 + 1);
@@ -671,7 +675,9 @@ test('Sidisi returns a card with mana value one more than the creature sacrifice
   rejected(game, 0, { type: 'activate', permanent: sidisi.id, ability: index, x: 0, targets: [breaker.id] });
   rejected(game, 0, { type: 'activate', permanent: sidisi.id, ability: index, x: 2, targets: [breaker.id] });
   ok(game, 0, { type: 'activate', permanent: sidisi.id, ability: index, x: 1, targets: [breaker.id] });
-  if (game.pending?.kind === 'choose') choose(game, fodder.id);
+  if (game.pending?.kind === 'choose') {
+    choose(game, fodder.id);
+  }
   settle(game);
   assert.ok(!onBf(game, fodder));
   assert.equal(named(game, 'Formation Breaker').length, 1);

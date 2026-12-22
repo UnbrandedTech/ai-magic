@@ -63,13 +63,17 @@ const plotCost = (game: any, playerIndex: number, card: Card): Cost | undefined 
   const given = (): string | undefined => {
     for (const source of game.holders('h:plot')) {
       const text = game.defOf(source).h?.plot?.(game, source, playerIndex, def(card.name));
-      if (text !== undefined) return text;
+      if (text !== undefined) {
+        return text;
+      }
     }
     return undefined;
   };
   const text = onTop ? given() : undefined;
   const cost = onTop ? text !== undefined && parseCost(text) : COSTS.get(def(card.name));
-  if (!cost) return undefined;
+  if (!cost) {
+    return undefined;
+  }
   return { ...cost, generic: Math.max(0, cost.generic - 2 * game.has(playerIndex, 'plotLess')) };
 };
 const castable = (game: any, playerIndex: number, card: Card) =>
@@ -81,7 +85,9 @@ export const plot: Mechanic = {
   legalKey: 'plot',
 
   legal(game, playerIndex, out) {
-    if (!game.sorceryTime(playerIndex)) return;
+    if (!game.sorceryTime(playerIndex)) {
+      return;
+    }
     for (const card of plottable(game, playerIndex)) {
       const cost = plotCost(game, playerIndex, card);
       const from = game.players[playerIndex].hand.includes(card) ? {} : { from: 'library' };
@@ -92,7 +98,9 @@ export const plot: Mechanic = {
     for (const card of game.players[playerIndex].exile as Card[]) {
       if (castable(game, playerIndex, card)) {
         const option = game.castOption(playerIndex, card, FREE);
-        if (option) out.cast.push({ ...option, from: 'exile', plotted: true });
+        if (option) {
+          out.cast.push({ ...option, from: 'exile', plotted: true });
+        }
       }
     }
   },
@@ -102,7 +110,9 @@ export const plot: Mechanic = {
     const card: Card | undefined = game.players[playerIndex].exile.find(
       (entry: Card) => (entry.id === action.card || entry.name === action.card) && isPlotted(game, entry),
     );
-    if (!card || game.granted(card)) return undefined;
+    if (!card || game.granted(card)) {
+      return undefined;
+    }
     return {
       card,
       zone: game.players[playerIndex].exile,
@@ -134,14 +144,20 @@ export const plot: Mechanic = {
         plottable(game, playerIndex).find(entry => entry.id === action.card) ?? game.inHand(playerIndex, action.card);
       const fromHand = player.hand.includes(card);
       const cost = plotCost(game, playerIndex, card);
-      if (!cost) throw err('no_plot', `${card.name} has no plot cost.`);
+      if (!cost) {
+        throw err('no_plot', `${card.name} has no plot cost.`);
+      }
       const lock = game.locked();
-      if (lock) throw err('timing', lock);
+      if (lock) {
+        throw err('timing', lock);
+      }
       if (!game.sorceryTime(playerIndex)) {
         throw err('timing', 'You can plot a card only during your own main phase while the stack is empty.');
       }
       const plan = game.plan(playerIndex, cost);
-      if (!plan) throw err('insufficient_mana', `You cannot pay ${costText(cost)} to plot ${card.name}.`);
+      if (!plan) {
+        throw err('insufficient_mana', `You cannot pay ${costText(cost)} to plot ${card.name}.`);
+      }
       game.pay(playerIndex, plan);
       const zone = fromHand ? player.hand : player.library;
       player.exile.push(zone.splice(zone.indexOf(card), 1)[0]);

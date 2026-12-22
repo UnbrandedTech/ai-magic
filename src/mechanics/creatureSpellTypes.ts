@@ -18,7 +18,9 @@ export const creatureSpellsCast = (game: any, playerIndex: number, type: string)
   game.players[playerIndex].stats[`castCreature:${type}`] ?? 0;
 
 const listen = (game: any) => {
-  if (game.creatureSpellTypes) return;
+  if (game.creatureSpellTypes) {
+    return;
+  }
   game.creatureSpellTypes = true;
   // A turn trigger whose test only counts and never answers, so it lasts the whole game and is never put on the stack.
   game.turnTrigs.push({

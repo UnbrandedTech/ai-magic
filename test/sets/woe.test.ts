@@ -61,7 +61,9 @@ test('a creature token is bargain fodder and a bargained creature remembers it',
     sacrifice: token.id,
   });
   until(game, x => x.pending || (!x.stack.length && !x.trigQ.length), 'the trigger');
-  if (game.pending) ok(game, 0, { type: 'choose_targets', targets: [victim.id] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose_targets', targets: [victim.id] });
+  }
   settle(game);
   assert.deepEqual(stats(game, victim), [1, 1], 'the Cursed Role makes it 1/1');
   assert.equal(named(game, 'Cursed Role').length, 1);
@@ -826,7 +828,11 @@ test("Lich-Knights' Conquest, Rankle's Prank and Lord Skitter's Butcher sacrific
   assert.equal(game.players[1].stats.sacrificed, 1);
 
   lands(game, 0, 'Swamp', 3);
-  for (const bear of named(game, 'Bear Cub')) if (bear.ctrl === 0) grant(game, bear, "can't be sacrificed");
+  for (const bear of named(game, 'Bear Cub')) {
+    if (bear.ctrl === 0) {
+      grant(game, bear, "can't be sacrificed");
+    }
+  }
   const cards = game.players[0].hand.length;
   ok(game, 0, { type: 'cast', card: hand(game, 0, "Lord Skitter's Butcher").id });
   until(game, x => x.pending?.kind === 'targets', 'the mode choice');
@@ -936,7 +942,9 @@ test("Redtooth Vanguard doesn't return once it has left the graveyard and come b
   game.move(vanguard, 'exile');
   game.move(vanguard, 'graveyard');
   until(game, x => x.pending?.options?.some((option: any) => option.id === 'yes') || !x.stack.length, 'the payment');
-  if (game.pending) ok(game, 0, { type: 'choose', ids: ['yes'] });
+  if (game.pending) {
+    ok(game, 0, { type: 'choose', ids: ['yes'] });
+  }
   settle(game);
   assert.ok(game.players[0].graveyard.includes(vanguard));
 });

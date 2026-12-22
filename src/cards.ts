@@ -513,11 +513,16 @@ export const stackMv = (cardDef: CardDef, x = 0) => cardDef.mv + (cardDef.cost.x
 export function parseCost(text: string): Cost {
   const cost: Cost = { generic: 0, pips: [] };
   for (const [, sym] of text.matchAll(/\{([^}]+)\}/g)) {
-    if (/^\d+$/.test(sym)) cost.generic += +sym;
-    else if (sym === 'X') {
-      if (cost.x) cost.xn = (cost.xn ?? 1) + 1;
+    if (/^\d+$/.test(sym)) {
+      cost.generic += +sym;
+    } else if (sym === 'X') {
+      if (cost.x) {
+        cost.xn = (cost.xn ?? 1) + 1;
+      }
       cost.x = true;
-    } else cost.pips.push(sym.split('/'));
+    } else {
+      cost.pips.push(sym.split('/'));
+    }
   }
   return cost;
 }
@@ -530,10 +535,13 @@ function parseKws(text: string): { kws: string[]; ward?: number } | null {
     .replace(/\b(protection|hexproof) from (\w+) and from (\w+)$/, '$1 from $2, $1 from $3');
   for (const part of spread.split(/, | and /)) {
     const words = part.match(/^ward \{(\d+)\}$/);
-    if (words) out.ward = +words[1];
-    else if (KEYWORDS.includes(part) || part === 'changeling' || /^(hexproof|protection) from \w+$/.test(part)) {
+    if (words) {
+      out.ward = +words[1];
+    } else if (KEYWORDS.includes(part) || part === 'changeling' || /^(hexproof|protection) from \w+$/.test(part)) {
       out.kws.push(part);
-    } else return null;
+    } else {
+      return null;
+    }
   }
   return out;
 }
@@ -567,8 +575,11 @@ export function parseFilter(rawText: string): Filter | null {
     }
     found = text.match(/ with mana value (\d+) or (less|greater)$/);
     if (found) {
-      if (found[2] === 'less') filter.mvLE = +found[1];
-      else filter.mvGE = +found[1];
+      if (found[2] === 'less') {
+        filter.mvLE = +found[1];
+      } else {
+        filter.mvGE = +found[1];
+      }
       text = text.slice(0, found.index);
       again = true;
     }
@@ -580,8 +591,11 @@ export function parseFilter(rawText: string): Filter | null {
     }
     found = text.match(/ with (flying|a \+1\/\+1 counter on it)$/);
     if (found) {
-      if (found[1] === 'flying') filter.kw = 'flying';
-      else filter.counter = '+1/+1';
+      if (found[1] === 'flying') {
+        filter.kw = 'flying';
+      } else {
+        filter.counter = '+1/+1';
+      }
       text = text.slice(0, found.index);
       again = true;
     }
@@ -608,29 +622,46 @@ export function parseFilter(rawText: string): Filter | null {
     );
     if (found) {
       const word = found[1];
-      if (word === 'tapped') filter.tapped = true;
-      else if (word === 'nontoken') filter.nontoken = true;
-      else if (COLORS[word.split(' ')[0]]) filter.colors = word.split(' or ').map(color => COLORS[color]);
-      else if (word === 'attacking') filter.attacking = true;
-      else if (word === 'attacking or blocking') {
+      if (word === 'tapped') {
+        filter.tapped = true;
+      } else if (word === 'nontoken') {
+        filter.nontoken = true;
+      } else if (COLORS[word.split(' ')[0]]) {
+        filter.colors = word.split(' or ').map(color => COLORS[color]);
+      } else if (word === 'attacking') {
+        filter.attacking = true;
+      } else if (word === 'attacking or blocking') {
         // Blocking is set first because the chained assignment this replaced set it first, and key order shows in dumps.
         filter.blocking = true;
         filter.attacking = true;
-      } else if (word === 'other' || word === 'another') filter.other = true;
-      else if (word.endsWith('legendary')) filter.legendary = word === 'legendary';
-      else if (word.endsWith('basic')) filter.basic = word === 'basic';
-      else (filter.not ??= []).push(word.slice(3));
+      } else if (word === 'other' || word === 'another') {
+        filter.other = true;
+      } else if (word.endsWith('legendary')) {
+        filter.legendary = word === 'legendary';
+      } else if (word.endsWith('basic')) {
+        filter.basic = word === 'basic';
+      } else {
+        (filter.not ??= []).push(word.slice(3));
+      }
       text = text.slice(found[0].length);
       again = true;
     }
   }
-  if (!text && Object.keys(filter).length) return filter;
+  if (!text && Object.keys(filter).length) {
+    return filter;
+  }
   const types = text.split(/, or |, | or | and\/or /).map(piece => {
-    if (!/^(creature|artifact|land|permanent) token$/.test(piece)) return piece;
+    if (!/^(creature|artifact|land|permanent) token$/.test(piece)) {
+      return piece;
+    }
     filter.token = true;
     return piece.split(' ')[0];
   });
-  for (const piece of types) if (!CARD_TYPES.includes(piece) && !/^[A-Z][A-Za-z'-]+$/.test(piece)) return null;
+  for (const piece of types) {
+    if (!CARD_TYPES.includes(piece) && !/^[A-Z][A-Za-z'-]+$/.test(piece)) {
+      return null;
+    }
+  }
   filter.types = types;
   if (/, or /.test(text) && Object.keys(tail).length) {
     for (const k of Object.keys(tail)) delete filter[k as keyof Filter];
@@ -640,26 +671,46 @@ export function parseFilter(rawText: string): Filter | null {
 }
 
 function parseTarget(text: string): TargetSpec | null {
-  if (/^any target$/i.test(text)) return { zone: 'any' };
+  if (/^any target$/i.test(text)) {
+    return { zone: 'any' };
+  }
   const found = text.match(/^(up to one )?(another |other )?target (.+)$/i);
-  if (!found) return null;
-  if (found[3] === 'opponent') return { zone: 'opp' };
-  if (found[3] === 'player') return { zone: 'player' };
+  if (!found) {
+    return null;
+  }
+  if (found[3] === 'opponent') {
+    return { zone: 'opp' };
+  }
+  if (found[3] === 'player') {
+    return { zone: 'player' };
+  }
   const filter = parseFilter(found[3]);
-  if (!filter) return null;
-  if (found[2]) filter.other = true;
+  if (!filter) {
+    return null;
+  }
+  if (found[2]) {
+    filter.other = true;
+  }
   return { zone: 'bf', filter, optional: !!found[1] };
 }
 
 // What "Add ..." adds, one list of colours per mana, and whether all of it is of one colour chosen as it is added.
 function parseManaOut(text: string): { out: string[][]; oneColor?: boolean } | null {
   const any = ['W', 'U', 'B', 'R', 'G'];
-  if (text === 'one mana of any color') return { out: [any] };
+  if (text === 'one mana of any color') {
+    return { out: [any] };
+  }
   const many = text.match(/^(\w+) mana of any one color$/);
-  if (many && num(many[1]) > 0) return { out: Array.from({ length: num(many[1]) }, () => any), oneColor: true };
+  if (many && num(many[1]) > 0) {
+    return { out: Array.from({ length: num(many[1]) }, () => any), oneColor: true };
+  }
   const found = text.match(/^\{(\w)\} or \{(\w)\}$/);
-  if (found) return { out: [[found[1], found[2]]] };
-  if (/^(\{\w\})+$/.test(text)) return { out: [...text.matchAll(/\{(\w)\}/g)].map(hit => [hit[1]]) };
+  if (found) {
+    return { out: [[found[1], found[2]]] };
+  }
+  if (/^(\{\w\})+$/.test(text)) {
+    return { out: [...text.matchAll(/\{(\w)\}/g)].map(hit => [hit[1]]) };
+  }
   return null;
 }
 
@@ -669,19 +720,33 @@ function parseManaOut(text: string): { out: string[][]; oneColor?: boolean } | n
 function manaUnit(line: string): ManaUnit | null {
   const found = line.match(/^((?:\{[^}]+\}|Sacrifice ~|Pay \d+ life|, )+): Add (.+)\.$/);
   const made = found && parseManaOut(found[2]);
-  if (!made || made.out.some(colors => colors.join() !== made.out[0].join())) return null;
+  if (!made || made.out.some(colors => colors.join() !== made.out[0].join())) {
+    return null;
+  }
   const unit: ManaUnit = { colors: made.out[0] };
   let tap = false;
   for (const part of found[1].split(', ')) {
-    if (part === '{T}') tap = true;
-    else if (part === 'Sacrifice ~') unit.sac = true;
-    else if (/^Pay \d+ life$/.test(part)) unit.life = +part.split(' ')[1];
-    else if (/^(\{[^}]+\})+$/.test(part) && !part.includes('{T}')) unit.cost = parseCost(part);
-    else return null;
+    if (part === '{T}') {
+      tap = true;
+    } else if (part === 'Sacrifice ~') {
+      unit.sac = true;
+    } else if (/^Pay \d+ life$/.test(part)) {
+      unit.life = +part.split(' ')[1];
+    } else if (/^(\{[^}]+\})+$/.test(part) && !part.includes('{T}')) {
+      unit.cost = parseCost(part);
+    } else {
+      return null;
+    }
   }
-  if (!tap || unit.cost?.x) return null;
-  if (made.out.length > 1) unit.amount = () => made.out.length;
-  if (made.oneColor) unit.oneColor = true;
+  if (!tap || unit.cost?.x) {
+    return null;
+  }
+  if (made.out.length > 1) {
+    unit.amount = () => made.out.length;
+  }
+  if (made.oneColor) {
+    unit.oneColor = true;
+  }
   return unit;
 }
 
@@ -787,7 +852,9 @@ export function script(text: string, name?: string): Mode | null {
   let xKey: string | undefined;
   const amountOf = (piece: string): any => (piece.toUpperCase() === 'X' ? (xKey ?? 'X') : num(piece));
   const statOf = (piece: string): any => {
-    if (!/X/.test(piece)) return +piece;
+    if (!/X/.test(piece)) {
+      return +piece;
+    }
     const sign = piece[0] === '-' ? '-' : '';
     return sign + (xKey ?? 'X');
   };
@@ -798,7 +865,9 @@ export function script(text: string, name?: string): Mode | null {
   if (found) {
     const then = script(found[9]);
     const sac = found[7] ? parseFilter(found[7]) : undefined;
-    if (!then || sac === null) return null;
+    if (!then || sac === null) {
+      return null;
+    }
     const cost = {
       mana: found[4] ? parseCost(found[4]) : undefined,
       exileGy: !!found[5],
@@ -826,13 +895,21 @@ export function script(text: string, name?: string): Mode | null {
   // "Create a 0/0 Fractal creature token. Put three +1/+1 counters on it.": "it" is the token, until a target follows.
   let madeAt = -1;
   const lastTarget = (): number | 'self' | 'made' => {
-    if (madeAt === mode.targets.length) return 'made';
+    if (madeAt === mode.targets.length) {
+      return 'made';
+    }
     return mode.targets.length ? mode.targets.length - 1 : 'self';
   };
   const who = (piece: string): number | 'self' | 'attached' | 'made' | null => {
-    if (piece === '~') return 'self';
-    if (/^(it|them)$/i.test(piece)) return lastTarget();
-    if (/^enchanted creature$/i.test(piece)) return 'attached';
+    if (piece === '~') {
+      return 'self';
+    }
+    if (/^(it|them)$/i.test(piece)) {
+      return lastTarget();
+    }
+    if (/^enchanted creature$/i.test(piece)) {
+      return 'attached';
+    }
     return addT(piece);
   };
   const kwsOf = (piece: string) => parseKws(piece)?.kws ?? null;
@@ -840,8 +917,12 @@ export function script(text: string, name?: string): Mode | null {
   const one = (piece: string): boolean => {
     let hit: RegExpMatchArray | null;
     const push = (effect: Effect | null) => {
-      if (effect) mode.effects.push(effect);
-      if (effect?.op === 'token') madeAt = mode.targets.length;
+      if (effect) {
+        mode.effects.push(effect);
+      }
+      if (effect?.op === 'token') {
+        madeAt = mode.targets.length;
+      }
       return !!effect;
     };
     const withT = (targetText: string, apply: (target: any) => Effect | null) => {
@@ -850,14 +931,18 @@ export function script(text: string, name?: string): Mode | null {
     };
 
     hit = piece.match(/^untap (it|~)$/i);
-    if (hit) return withT(hit[1], target => ({ op: 'untap', t: target }));
+    if (hit) {
+      return withT(hit[1], target => ({ op: 'untap', t: target }));
+    }
     hit = piece.match(/^untap all (.+?)s you control$/i);
     if (hit && parseFilter(hit[1])) {
       return push({ op: 'untap', filter: { ...parseFilter(hit[1])!, ctrl: 'you' } });
     }
     // Copies of spells. The copy's controller is always offered new targets, which costs nothing when the card
     // does not allow them, since they may send the same ones.
-    if (/^you may choose new targets for the cop(y|ies)$/i.test(piece)) return mode.effects.at(-1)?.op === 'copySpell';
+    if (/^you may choose new targets for the cop(y|ies)$/i.test(piece)) {
+      return mode.effects.at(-1)?.op === 'copySpell';
+    }
     if (/^copy (it|that spell|this spell)(,? and you may choose new targets for the copy)?$/i.test(piece)) {
       return push({ op: 'copySpell' });
     }
@@ -870,7 +955,9 @@ export function script(text: string, name?: string): Mode | null {
       return push({ op: 'copySpell', t: mode.targets.length - 1 });
     }
     hit = piece.match(/^empower Jace (\d+|X)$/i);
-    if (hit) return push({ op: 'empower', n: amountOf(hit[1]) });
+    if (hit) {
+      return push({ op: 'empower', n: amountOf(hit[1]) });
+    }
     hit = piece.match(new RegExp(`^exile ${TARGET} until ~ leaves the battlefield$`, 'i'));
     if (hit) {
       return withT(hit[1], target => ({ op: 'exileUntil', t: target }));
@@ -959,8 +1046,12 @@ export function script(text: string, name?: string): Mode | null {
     );
     if (hit) {
       const kws = hit[5] ? kwsOf(hit[5]) : [];
-      if (!kws) return false;
-      if (hit[6]) kws.push("can't be blocked");
+      if (!kws) {
+        return false;
+      }
+      if (hit[6]) {
+        kws.push("can't be blocked");
+      }
       return withT(hit[1], target => ({ op: 'pump', t: target, p: statOf(hit![3]), tt: statOf(hit![4]), kws }));
     }
     hit = piece.match(new RegExp(`^(${TARGET}|~|it|enchanted creature) gains (.+?) until end of turn$`, 'i'));
@@ -1013,23 +1104,33 @@ export function script(text: string, name?: string): Mode | null {
         filter: { ...parseFilter(hit[4])!, other: !!hit[3] },
       });
     }
-    if (/^sacrifice ~$/i.test(piece)) return push({ op: 'sacSelf' });
+    if (/^sacrifice ~$/i.test(piece)) {
+      return push({ op: 'sacSelf' });
+    }
     hit = piece.match(/^(?:you )?draws? (\w+) cards?$/i);
-    if (hit) return push({ op: 'draw', n: amountOf(hit[1]) });
+    if (hit) {
+      return push({ op: 'draw', n: amountOf(hit[1]) });
+    }
     hit = piece.match(/^target (player|opponent) draws (\w+) cards?$/i);
     if (hit) {
       return withT(`target ${hit[1]}`, target => ({ op: 'draw', n: num(hit![2]), t: target }));
     }
     hit = piece.match(/^(?:you )?discard (\w+) cards?$/i);
-    if (hit) return push({ op: 'discard', n: num(hit[1]) });
+    if (hit) {
+      return push({ op: 'discard', n: num(hit[1]) });
+    }
     hit = piece.match(/^each opponent discards (\w+) cards?$/i);
     if (hit) {
       return push({ op: 'discard', n: num(hit[1]), each: 'opp' });
     }
     hit = piece.match(/^(?:you )?gain (\d+|X) life$/i);
-    if (hit) return push({ op: 'life', n: amountOf(hit[1]) });
+    if (hit) {
+      return push({ op: 'life', n: amountOf(hit[1]) });
+    }
     hit = piece.match(/^(?:you )?lose (\d+) life$/i);
-    if (hit) return push({ op: 'life', n: -Number(hit[1]) });
+    if (hit) {
+      return push({ op: 'life', n: -Number(hit[1]) });
+    }
     hit = piece.match(/^each (opponent|player) loses (\d+) life$/i);
     if (hit) {
       return push({ op: 'life', n: -Number(hit[2]), each: hit[1] === 'player' ? 'all' : 'opp' });
@@ -1046,7 +1147,9 @@ export function script(text: string, name?: string): Mode | null {
       const theirs = !!hit[1];
       hit = hit.slice(1) as RegExpMatchArray;
       const kws = hit[9] ? kwsOf(hit[9]) : [];
-      if (!kws) return false;
+      if (!kws) {
+        return false;
+      }
       const subtypes = hit[6].trim().split(' ');
       return push({
         op: 'token',
@@ -1065,7 +1168,9 @@ export function script(text: string, name?: string): Mode | null {
       });
     }
     hit = piece.match(/^create a (Treasure|Food) token$/i);
-    if (hit) return push({ op: 'token', n: 1, token: hit[1] });
+    if (hit) {
+      return push({ op: 'token', n: 1, token: hit[1] });
+    }
     hit = piece.match(/^investigate( twice)?$/i);
     if (hit) {
       return push({ op: 'token', n: hit[1] ? 2 : 1, token: 'Clue' });
@@ -1076,18 +1181,27 @@ export function script(text: string, name?: string): Mode | null {
       return push({ op: 'token', n: 1, token: 'New Planet', tapped: true });
     }
     hit = piece.match(/^surveil (\d+)$/i);
-    if (hit) return push({ op: 'surveil', n: +hit[1] });
+    if (hit) {
+      return push({ op: 'surveil', n: +hit[1] });
+    }
     hit = piece.match(/^mill (\w+) cards?$/i);
-    if (hit) return push({ op: 'mill', n: num(hit[1]) });
+    if (hit) {
+      return push({ op: 'mill', n: num(hit[1]) });
+    }
     hit = piece.match(
       /^counter target (noncreature |(?:white|blue|black|red|green) or (?:white|blue|black|red|green) )?spell(?: with mana value (\d+) or less)?(?: unless its controller pays \{(\d+)\})?$/i,
     );
     if (hit) {
       const word = hit[1]?.trim();
       const spellFilter: Filter = {};
-      if (hit[2]) spellFilter.mvLE = +hit[2];
-      if (word === 'noncreature') spellFilter.not = ['creature'];
-      else if (word) spellFilter.colors = word.split(' or ').map(color => COLORS[color]);
+      if (hit[2]) {
+        spellFilter.mvLE = +hit[2];
+      }
+      if (word === 'noncreature') {
+        spellFilter.not = ['creature'];
+      } else if (word) {
+        spellFilter.colors = word.split(' or ').map(color => COLORS[color]);
+      }
       mode.targets.push({ zone: 'stack', filter: spellFilter });
       return push({ op: 'counter', t: mode.targets.length - 1, unless: hit[3] ? +hit[3] : undefined });
     }
@@ -1152,7 +1266,9 @@ export function script(text: string, name?: string): Mode | null {
     if (/^return the exiled card to the battlefield under its owner's control$/i.test(piece)) {
       return push({ op: 'returnHeld' });
     }
-    if (/^exile a card from your hand$/i.test(piece)) return push({ op: 'exileFromHand' });
+    if (/^exile a card from your hand$/i.test(piece)) {
+      return push({ op: 'exileFromHand' });
+    }
     hit = piece.match(
       /^return target ([\w ]+?) card( with mana value \d+ or less)? from your graveyard to the battlefield( tapped)?( with an additional \+1\/\+1 counter on it)?$/i,
     );
@@ -1175,9 +1291,13 @@ export function script(text: string, name?: string): Mode | null {
     if (hit) {
       return withT(hit[2], target => ({ op: hit![1].toLowerCase(), t: target }));
     }
-    if (/^rummage$/.test(piece)) return push({ op: 'rummage' });
+    if (/^rummage$/.test(piece)) {
+      return push({ op: 'rummage' });
+    }
     hit = piece.match(new RegExp(`^transform (~|it|${TARGET})$`, 'i'));
-    if (hit) return withT(hit[1], target => ({ op: 'transform', t: target }));
+    if (hit) {
+      return withT(hit[1], target => ({ op: 'transform', t: target }));
+    }
     hit = piece.match(
       /^return (?:it|~|this card) (?:to the battlefield )?(tapped and )?transformed under (its owner's|your) control(?: with (\w+) (\w+) counters? on it)?$/i,
     );
@@ -1218,16 +1338,24 @@ export function script(text: string, name?: string): Mode | null {
       .replace('; The owners', '. The owners')
       .replace(/\.$/, '')
       .replace(/^then /i, '');
-    if (!piece) continue;
+    if (!piece) {
+      continue;
+    }
     const words = piece.match(/^(.*?),? where X is (.+)$/i);
     if (words) {
       xKey = X_KEYS.find(([pattern]) => pattern.test(words[2]))?.[1];
-      if (!xKey) return null;
+      if (!xKey) {
+        return null;
+      }
       [, piece] = words;
     }
-    if (one(piece)) continue;
+    if (one(piece)) {
+      continue;
+    }
     const parts = piece.split(' and ');
-    if (parts.length !== 2 || !one(parts[0]) || !one(parts[1])) return null;
+    if (parts.length !== 2 || !one(parts[0]) || !one(parts[1])) {
+      return null;
+    }
   }
   if (tail) {
     if (!tail.reflex && tail.after.targets.length) {
@@ -1270,7 +1398,9 @@ function wardCost(text: string): CardDef['wardAlt'] | null {
           playerIndex,
           `Pay ${text.replace(/^P/, 'p')} for ward? If you don't, your spell or ability is countered.`,
           () => {
-            if (plan) game.pay(playerIndex, plan);
+            if (plan) {
+              game.pay(playerIndex, plan);
+            }
             game.payLife(playerIndex, life);
           },
           counter,
@@ -1500,7 +1630,9 @@ function compileActivated(line: string, modes?: Mode[]): Activated | null {
   const found = line.match(
     /^((?:\{[^}]+\}|Sacrifice (?:~|another [^:,]+|an? [^:,]+)|Discard an? (?:legendary )?card|Exile ~|, )+|\[?[+−-]?(?:\d+|X)\]?): (.+)$/,
   );
-  if (!found) return null;
+  if (!found) {
+    return null;
+  }
   let body = found[2];
   const ability: Activated = { cost: {}, modes: [], text: line };
   const loyal = found[1].match(/^\[?([+−-]?)(\d+|X)\]?$/);
@@ -1511,16 +1643,25 @@ function compileActivated(line: string, modes?: Mode[]): Activated | null {
   if (/ Activate only as a sorcery and only once each turn\.$/.test(body)) {
     ability.once = true;
     ability.sorcery = true;
-  } else if (/ Activate only as a sorcery\.$/.test(body)) ability.sorcery = true;
-  else if (/ Activate only once each turn\.$/.test(body)) ability.once = true;
+  } else if (/ Activate only as a sorcery\.$/.test(body)) {
+    ability.sorcery = true;
+  } else if (/ Activate only once each turn\.$/.test(body)) {
+    ability.once = true;
+  }
   body = body.replace(/ Activate only (as a sorcery|once each turn|as a sorcery and only once each turn)\.$/, '');
-  if (/ Activate only /.test(body)) return null;
+  if (/ Activate only /.test(body)) {
+    return null;
+  }
   for (const part of found[1] ? found[1].split(', ') : []) {
     const x = part.match(/^(Discard an? (legendary )?card|Sacrifice (another|an?) (.+)|Exile ~)$/);
     if (x && part !== 'Sacrifice ~') {
       const filter = x[4] ? parseFilter(x[4]) : undefined;
-      if (filter === null) return null;
-      if (filter && x[3] === 'another') filter.other = true;
+      if (filter === null) {
+        return null;
+      }
+      if (filter && x[3] === 'another') {
+        filter.other = true;
+      }
       const hand = (game: any, playerIndex: number) =>
         game.players[playerIndex].hand.filter((card: any) => !x[2] || def(card.name).legendary);
       const perms = (game: any, permanent: any, playerIndex: number) =>
@@ -1560,14 +1701,23 @@ function compileActivated(line: string, modes?: Mode[]): Activated | null {
       }
       continue;
     }
-    if (part === '{T}') ability.cost.tap = true;
-    else if (part === 'Sacrifice ~') ability.cost.sac = true;
-    else if (/^(\{[^}]+\})+$/.test(part) && !part.includes('{T}')) ability.cost.mana = parseCost(part);
-    else return null;
+    if (part === '{T}') {
+      ability.cost.tap = true;
+    } else if (part === 'Sacrifice ~') {
+      ability.cost.sac = true;
+    } else if (/^(\{[^}]+\})+$/.test(part) && !part.includes('{T}')) {
+      ability.cost.mana = parseCost(part);
+    } else {
+      return null;
+    }
   }
-  if (ability.cost.mana?.x) return null;
+  if (ability.cost.mana?.x) {
+    return null;
+  }
   const mode = modes ? null : script(body);
-  if (!modes && !mode) return null;
+  if (!modes && !mode) {
+    return null;
+  }
   ability.modes = modes ?? [mode!];
   // CR 605.1a: an ability that only adds mana, has no target and is not a loyalty ability is a mana ability.
   if (
@@ -1709,7 +1859,9 @@ export function craft(text: string, mana: Cost, using: string | CraftWith): Acti
       const other = game.perm(id);
       if (other) {
         game.leave(other, 'exile');
-        if (!other.token) paid.materials.push(other.card);
+        if (!other.token) {
+          paid.materials.push(other.card);
+        }
         game.emit('craftExiled', { perm: other, player: playerIndex }, other);
       } else {
         const card = game.gyCard(id);
@@ -1821,12 +1973,18 @@ function compile(rawCard: any): CardDef {
     cardDef.supported = false;
     cardDef.unsupported = cardDef.unsupported ? `${cardDef.unsupported} | ${why}` : why;
   };
-  if (!['normal', 'saga', 'prepare'].includes(raw.layout)) fail(`layout ${raw.layout}`);
-  if (raw.loyalty) cardDef.loyalty = +raw.loyalty;
+  if (!['normal', 'saga', 'prepare'].includes(raw.layout)) {
+    fail(`layout ${raw.layout}`);
+  }
+  if (raw.loyalty) {
+    cardDef.loyalty = +raw.loyalty;
+  }
   if (faces) {
     const face = faces[1];
     const mode = script(face.oracle_text.replace(/\s*\([^)]*\)/g, '').replaceAll(face.name, '~'));
-    if (!mode) fail(`prepared spell: ${face.oracle_text}`);
+    if (!mode) {
+      fail(`prepared spell: ${face.oracle_text}`);
+    }
     cardDef.prep = {
       name: face.name,
       manaCost: face.mana_cost,
@@ -1848,7 +2006,11 @@ function compile(rawCard: any): CardDef {
       image: raw.image,
     };
   }
-  for (const sub of cardDef.subtypes) if (BASICS[sub]) cardDef.mana.push({ colors: [BASICS[sub]] });
+  for (const sub of cardDef.subtypes) {
+    if (BASICS[sub]) {
+      cardDef.mana.push({ colors: [BASICS[sub]] });
+    }
+  }
 
   let text = (raw.oracle_text ?? '')
     .replace(/\s*\([^)]*\)/g, '')
@@ -1943,7 +2105,9 @@ function compile(rawCard: any): CardDef {
         }
         modes.push(mode);
       }
-      if (!modes) continue;
+      if (!modes) {
+        continue;
+      }
       line = line.replace(/choose one —$/i, '').trim();
     }
     const body = (rest: string): Mode[] | null => modes ?? (script(rest) ? [script(rest)!] : null);
@@ -1954,8 +2118,11 @@ function compile(rawCard: any): CardDef {
       const chapters = found[1].split(', ').map(rarity => ['I', 'II', 'III', 'IV', 'V'].indexOf(rarity) + 1);
       cardDef.saga = Math.max(cardDef.saga ?? 0, ...chapters);
       const built = body(found[2]);
-      if (built) cardDef.triggers.push({ on: 'chapter', chapters, modes: built });
-      else fail(line);
+      if (built) {
+        cardDef.triggers.push({ on: 'chapter', chapters, modes: built });
+      } else {
+        fail(line);
+      }
       continue;
     }
     // A Class gains its next level as a sorcery (CR 716.2), and an ability may trigger as it reaches a level.
@@ -1995,7 +2162,9 @@ function compile(rawCard: any): CardDef {
     const keyword = parseKws(line);
     if (keyword && !modes) {
       cardDef.keywords.push(...keyword.kws);
-      if (keyword.ward) cardDef.ward = keyword.ward;
+      if (keyword.ward) {
+        cardDef.ward = keyword.ward;
+      }
       continue;
     }
     found = line.match(/^(\d+)\+ \| (.+)$/);
@@ -2011,7 +2180,9 @@ function compile(rawCard: any): CardDef {
       cardDef.entersTapped = true;
       continue;
     }
-    if (/^~ enters prepared\.$/.test(line)) continue;
+    if (/^~ enters prepared\.$/.test(line)) {
+      continue;
+    }
     found =
       line.match(new RegExp(`^(?:Threshold — )?()~ (?:gets ${STATS})?(?: and )?(?:has (.+?))? as long as (.+)\\.$`)) ??
       line.match(/^(As long as) (.+?), ~ ()()has (.+)\.$/);
@@ -2112,8 +2283,11 @@ function compile(rawCard: any): CardDef {
     const named = found && raw.oracle_text.match(/"[^"]*"/g)?.some((quote: string) => quote.includes(self));
     const quoted = found && !named && late.quoted(found[2]);
     if (found && (quoted || script(found[3]))) {
-      if (quoted) cardDef.attach = { p: 0, t: 0, kws: [], gains: [quoted] };
-      else cardDef.triggers.push({ on: 'equippedAttacks', modes: [script(found[3])!] });
+      if (quoted) {
+        cardDef.attach = { p: 0, t: 0, kws: [], gains: [quoted] };
+      } else {
+        cardDef.triggers.push({ on: 'equippedAttacks', modes: [script(found[3])!] });
+      }
       lines[i] = `${found[1]}.`;
       i -= 1;
       continue;
@@ -2188,9 +2362,13 @@ function compile(rawCard: any): CardDef {
           ];
         }
         ability.text = line;
-        if (found[2].startsWith('Exile')) ability.cost.card = 'exile';
-        else if (found[2]) ability.cost.card = 'discard';
-        else ability.cost.card = undefined;
+        if (found[2].startsWith('Exile')) {
+          ability.cost.card = 'exile';
+        } else if (found[2]) {
+          ability.cost.card = 'discard';
+        } else {
+          ability.cost.card = undefined;
+        }
         (cardDef.zoneAbs ??= []).push({ zone: found[2].startsWith('Discard') ? 'hand' : 'graveyard', ab: ability });
         continue;
       }
@@ -2236,8 +2414,11 @@ function compile(rawCard: any): CardDef {
       // Plain cycling searches for nothing, "Islandcycling" for any card of that type, basic or not, and basic
       // landcycling for any basic land (see the search op).
       let search: string | undefined = 'basic';
-      if (found[2]) search = found[2][0].toUpperCase() + found[2].slice(1);
-      else if (found[1].toLowerCase() === 'cycling') search = undefined;
+      if (found[2]) {
+        search = found[2][0].toUpperCase() + found[2].slice(1);
+      } else if (found[1].toLowerCase() === 'cycling') {
+        search = undefined;
+      }
       cardDef.cycling = { cost: parseCost(found[3]), search };
       continue;
     }
@@ -2264,8 +2445,12 @@ function compile(rawCard: any): CardDef {
     const fixed = FIXED.find(([pattern]) => pattern.test(line));
     if (fixed) {
       cardDef.keywords.push(...(fixed[1].kws ?? []));
-      if (fixed[1].flag) (cardDef.flags ??= []).push(fixed[1].flag);
-      if (fixed[1].gyInstead) cardDef.gyInstead = fixed[1].gyInstead;
+      if (fixed[1].flag) {
+        (cardDef.flags ??= []).push(fixed[1].flag);
+      }
+      if (fixed[1].gyInstead) {
+        cardDef.gyInstead = fixed[1].gyInstead;
+      }
       continue;
     }
     // "Can't be blocked by Walls", "by creatures with power 2 or greater".
@@ -2366,7 +2551,9 @@ function compile(rawCard: any): CardDef {
         rest.match(
           /^if (?:you (didn't )?cast (?:it|him|her|them|~)|(?:it|he|she|~) (was|wasn't) cast)(?: from (your hand|your graveyard|a graveyard|exile))?, /i,
         );
-      if (how) rest = rest.slice(how[0].length);
+      if (how) {
+        rest = rest.slice(how[0].length);
+      }
       const cast: When | undefined = how
         ? (_game, permanent, event) => {
             const zone = how[3]?.split(' ').pop();
@@ -2395,9 +2582,13 @@ function compile(rawCard: any): CardDef {
       // A spell's paragraphs are one set of instructions, carried out in order.
       const whole = spell ? `${spell} ${line}` : line;
       let built: Mode[] | null | undefined;
-      if (cardDef.modes) built = modes || cardDef.modes.length > 1 ? null : body(whole);
-      else if (line) built = body(line);
-      else built = modes;
+      if (cardDef.modes) {
+        built = modes || cardDef.modes.length > 1 ? null : body(whole);
+      } else if (line) {
+        built = body(line);
+      } else {
+        built = modes;
+      }
       if (built) {
         cardDef.modes = built;
         spell = whole;
@@ -2407,11 +2598,17 @@ function compile(rawCard: any): CardDef {
     fail(line || 'modal');
   }
   // Each instance of prowess triggers on its own (CR 702.108b).
-  for (const keyword of cardDef.keywords) if (keyword === 'prowess') cardDef.triggers.push(prowess());
+  for (const keyword of cardDef.keywords) {
+    if (keyword === 'prowess') {
+      cardDef.triggers.push(prowess());
+    }
+  }
   if ((cardDef.types.includes('instant') || cardDef.types.includes('sorcery')) && !cardDef.modes) {
     fail('no spell effect');
   }
-  if (cardDef.subtypes.includes('Aura') && !cardDef.enchant) fail('aura without enchant');
+  if (cardDef.subtypes.includes('Aura') && !cardDef.enchant) {
+    fail('aura without enchant');
+  }
   return cardDef;
 }
 
@@ -2436,7 +2633,9 @@ function faceDef(raw: any, face: any, extra: any = {}): CardDef {
 function allOf(main: CardDef, ...parts: CardDef[]) {
   const whys = [main, ...parts].flatMap(cardDef => cardDef.unsupported?.split(' | ') ?? []);
   main.supported = !whys.length;
-  if (whys.length) main.unsupported = [...new Set(whys)].join(' | ');
+  if (whys.length) {
+    main.unsupported = [...new Set(whys)].join(' | ');
+  }
   return main;
 }
 const listed = (faces: any[]) =>
@@ -2450,8 +2649,12 @@ function compileTwoFaced(raw: any): CardDef {
   main.name = raw.name;
   // CR 712.8d: the back of a transforming card has the mana value of its front.
   TOKENS[other.name] = faceDef(raw, other, raw.layout === 'transform' && { cmc: raw.cmc });
-  if (raw.layout !== 'transform') main.faces = [other.name];
-  if (raw.layout !== 'adventure') main.back = other.name;
+  if (raw.layout !== 'transform') {
+    main.faces = [other.name];
+  }
+  if (raw.layout !== 'adventure') {
+    main.back = other.name;
+  }
   return allOf(main, TOKENS[other.name]);
 }
 
@@ -2487,7 +2690,9 @@ function compileSplit(raw: any): CardDef {
     faces: halves.map(half => half.name),
     h: { castable: () => `${raw.name} is cast as one of its halves: send "face" with the name of the half.` },
   };
-  if (!room) return allOf(main, ...halves);
+  if (!room) {
+    return allOf(main, ...halves);
+  }
   const [left, right] = sides;
   const open = faceDef(raw, {
     ...left,
@@ -2511,7 +2716,9 @@ function compileClass(raw: any): CardDef {
     const kept = lines.filter((_line, i) => i <= end && !ups.slice(0, n).includes(i));
     const cardDef = compile({ ...raw, layout: 'normal', oracle_text: kept.join('\n'), text: raw.oracle_text });
     cardDef.level = n + 1;
-    if (n) TOKENS[`${raw.name} (level ${n + 1})`] = cardDef;
+    if (n) {
+      TOKENS[`${raw.name} (level ${n + 1})`] = cardDef;
+    }
     return cardDef;
   });
   return allOf(levels[0], ...levels.slice(1));
@@ -2557,7 +2764,9 @@ function addCard(file: string, raw: any) {
   // a real card (fra's Ajani's Pridemate) does not keep that card out of the game.
   // ponytail: a card's name means one definition, so that token is then made as the card, with its mana value of 2
   // where the token's is 0; give TOKENS their own key space if a token's mana value ever matters.
-  if (CARDS[raw.name] || (TOKENS[raw.name] && !TOKENS[raw.name].token)) return;
+  if (CARDS[raw.name] || (TOKENS[raw.name] && !TOKENS[raw.name].token)) {
+    return;
+  }
   const cardDef = (LAYOUTS[raw.layout] ?? compile)(raw);
   if (isMeldBack(raw)) {
     cardDef.set = file === 'standard' ? raw.set : file;
@@ -2569,7 +2778,9 @@ function addCard(file: string, raw: any) {
   SET_NAMES[set] ??= raw.set_name;
   CARDS[cardDef.name] = cardDef;
   // A card with several faces keeps the pattern matcher's reading, because the parse tree is of one face's text.
-  if (cardDef.basic || LAYOUTS[raw.layout]) return;
+  if (cardDef.basic || LAYOUTS[raw.layout]) {
+    return;
+  }
   const translated = translate(cardDef, { script, parseCost });
   // The comparison below cannot see functions, so a card whose regex result carries one keeps the regex result.
   const coded = cardDef.triggers.some(x => x.when) || cardDef.activated.some(x => x.cost.extra || x.only);
@@ -2587,7 +2798,9 @@ function addCard(file: string, raw: any) {
   TREE_FORM[cardDef.name] = form(translated);
   cardDef.triggers = translated.triggers;
   cardDef.activated = translated.activated;
-  if (cardDef.modes) cardDef.modes = translated.spell;
+  if (cardDef.modes) {
+    cardDef.modes = translated.spell;
+  }
 }
 // Subtypes a creature card can carry that are not creature types.
 const OTHER_SUBTYPES = ['Equipment', 'Vehicle', 'Food', 'Treasure', 'Clue', 'Blood', 'Saga', 'Spacecraft', 'Aura'];
@@ -2598,8 +2811,14 @@ function changelings() {
   const all = [...Object.values(CARDS), ...Object.values(TOKENS)];
   const kinds = new Set<string>();
   for (const cardDef of all) {
-    if (!cardDef.types.includes('creature') || cardDef.keywords.includes('changeling')) continue;
-    for (const sub of cardDef.subtypes) if (!OTHER_SUBTYPES.includes(sub) && !BASICS[sub]) kinds.add(sub);
+    if (!cardDef.types.includes('creature') || cardDef.keywords.includes('changeling')) {
+      continue;
+    }
+    for (const sub of cardDef.subtypes) {
+      if (!OTHER_SUBTYPES.includes(sub) && !BASICS[sub]) {
+        kinds.add(sub);
+      }
+    }
   }
   for (const cardDef of all) {
     if (cardDef.keywords.includes('changeling')) {
@@ -2618,7 +2837,9 @@ export function quotedDef(text: string): string | undefined {
     // A quoted ability that ends a sentence of its own comes without its full stop.
     const oracle = /[.!]$/.test(text) ? text : `${text}.`;
     const cardDef = compile({ name, layout: 'normal', type_line: 'Creature', oracle_text: oracle, colors: [], cmc: 0 });
-    if (!cardDef.supported) return undefined;
+    if (!cardDef.supported) {
+      return undefined;
+    }
     TOKENS[name] = cardDef;
   }
   return name;
@@ -2644,8 +2865,12 @@ const TOKEN_DATA: Record<string, Exclude<TokenData, string>> = {};
 // with tokenName; and only one whose text the compiler reads in full.
 function dataToken(name: string): CardDef | undefined {
   const data = TOKEN_DATA[name];
-  if (!data?.type_line || data.ambiguous || data.power != null) return undefined;
-  if (!/^Token /.test(data.type_line) || data.type_line.includes('//')) return undefined;
+  if (!data?.type_line || data.ambiguous || data.power != null) {
+    return undefined;
+  }
+  if (!/^Token /.test(data.type_line) || data.type_line.includes('//')) {
+    return undefined;
+  }
   const cardDef = compile({
     name,
     layout: 'normal',
@@ -2657,7 +2882,9 @@ function dataToken(name: string): CardDef | undefined {
     rarity: 'token',
     image: data.image,
   });
-  if (!cardDef.supported || cardDef.types.includes('creature')) return undefined;
+  if (!cardDef.supported || cardDef.types.includes('creature')) {
+    return undefined;
+  }
   TOKENS[name] = { ...cardDef, token: true };
   return TOKENS[name];
 }
@@ -2666,8 +2893,12 @@ late.quoted = quotedDef;
 export function addCards(file: string, data: { cards: any[]; tokens: Record<string, TokenData> }) {
   for (const [name, token] of Object.entries(data.tokens)) {
     const image = typeof token === 'string' ? token : token.image;
-    if (image) TOKEN_IMAGES[name] = image;
-    if (typeof token !== 'string') TOKEN_DATA[name] = token;
+    if (image) {
+      TOKEN_IMAGES[name] = image;
+    }
+    if (typeof token !== 'string') {
+      TOKEN_DATA[name] = token;
+    }
   }
   for (const token of Object.values(TOKENS)) token.image = TOKEN_IMAGES[token.name] ?? token.image;
   const typeLines = [...data.cards.flatMap(raw => [raw, ...(raw.card_faces ?? [])]), ...Object.values(TOKEN_DATA)];

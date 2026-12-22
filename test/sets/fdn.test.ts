@@ -681,7 +681,9 @@ test('Faebloom Trick makes two Faeries and then taps, also after a question abou
   for (const replaced of [false, true]) {
     const game = newGame('Island');
     lands(game, 0, 'Island', 3);
-    if (replaced) put(game, 0, 'Moonlit Meditation', { attachTo: put(game, 0, 'Armasaur Guide').id });
+    if (replaced) {
+      put(game, 0, 'Moonlit Meditation', { attachTo: put(game, 0, 'Armasaur Guide').id });
+    }
     const theirs = put(game, 1, 'Armasaur Guide');
     ok(game, 0, { type: 'cast', card: hand(game, 0, 'Faebloom Trick').id });
     if (replaced) {
@@ -710,7 +712,9 @@ test('Crypt Feaster asks for threshold again as its attack trigger resolves', ()
     until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
     ok(game, 0, { type: 'declare_attackers', attackers: [feaster.id] });
     until(game, x => x.stack.length > 0, 'the attack trigger on the stack');
-    if (emptied) game.players[0].graveyard.length = 0;
+    if (emptied) {
+      game.players[0].graveyard.length = 0;
+    }
     until(game, x => !x.stack.length, 'the attack trigger to resolve');
     assert.equal(game.power(feaster), emptied ? 3 : 5);
   }
@@ -895,7 +899,9 @@ test('Nessian Hornbeetle asks again for a big creature as its combat trigger res
     const beetle = put(game, 0, 'Nessian Hornbeetle');
     const dragon = put(game, 0, 'Ancestor Dragon');
     until(game, x => x.stack.length > 0, 'the combat trigger on the stack');
-    if (gone) game.destroy(dragon);
+    if (gone) {
+      game.destroy(dragon);
+    }
     until(game, x => !x.stack.length, 'the combat trigger to resolve');
     assert.equal(beetle.counters['+1/+1'] ?? 0, gone ? 0 : 1);
   }
@@ -907,7 +913,9 @@ test('Surrak asks again for total power 8 as its combat trigger resolves', () =>
     const surrak = put(game, 0, 'Surrak, the Hunt Caller');
     const rhino = put(game, 0, 'Gnarlback Rhino');
     chooseTargets(game, [rhino.id]);
-    if (gone) game.destroy(surrak);
+    if (gone) {
+      game.destroy(surrak);
+    }
     until(game, x => !x.stack.length, 'the combat trigger to resolve');
     assert.equal(game.kws(rhino).has('haste'), !gone);
   }
