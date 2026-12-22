@@ -28,12 +28,14 @@ import type { SetPlugin } from '../sets.ts';
 import {
   ability,
   after,
+  attacked,
   battlefield,
   blankAura,
   boost,
   both,
   bullets,
   type Ctx,
+  cardsDrawn,
   clean,
   createNamed,
   creatures,
@@ -77,6 +79,7 @@ import {
   searchRevealed,
   singleTarget,
   spell,
+  spellsCast,
   sub,
   tapN,
   targetPerms,
@@ -448,7 +451,7 @@ function finishCards() {
       cardDef,
       'cast',
       makeMode(row(cardDef, 'second spell'), [battlefield('other nonland permanent', { optional: true })], AIR()),
-      (game, self, event) => event.player === self.ctrl && game.players[self.ctrl].stats.spells === 2,
+      (game, self, event) => event.player === self.ctrl && spellsCast(game, self.ctrl) === 2,
     ),
   );
   defineCard('The Legend of Yangchen // Avatar Yangchen', cardDef => {
@@ -760,57 +763,13 @@ function finishCards() {
 
   // ------------------------------------------------------------------ more shared pieces
 
-  // The names of the cards a player has cast this turn, read from this turn's log, which has a line for every
-  // spell cast however it was cast.
-  const castNames = (game: G, playerIndex: number): string[] => {
-    const start = `${game.pname(playerIndex)} casts `;
-    const known = new Set<string>();
-    for (const player of game.players) {
-      for (const zone of ['hand', 'graveyard', 'exile', 'library']) {
-        for (const card of player[zone]) {
-          known.add(card.name);
-        }
-      }
-    }
-    for (const item of game.stack) {
-      if (item.card) {
-        known.add(item.card.name);
-      }
-    }
-    for (const permanent of game.battlefield) {
-      known.add(permanent.card.name);
-    }
-    const out: string[] = [];
-    for (let i = game.log.length - 1; i >= 0 && game.log[i].turn === game.turn; i -= 1) {
-      const text: string = game.log[i].text ?? '';
-      if (game.log[i].kind === 'event' && text.startsWith(start)) {
-        const found = [...known]
-          .filter(name => text.startsWith(start + name))
-          .sort((first, second) => second.length - first.length)[0];
-        if (found) {
-          out.push(found);
-        }
-      }
-    }
-    return out;
-  };
-  const attacked = (game: G, playerIndex: number) => {
-    const start = `${game.pname(playerIndex)} attacks with `;
-    for (let i = game.log.length - 1; i >= 0 && game.log[i].turn === game.turn; i -= 1) {
-      const text: string = game.log[i].text ?? '';
-      if (game.log[i].kind === 'event' && text.startsWith(start) && !text.endsWith('with nothing.')) {
-        return true;
-      }
-    }
-    return false;
-  };
-  const drewTwo = (game: G, playerIndex: number) => (game.players[playerIndex].stats.drawn ?? 0) >= 2;
+  const drewTwo = (game: G, playerIndex: number) => cardsDrawn(game, playerIndex) >= 2;
   const secondDraw = (cardDef: CardDef, mode: Mode) =>
     whenYou(
       cardDef,
       'draw',
       mode,
-      (game, held, event) => event.player === held.ctrl && game.players[held.ctrl].stats.drawn === 2,
+      (game, held, event) => event.player === held.ctrl && cardsDrawn(game, held.ctrl) === 2,
     );
   // A reflexive trigger ("when you do, ..."): it goes on the stack, and takes its targets, once the effect that
   // set it up is done.
@@ -912,7 +871,7 @@ function finishCards() {
       playerIndex === source.ctrl &&
       game.active === playerIndex &&
       fits(spellDef) &&
-      !castNames(game, playerIndex).some(name => fits(def(name)))
+      !spellsCast(game, playerIndex, fits)
         ? -1
         : 0;
     whenYou(
@@ -1152,7 +1111,7 @@ function finishCards() {
       cardDef,
       'draw',
       makeMode(row(cardDef, 'second card'), [], { op: 'draw', n: 2 }),
-      (game, source, event) => event.player !== source.ctrl && game.players[event.player].stats.drawn === 2,
+      (game, source, event) => event.player !== source.ctrl && cardsDrawn(game, event.player) === 2,
     );
   });
   defineCard('Wan Shi Tong, Librarian', cardDef => {
@@ -4075,7 +4034,7 @@ function finishCards() {
           }),
         ),
       }),
-      (game, held, event) => event.player === held.ctrl && game.players[held.ctrl].stats.drawn === 2,
+      (game, held, event) => event.player === held.ctrl && cardsDrawn(game, held.ctrl) === 2,
     );
   });
   defineCard('Serpent of the Pass', cardDef => {

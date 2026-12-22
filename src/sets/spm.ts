@@ -16,9 +16,11 @@ import {
   boost,
   both,
   type Ctx,
+  cardsDrawn,
   clean,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   dig,
   drawUpTo,
@@ -313,7 +315,7 @@ function finishCards() {
   );
   defineCard('Lady Octopus, Inspired Inventor', cardDef => {
     trig(cardDef, 'draw', makeMode(lineOf(cardDef, 0), [], { op: 'counters', t: 'self', kind: 'ingenuity', n: 1 }), {
-      when: (game, self, event) => event.player === self.ctrl && game.players[self.ctrl].stats.drawn <= 2,
+      when: (game, self, event) => event.player === self.ctrl && cardsDrawn(game, self.ctrl) <= 2,
     });
     ability(
       cardDef,
@@ -702,7 +704,7 @@ function finishCards() {
         [battlefield('creature you control')],
         fn((game, ctx) => connive(game, game.perm(ctx.targets[0]))),
       ),
-      { when: (game, self, event) => event.player === self.ctrl && !!game.players[self.ctrl].stats.died },
+      { when: (game, self, event) => event.player === self.ctrl && !!creaturesDied(game) },
     ),
   );
   defineCard('The Soul Stone', cardDef => {

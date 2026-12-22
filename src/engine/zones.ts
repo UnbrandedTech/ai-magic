@@ -380,6 +380,7 @@ export class Zones extends GameState {
     );
     this.bump(playerIndex, n > 0 ? 'lifeGained' : 'lifeLost', Math.abs(n));
     if (n > 0) {
+      this.bump(playerIndex, 'lifeGains'); // how many times, for "whenever you gain life for the first time each turn"
       this.emit('gainLife', { player: playerIndex, n });
     } else {
       this.emit('loseLife', { player: playerIndex, n: -n });

@@ -20,11 +20,13 @@ import {
   bullets,
   COLORS,
   type Ctx,
+  cardsDrawn,
   clean,
   combos,
   copyFx,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   dig,
   discardCost,
@@ -68,6 +70,7 @@ import {
   show,
   singleTarget,
   spell,
+  spellsCast,
   sub,
   thisTurn,
   tokenFx,
@@ -537,7 +540,6 @@ function finishCards() {
   const outlaw = (game: G, permanent: any) => sub(game, permanent, ...OUTLAWS);
   const hasOutlaw = (game: G, playerIndex: number) => mine(game, playerIndex, each => outlaw(game, each)).length > 0;
   const spellCard = (found: CardDef) => found.types.includes('instant') || found.types.includes('sorcery');
-  const spellsCast = (game: G, playerIndex: number): number => game.players[playerIndex].stats.spells ?? 0;
   const secondSpell = (game: G, permanent: any, event: any) =>
     event.player === permanent.ctrl && spellsCast(game, event.player) === 2;
   const deals = (_game: G, permanent: any, event: any) => event.perm === permanent;
@@ -914,7 +916,6 @@ function finishCards() {
   });
   // ------------------------------------------------------------------ black
 
-  const died = (game: G, playerIndex: number) => (game.players[playerIndex].stats.died ?? 0) > 0;
   const treasure = (game: G, ctx: Ctx, n = 1, extra: any = {}) =>
     game.exec({ op: 'token', token: 'Treasure', n, ...extra }, ctx);
   // "Any number of target players" in a two-player game: yourself, the opponent, both or neither.
@@ -986,7 +987,7 @@ function finishCards() {
   defineCard('Blacksnag Buzzard', cardDef => {
     plotted(cardDef);
     hooks(cardDef).entering = (game, permanent) => {
-      if (died(game, permanent.ctrl)) {
+      if (creaturesDied(game) > 0) {
         game.putCounters(permanent, '+1/+1', 1);
       }
     };
@@ -1258,12 +1259,12 @@ function finishCards() {
       [],
       [
         fn((game, ctx) => {
-          if (died(game, ctx.ctrl)) {
+          if (creaturesDied(game) > 0) {
             game.exec(tokenFx(line.slice(line.indexOf('create'))), ctx);
           }
         }),
       ],
-      (game, permanent, event) => event.perm === permanent && died(game, permanent.ctrl),
+      (game, permanent, event) => event.perm === permanent && creaturesDied(game) > 0,
     );
   });
   defineCard('Rooftop Assassin', cardDef =>
@@ -3844,7 +3845,7 @@ function finishCards() {
     );
   });
   defineCard('Duelist of the Mind', cardDef => {
-    hooks(cardDef).base = (game, permanent) => [game.players[permanent.ctrl].stats.drawn ?? 0, cardDef.toughness!];
+    hooks(cardDef).base = (game, permanent) => [cardsDrawn(game, permanent.ctrl), cardDef.toughness!];
     const line = rest(row(cardDef, 'commit a crime'));
     onCrime(
       cardDef,

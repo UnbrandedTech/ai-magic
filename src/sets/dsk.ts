@@ -19,6 +19,7 @@ import {
   combos,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   discardCost,
   distinct,
@@ -38,6 +39,8 @@ import {
   isLand,
   isPermanent,
   lifeCost,
+  lifeGained,
+  lifeLost,
   makeMode,
   mill,
   mine,
@@ -883,7 +886,7 @@ function finishCards() {
   defineCard('Balemurk Leech', cardDef => eerie(cardDef));
   defineCard('Cackling Slasher', cardDef => {
     hooks(cardDef).entering = (game, permanent) => {
-      if (game.players[permanent.ctrl].stats.died) {
+      if (creaturesDied(game)) {
         game.putCounters(permanent, '+1/+1', 1);
       }
     };
@@ -1045,7 +1048,7 @@ function finishCards() {
   );
   defineCard('Enduring Tenacity', cardDef => {
     // The event does not say how much life was gained, so each of these keeps count of what it has seen this turn.
-    const total = (game: G, permanent: any) => game.players[permanent.ctrl].stats.lifeGained ?? 0;
+    const total = (game: G, permanent: any) => lifeGained(game, permanent.ctrl);
     hooks(cardDef).entering = (game, permanent) => {
       permanent.gain = { turn: game.turn, n: total(game, permanent) };
     };
@@ -2487,7 +2490,7 @@ function finishCards() {
         [],
         ...effectsOf('Surveil 2.'),
         fn((game, ctx) => {
-          const hurt = [1 - ctx.ctrl].filter(opp => game.players[opp].stats.lifeLost).length;
+          const hurt = [1 - ctx.ctrl].filter(opp => lifeLost(game, opp)).length;
           if (hurt) {
             game.draw(ctx.ctrl, hurt);
           }
@@ -4221,7 +4224,7 @@ function finishCards() {
   defineCard('Undead Sprinter', cardDef => {
     // Creatures that died this turn: every death counts for both players, and Zombies under their controller.
     const nonZombieDied = (game: G) =>
-      (game.players[0].stats.died ?? 0) -
+      creaturesDied(game) -
       game.players.reduce((sum: number, player: any) => sum + (player.stats['died:Zombie'] ?? 0), 0);
     // "If you do" is a cast with this card's own permission, not one another effect gave: 1 as the permission is
     // used, 2 once that cast is made, and anything else for any other cast of the card.

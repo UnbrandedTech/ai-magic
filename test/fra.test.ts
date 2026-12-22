@@ -4,6 +4,7 @@ import './allSets.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CARDS } from '../src/cards.ts';
+import { firstGain, isSpellCard, lifeGained, spellsCast } from '../src/sets/shared/index.ts';
 import { hand, lands, newGame, ok, put, rejected, until } from './rules/harness.ts';
 
 const named = (game: any, name: string) =>
@@ -84,6 +85,23 @@ test('a prepared creature casts a copy of its spell once and becomes unprepared'
   settle(game);
   assert.equal(game.players[1].hand.length, before + 3);
   assert.equal(game.players[1].life, 17);
+});
+
+test("the turn's records count a prepared spell as a spell of its type, and each gain of life", () => {
+  const game = newGame('Swamp');
+  lands(game, 0, 'Swamp', 1);
+  const permanent = put(game, 0, 'Bloodline Recollector // Ancestral Craving');
+  permanent.prepared = true;
+  const i = game.abilities(permanent).findIndex((action: any) => /Ancestral Craving/.test(action.text));
+  assert.equal(spellsCast(game, 0, isSpellCard), 0);
+  ok(game, 0, { type: 'activate', permanent: permanent.id, ability: i, targets: ['P1'] });
+  assert.equal(spellsCast(game, 0), 1);
+  assert.equal(spellsCast(game, 0, isSpellCard), 1, 'an instant or sorcery, as cards that ask for one see it');
+  game.life(0, 2);
+  assert.equal(firstGain(game, 0), true);
+  game.life(0, 1);
+  assert.equal(firstGain(game, 0), false);
+  assert.equal(lifeGained(game, 0), 3);
 });
 
 test('flashback casts a card from the graveyard and exiles it afterwards', () => {

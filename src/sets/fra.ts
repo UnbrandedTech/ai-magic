@@ -14,8 +14,10 @@ import {
   blankWhile,
   boost,
   burn,
+  cardsDrawn,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   effectsOf,
   eot,
@@ -30,6 +32,7 @@ import {
   insteadTokens,
   isLand,
   isPermanent,
+  lifeGained,
   lookAtHand,
   make,
   makeMode,
@@ -57,6 +60,7 @@ import {
   search,
   searchRevealed,
   spell,
+  spellsCast,
   sub,
   tapN,
   tokenFx,
@@ -76,7 +80,6 @@ function finishCards() {
     boost(cardDef, (game, source, permanent) => permanent === source && apply(game, source));
   const walkers = (game: G, playerIndex: number) =>
     mine(game, playerIndex, permanent => game.hasType(permanent, 'planeswalker'));
-  const died = (game: G) => game.players[0].stats.died ?? 0;
   const scried = (game: G, playerIndex: number) => {
     game.bump(playerIndex, 'scried');
     game.emit('scry', { player: playerIndex });
@@ -116,7 +119,7 @@ function finishCards() {
           });
         }),
       ),
-      { when: (game, source, event) => event.player === source.ctrl && game.players[source.ctrl].stats.lifeGained > 0 },
+      { when: (game, source, event) => event.player === source.ctrl && lifeGained(game, source.ctrl) > 0 },
     ),
   );
   defineCard('Flickering Hound', cardDef =>
@@ -498,7 +501,7 @@ function finishCards() {
 
   defineCard('Bloodline Recollector // Ancestral Craving', cardDef =>
     trig(cardDef, 'eachEnd', makeMode(lineWith(cardDef, 'end step'), [], { op: 'prepare', t: 'self' }), {
-      when: game => died(game) >= 3,
+      when: game => creaturesDied(game) >= 3,
     }),
   );
   defineCard('Break Under Pressure', cardDef =>
@@ -542,7 +545,7 @@ function finishCards() {
     cardDef.gyTrigs = [
       {
         on: 'combat',
-        when: (game, source, event) => event.player === source.ctrl && died(game) >= 2,
+        when: (game, source, event) => event.player === source.ctrl && creaturesDied(game) >= 2,
         modes: [
           makeMode(
             lineWith(cardDef, 'beginning of combat'),
@@ -2041,7 +2044,7 @@ function finishCards() {
   });
   defineCard('Lyra, Tolarian Archangel', cardDef => {
     trig(cardDef, 'eachEnd', scripted('Create a 3/3 blue Angel creature token with flying.'), {
-      when: (game, source) => game.players[source.ctrl].stats.drawn >= 3,
+      when: (game, source) => cardsDrawn(game, source.ctrl) >= 3,
     });
     ability(
       cardDef,
@@ -2485,7 +2488,7 @@ function finishCards() {
   const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
   defineCard('Edgar, Moonlit Sovereign', cardDef =>
     onEndStep(cardDef, scripted('Put two +1/+1 counters on ~.'), {
-      when: (game, source, event) => event.player === source.ctrl && !game.players[source.ctrl].stats.spells,
+      when: (game, source, event) => event.player === source.ctrl && !spellsCast(game, source.ctrl),
     }),
   );
   defineCard('Fblthp, Knows the Way', cardDef => {

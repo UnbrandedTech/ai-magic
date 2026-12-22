@@ -30,6 +30,7 @@ import {
   isLand,
   isPermanent,
   lifeCost,
+  lifeGained,
   makeMode,
   manaSpent,
   mill,
@@ -44,6 +45,7 @@ import {
   onDies,
   onEndStep,
   onEtb,
+  permanentsEntered,
   pickOf,
   rest,
   row,
@@ -53,6 +55,7 @@ import {
   searchRevealed,
   spell,
   spellMv,
+  spellsCast,
   sub,
   tapN,
   tokenFx,
@@ -100,7 +103,6 @@ function finishCards() {
     );
   const twoTapped = (game: G, ctrl: number) =>
     creatures(game, ctrl).filter((permanent: any) => permanent.tapped).length >= 2;
-  const spellsCast = (game: G, ctrl: number) => game.players[ctrl].stats.spells ?? 0;
   // "Whenever you cast your second spell each turn, ...".
   const secondSpell = (cardDef: CardDef, modes: Mode | Mode[]) =>
     onCast(cardDef, modes, {
@@ -427,7 +429,7 @@ function finishCards() {
       makeMode(
         row(cardDef, 'end step'),
         [],
-        guarded((game, ctrl) => (game.players[ctrl].stats.lifeGained ?? 0) >= 3, { op: 'draw', n: 1 }),
+        guarded((game, ctrl) => lifeGained(game, ctrl) >= 3, { op: 'draw', n: 1 }),
       ),
     );
   });
@@ -2144,19 +2146,6 @@ function finishCards() {
   );
   // ------------------------------------------------------------------ green
 
-  // How many lands entered the battlefield under this player's control this turn, including any that have left
-  // since. The game keeps no such count, so this reads the turn's log, where the engine records every arrival.
-  const landsEntered = (game: G, ctrl: number) => {
-    const arrival = /^(.+) \(p\d+\) enters the battlefield under (.+)'s control\.$/;
-    let n = 0;
-    for (let i = game.log.length - 1; i >= 0 && game.log[i].turn === game.turn; i -= 1) {
-      const found = game.log[i].kind === 'event' && game.log[i].text.match(arrival);
-      if (found && found[2] === game.pname(ctrl) && def(found[1])?.types.includes('land')) {
-        n += 1;
-      }
-    }
-    return n;
-  };
   const landfall = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
     trig(cardDef, 'landfall', makeMode(row(cardDef, 'Landfall'), targets, ...effects));
 
@@ -2164,7 +2153,7 @@ function finishCards() {
     onEtb(cardDef, makeMode(row(cardDef, 'enters, create'), [], lander));
     hooks(cardDef).enters = (game, source, permanent) => {
       if (permanent.ctrl === source.ctrl && game.isCreature(permanent)) {
-        game.putCounters(permanent, '+1/+1', landsEntered(game, source.ctrl));
+        game.putCounters(permanent, '+1/+1', permanentsEntered(game, source.ctrl, 'land'));
       }
     };
   });
@@ -3237,7 +3226,7 @@ function finishCards() {
       permanent.ctrl === source.ctrl && game.hasType(permanent, 'artifact');
     hooks(cardDef).types = (game, source, permanent) => yourArtifact(game, source, permanent) && { add: ['Food'] };
     boost(cardDef, (game, source, permanent) => yourArtifact(game, source, permanent) && { abilities: [food] });
-    const gained = (game: G, ctrl: number) => (game.players[ctrl].stats.lifeGained ?? 0) > 0;
+    const gained = (game: G, ctrl: number) => lifeGained(game, ctrl) > 0;
     when(
       cardDef,
       'endStep',

@@ -8,6 +8,7 @@ import {
   ability,
   after,
   anyNumber,
+  attacked,
   basicLand,
   battlefield,
   blankAura,
@@ -15,14 +16,17 @@ import {
   boost,
   bullets,
   type Ctx,
+  cardsDrawn,
   clean,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   divided,
   eot,
   exileUntilEnd,
   filterOf,
+  firstGain,
   flag,
   fn,
   freeFromHand,
@@ -33,6 +37,8 @@ import {
   isCreatureCard,
   isLand,
   isSpellCard,
+  lifeGained,
+  lifeLost,
   lookAtHand,
   make,
   makeMode,
@@ -64,6 +70,7 @@ import {
   searchRevealed,
   show,
   spell,
+  spellsCast,
   sub,
   targetPerms,
   thisTurn,
@@ -79,23 +86,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ questions about the game
 
-  // ponytail: the engine keeps no per-turn record of attacks or of single life gains, so these two read this
-  // turn's log lines, which the engine writes for every attack declaration and every change of life total.
-  const logged = (game: G, test: (text: string) => boolean) => {
-    let count = 0;
-    for (let i = game.log.length - 1; i >= 0 && game.log[i].turn === game.turn; i -= 1) {
-      if (game.log[i].kind === 'event' && test(game.log[i].text ?? '')) {
-        count += 1;
-      }
-    }
-    return count;
-  };
-  const attacked = (game: G, me: number) =>
-    logged(game, text => text.startsWith(`${game.pname(me)} attacks with `) && !text.endsWith('with nothing.')) > 0;
-  // True while the life gain being announced is that player's first this turn.
-  const firstGain = (game: G, me: number) =>
-    logged(game, text => text.startsWith(`${game.pname(me)} gains `) && text.includes(' life (now ')) === 1;
-  const died = (game: G) => (game.players[0].stats.died ?? 0) > 0;
   const permanents = (game: G, me: number) => mine(game, me, permanent => game.hasType(permanent, 'permanent'));
   const bigOne = (game: G, me: number, except?: any) =>
     creatures(game, me).some((permanent: any) => permanent !== except && game.power(permanent) >= 4);
@@ -194,7 +184,7 @@ function finishCards() {
     });
   const secondDraw = (cardDef: CardDef, mode: Mode) =>
     trig(cardDef, 'draw', mode, {
-      when: (game, source, event) => yours(game, source, event) && game.players[source.ctrl].stats.drawn === 2,
+      when: (game, source, event) => yours(game, source, event) && cardsDrawn(game, source.ctrl) === 2,
     });
   const raidEtb = (cardDef: CardDef, mode: Mode) =>
     onEtb(cardDef, mode, {
@@ -810,7 +800,7 @@ function finishCards() {
         [battlefield('creature an opponent controls')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
-          const n = died(game) ? -13 : -1;
+          const n = creaturesDied(game) > 0 ? -13 : -1;
           if (permanent) {
             eot(permanent, { p: n, t: n });
           }
@@ -1000,7 +990,9 @@ function finishCards() {
   defineCard('Searslicer Goblin', cardDef => raidEnd(cardDef, scripted(from(clean(cardDef), 'this turn, '))));
   defineCard('Slumbering Cerberus', cardDef => {
     flag(cardDef, 'noUntap');
-    trig(cardDef, 'eachEnd', scripted(from(rowOf(cardDef, 'Morbid'), 'this turn, ')), { when: died });
+    trig(cardDef, 'eachEnd', scripted(from(rowOf(cardDef, 'Morbid'), 'this turn, ')), {
+      when: game => creaturesDied(game) > 0,
+    });
   });
   defineCard('Strongbox Raider', cardDef =>
     raidEtb(
@@ -1035,7 +1027,7 @@ function finishCards() {
 
   defineCard('Cackling Prowler', cardDef =>
     onEndStep(cardDef, scripted(from(rowOf(cardDef, 'Morbid'), 'this turn, ')), {
-      when: (game, source, event) => yours(game, source, event) && died(game),
+      when: (game, source, event) => yours(game, source, event) && creaturesDied(game) > 0,
     }),
   );
   defineCard('Felling Blow', cardDef =>
@@ -1093,7 +1085,7 @@ function finishCards() {
   );
   defineCard('Needletooth Pack', cardDef =>
     onEndStep(cardDef, scripted(from(clean(cardDef), 'this turn, ')), {
-      when: (game, source, event) => yours(game, source, event) && died(game),
+      when: (game, source, event) => yours(game, source, event) && creaturesDied(game) > 0,
     }),
   );
   defineCard('Preposterous Proportions', cardDef =>
@@ -1259,7 +1251,7 @@ function finishCards() {
       cardDef,
       bullets(cardDef).map(text => scripted(text)),
       {
-        when: (game, source, event) => yours(game, source, event) && died(game),
+        when: (game, source, event) => yours(game, source, event) && creaturesDied(game) > 0,
       },
     ),
   );
@@ -1733,8 +1725,7 @@ function finishCards() {
   );
   defineCard('Stromkirk Bloodthief', cardDef =>
     onEndStep(cardDef, scripted(from(clean(cardDef), 'this turn, ')), {
-      when: (game, source, event) =>
-        yours(game, source, event) && (game.players[1 - source.ctrl].stats.lifeLost ?? 0) > 0,
+      when: (game, source, event) => yours(game, source, event) && lifeLost(game, 1 - source.ctrl) > 0,
     }),
   );
 
@@ -2278,14 +2269,6 @@ function finishCards() {
     }),
   );
   defineCard('Thousand-Year Storm', cardDef => {
-    // The name of the card a "casts" log line is about: the longest run of words after "casts" that is a card.
-    const castName = (text: string, start: string) => {
-      let name = text.slice(start.length).replace(/\.$/, '');
-      while (name && !def(name)) {
-        name = name.slice(0, Math.max(0, name.lastIndexOf(' ')));
-      }
-      return name;
-    };
     onCast(
       cardDef,
       makeMode(
@@ -2302,11 +2285,7 @@ function finishCards() {
           if (event.player !== source.ctrl || !isSpellCard(event.d)) {
             return false;
           }
-          const start = `${game.pname(source.ctrl)} casts `;
-          const earlier = logged(
-            game,
-            text => text.startsWith(start) && isSpellCard(def(castName(text, start)) ?? cardDef),
-          );
+          const earlier = spellsCast(game, source.ctrl, isSpellCard);
           Object.assign(event, { storm: earlier - 1 });
           return true;
         },
@@ -2967,7 +2946,7 @@ function finishCards() {
     });
   });
   defineCard('Sanguine Indulgence', cardDef => {
-    hooks(cardDef).less = (game, playerIndex) => ((game.players[playerIndex].stats.lifeGained ?? 0) >= 3 ? 3 : 0);
+    hooks(cardDef).less = (game, playerIndex) => (lifeGained(game, playerIndex) >= 3 ? 3 : 0);
     const corpse: TargetSpec = {
       zone: 'gy',
       yours: true,
@@ -3794,7 +3773,7 @@ function finishCards() {
   );
   defineCard('Bloodtithe Collector', cardDef =>
     onEtb(cardDef, makeMode(from(rowOf(cardDef, 'enters'), 'this turn, '), [], { op: 'discard', n: 1, each: 'opp' }), {
-      when: (game, source, event) => event.perm === source && (game.players[1 - source.ctrl].stats.lifeLost ?? 0) > 0,
+      when: (game, source, event) => event.perm === source && lifeLost(game, 1 - source.ctrl) > 0,
     }),
   );
   defineCard('Gatekeeper of Malakir', cardDef => {

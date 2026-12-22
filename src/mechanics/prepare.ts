@@ -1,5 +1,6 @@
 // Prepare: a creature that carries a spell. While the creature is prepared its controller may cast a copy of that
 // spell, which unprepares the creature.
+import { def } from '../cards.ts';
 import type { Mechanic } from '../engine/mechanics.ts';
 
 export const prepare: Mechanic = {
@@ -33,9 +34,7 @@ export const prepare: Mechanic = {
       paid() {
         const prep = game.defOf(permanent).prep!;
         permanent.prepared = false;
-        game.casts[playerIndex] += 1;
-        game.bump(playerIndex, 'spells');
-        game.bump(playerIndex, 'noncreature');
+        game.countCast(playerIndex, def(prep.name), undefined, x);
         game.stack.push({
           id: game.newId('s'),
           ctrl: playerIndex,

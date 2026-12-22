@@ -16,6 +16,7 @@ import {
   bothCosts,
   burn,
   type Ctx,
+  cardsDrawn,
   createNamed,
   creatures,
   defineCard,
@@ -912,8 +913,7 @@ function finishCards() {
   });
   card('Thopter Fabricator', (cardDef, line) => {
     trig(cardDef, 'draw', scripted(rest(line('draw your second card'))), {
-      when: (game, permanent, event) =>
-        event.player === permanent.ctrl && game.players[permanent.ctrl].stats.drawn === 2,
+      when: (game, permanent, event) => event.player === permanent.ctrl && cardsDrawn(game, permanent.ctrl) === 2,
     });
   });
   card('Trade the Helm', (cardDef, line) => {

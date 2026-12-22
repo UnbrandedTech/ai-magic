@@ -14,10 +14,12 @@ import {
   boost,
   both,
   type Ctx,
+  cardsDrawn,
   castThenExile,
   colorsSpent,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   dig,
   discardCost,
@@ -25,6 +27,7 @@ import {
   eitherCost,
   eot,
   exileFromGraveyard,
+  firstGain,
   flag,
   flicker,
   fn,
@@ -37,6 +40,7 @@ import {
   isPermanent,
   isSpellCard,
   lifeCost,
+  lifeGained,
   lifeX,
   makeMode,
   manaCost,
@@ -59,6 +63,7 @@ import {
   search,
   searchRevealed,
   spell,
+  spellsCast,
   tapN,
   targetPerms,
   thisTurn,
@@ -100,17 +105,9 @@ function finishCards() {
   const coloursOf = (cardDef: CardDef) =>
     new Set([...cardDef.colors, ...cardDef.cost.pips.flat().filter(symbol => 'WUBRG'.includes(symbol))]);
   const playerOf = (ref?: string | null) => (ref?.match(/^P[01]$/) ? +ref[1] : undefined);
-  const gained = (game: G, me: number) => (game.players[me].stats.lifeGained ?? 0) > 0;
-  const died = (game: G) => game.players[0].stats.died ?? 0;
+  const gained = (game: G, me: number) => lifeGained(game, me) > 0;
   const spellCards = (game: G, me: number) =>
     game.players[me].graveyard.filter((card: any) => isSpellCard(def(card.name)));
-  // True while the life gain being announced is the player's first this turn. The engine writes the gain to the
-  // log, adds it to the turn's total and only then announces it, so the gain is the first one exactly when the
-  // amount in the newest log line is the whole of the turn's total.
-  const firstGain = (game: G, me: number) => {
-    const amount = game.log.at(-1)?.text?.match(/ gains (\d+) life \(now /)?.[1];
-    return amount !== undefined && +amount === game.players[me].stats.lifeGained;
-  };
   // Permanents that may be targeted and pass a test the filter words cannot express. The filter keeps emblems
   // out, which share the battlefield list but are not permanents, and the test is given the triggering event.
   const where = (
@@ -640,7 +637,7 @@ function finishCards() {
       makeMode(
         cardDef.text,
         [],
-        fn((game, ctx) => fractal(game, ctx.ctrl, game.players[ctx.ctrl].stats.drawn ?? 0)),
+        fn((game, ctx) => fractal(game, ctx.ctrl, cardsDrawn(game, ctx.ctrl))),
       ),
     ),
   );
@@ -823,7 +820,7 @@ function finishCards() {
   defineCard('Decorum Dissertation', lesson);
   defineCard('Emeritus of Woe // Demonic Tutor', cardDef => {
     becomesPrepared(cardDef, 'endStep', 'end step', {
-      when: (game, source, event) => event.player === source.ctrl && died(game) >= 2,
+      when: (game, source, event) => event.player === source.ctrl && creaturesDied(game) >= 2,
     });
     prepSpell(
       cardDef,
@@ -945,7 +942,7 @@ function finishCards() {
               game.players[ctrl].graveyard
                 .filter((card: any) => {
                   const found = def(card.name);
-                  return isCreatureCard(found) && found.mv <= (game.players[ctrl].stats.lifeGained ?? 0);
+                  return isCreatureCard(found) && found.mv <= lifeGained(game, ctrl);
                 })
                 .map((card: any) => card.id),
           },
@@ -1143,26 +1140,6 @@ function finishCards() {
     return bullets[n].slice(2);
   };
   const bulletMode = (cardDef: CardDef, n: number) => worded(bullet(cardDef, n), tidy(cardDef, bullet(cardDef, n)));
-  // The instant and sorcery spells a player has cast this turn.
-  // ponytail: the engine counts spells and noncreature spells a turn but not these, so this reads the log line the
-  // engine writes for every cast, and finds the card by the longest name the line starts with.
-  const spellsCast = (game: G, me: number) => {
-    const start = `${game.pname(me)} casts `;
-    let count = 0;
-    for (let i = game.log.length - 1; i >= 0 && game.log[i].turn === game.turn; i -= 1) {
-      const text: string = game.log[i].kind === 'event' ? (game.log[i].text ?? '') : '';
-      if (text.startsWith(start)) {
-        let name = text.slice(start.length).split(', the prepared spell of ')[0].replace(/\.$/, '');
-        while (name && !def(name)) {
-          name = name.slice(0, Math.max(0, name.lastIndexOf(' ')));
-        }
-        if (name && isSpellCard(def(name))) {
-          count += 1;
-        }
-      }
-    }
-    return count;
-  };
   const dealt = (game: G, ctx: Ctx, permanent: any, n: number) =>
     game.damagePerm(permanent, n, ctx.kws, ctx.ctrl, game.dealer(ctx));
 
@@ -1212,7 +1189,7 @@ function finishCards() {
   );
   defineCard('Emeritus of Conflict // Lightning Bolt', cardDef => {
     becomesPrepared(cardDef, 'cast', 'third spell', {
-      when: (game, source, event) => event.player === source.ctrl && game.players[source.ctrl].stats.spells === 3,
+      when: (game, source, event) => event.player === source.ctrl && spellsCast(game, source.ctrl) === 3,
     });
     // Shown to the players under the spell's own name.
     cardDef.prep!.modes = cardDef.prep!.modes.map(mode => ({ ...mode, text: cardDef.prep!.text }));
@@ -1476,7 +1453,7 @@ function finishCards() {
             return;
           }
           // This spell is one of the casts counted, unless it is a copy that was never cast.
-          if (spellsCast(game, ctx.ctrl) > (ctx.item?.uncast ? 0 : 1)) {
+          if (spellsCast(game, ctx.ctrl, isSpellCard) > (ctx.item?.uncast ? 0 : 1)) {
             eot(permanent, { p: 1 });
           }
           const other = game.perm(ctx.targets[1]);
@@ -2417,7 +2394,7 @@ function finishCards() {
     const line = row(cardDef, 'Treasure');
     ability(cardDef, line, { tap: true }, makeMode(line, [], { op: 'token', n: 1, token: 'Treasure' }), {
       only: (game, _permanent, playerIndex) =>
-        spellsCast(game, playerIndex) ? null : 'You have not cast an instant or sorcery spell this turn.',
+        spellsCast(game, playerIndex, isSpellCard) ? null : 'You have not cast an instant or sorcery spell this turn.',
     });
     prepSpell(
       cardDef,
@@ -2721,7 +2698,7 @@ function finishCards() {
     const line = row(cardDef, 'gain 2 life');
     ability(cardDef, line, { tap: true }, makeMode(line, [], { op: 'life', n: 2 }), {
       only: (game, _permanent, playerIndex) =>
-        spellsCast(game, playerIndex) ? null : 'You have not cast an instant or sorcery spell this turn.',
+        spellsCast(game, playerIndex, isSpellCard) ? null : 'You have not cast an instant or sorcery spell this turn.',
     });
   });
   defineCard('Tablet of Discovery', cardDef => {
@@ -3083,9 +3060,9 @@ function finishCards() {
         fn((game, ctx) => {
           const n = converged(game.perm(ctx.source) ?? ctx.ev.perm);
           game.may(ctx.ctrl, `Draw ${n} card(s)? If you draw any, you then discard two cards.`, () => {
-            const before = game.players[ctx.ctrl].stats.drawn ?? 0;
+            const before = cardsDrawn(game, ctx.ctrl);
             game.draw(ctx.ctrl, n);
-            if ((game.players[ctx.ctrl].stats.drawn ?? 0) > before) {
+            if (cardsDrawn(game, ctx.ctrl) > before) {
               run(game, ctx, [{ op: 'discard', n: 2 }]);
             }
           });
@@ -3446,9 +3423,7 @@ function finishCards() {
     becomesPrepared(cardDef, 'main2', 'second main phase', {
       // The turn's second main phase is the first one after combat, not a main phase an effect added later.
       when: (game, source, event) =>
-        event.player === source.ctrl &&
-        game.turnLog.steps.main2 === 1 &&
-        (game.players[source.ctrl].stats.lifeGained ?? 0) >= 2,
+        event.player === source.ctrl && game.turnLog.steps.main2 === 1 && lifeGained(game, source.ctrl) >= 2,
     }),
   );
 

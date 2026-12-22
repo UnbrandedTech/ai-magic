@@ -21,10 +21,12 @@ import {
   boost,
   both,
   type Ctx,
+  cardsDrawn,
   clean,
   copyFx,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   dig,
   divided,
@@ -40,6 +42,7 @@ import {
   isLand,
   isPermanent,
   lifeCost,
+  lifeGained,
   lostControl,
   makeMode,
   manaCost,
@@ -56,6 +59,7 @@ import {
   onOtherCreatureDies,
   onStack,
   onUpkeep,
+  ownCreaturesDied,
   pairs,
   pickOf,
   plusToken,
@@ -3829,7 +3833,7 @@ function finishCards() {
         row(cardDef, 'end step'),
         [],
         fn((game, ctx) => {
-          const n = game.players[ctx.ctrl].stats.lifeGained ?? 0;
+          const n = lifeGained(game, ctx.ctrl);
           if (n > 0) {
             game.exec({ op: 'mill', n }, Object.assign(Object.create(ctx), { ctrl: 1 - ctx.ctrl }));
           }
@@ -4633,7 +4637,7 @@ function finishCards() {
       [battlefield('creature an opponent controls')],
       { op: 'destroy', t: 0 },
       fn((game, ctx) => {
-        const n = game.players[ctx.ctrl].stats.died ?? 0;
+        const n = creaturesDied(game);
         if (n > 0) {
           game.draw(ctx.ctrl, n);
         }
@@ -4895,11 +4899,7 @@ function finishCards() {
     lends(
       cardDef,
       given(text, 'castNoncreature'),
-      given(
-        text,
-        'draw',
-        (game, self, event) => event.player === self.ctrl && game.players[self.ctrl].stats.drawn === 3,
-      ),
+      given(text, 'draw', (game, self, event) => event.player === self.ctrl && cardsDrawn(game, self.ctrl) === 3),
     );
   });
   defineCard("Ninja's Blades", cardDef => {
@@ -5804,7 +5804,7 @@ function finishCards() {
   });
   defineCard('Sidequest: Hunt the Mark // Yiazmat, Ultimate Mark', cardDef => {
     // "If a creature died under an opponent's control this turn" is checked as it triggers and as it resolves.
-    const marked = (game: G, me: number) => (game.players[1 - me].stats.diedOwn ?? 0) > 0;
+    const marked = (game: G, me: number) => ownCreaturesDied(game, 1 - me) > 0;
     when(
       cardDef,
       'endStep',

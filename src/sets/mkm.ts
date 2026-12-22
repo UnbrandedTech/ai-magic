@@ -28,9 +28,11 @@ import {
   both,
   bullets,
   type Ctx,
+  cardsDrawn,
   clean,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   discardCost,
   divided,
@@ -48,6 +50,8 @@ import {
   isLand,
   isPermanent,
   isSpellCard,
+  lifeGained,
+  lifeLost,
   make,
   makeMode,
   mine,
@@ -272,7 +276,7 @@ function finishCards() {
   );
   caseOf(
     'Case of the Uneaten Feast',
-    (game, permanent) => (game.players[permanent.ctrl].stats.lifeGained ?? 0) >= 5,
+    (game, permanent) => lifeGained(game, permanent.ctrl) >= 5,
     face =>
       ability(
         face,
@@ -1642,7 +1646,7 @@ function finishCards() {
         [battlefield('creature')],
         fn((game, ctx) => {
           const permanent = tgt(game, ctx);
-          const n = (game.players[ctx.ctrl].stats.drawn ?? 0) >= 2 ? 5 : 3;
+          const n = cardsDrawn(game, ctx.ctrl) >= 2 ? 5 : 3;
           if (permanent) {
             game.damagePerm(permanent, n, ctx.kws, ctx.ctrl, game.dealer(ctx));
           }
@@ -2388,7 +2392,7 @@ function finishCards() {
   });
   defineCard('Loxodon Eavesdropper', cardDef =>
     trig(cardDef, 'draw', scripted(rest(row(cardDef, 'second card'))), {
-      when: (game, self, event) => event.player === self.ctrl && game.players[self.ctrl].stats.drawn === 2,
+      when: (game, self, event) => event.player === self.ctrl && cardsDrawn(game, self.ctrl) === 2,
     }),
   );
   defineCard('Nervous Gardener', cardDef =>
@@ -2632,7 +2636,7 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           game.exec(detective, ctx);
-          if (!game.players[ctx.ctrl].stats.died) {
+          if (!creaturesDied(game)) {
             return;
           }
           game.life(ctx.ctrl, 2);
@@ -3019,7 +3023,7 @@ function finishCards() {
           }
         }),
       ),
-      { when: (game, self, event) => event.player === self.ctrl && game.players[self.ctrl].stats.drawn === 2 },
+      { when: (game, self, event) => event.player === self.ctrl && cardsDrawn(game, self.ctrl) === 2 },
     );
   });
   defineCard('Rakdos, Patron of Chaos', cardDef =>
@@ -3185,7 +3189,7 @@ function finishCards() {
         rest(row(cardDef, 'end step')),
         [],
         fn((game, ctx) => {
-          if (game.players[1 - ctx.ctrl].stats.lifeLost) {
+          if (lifeLost(game, 1 - ctx.ctrl)) {
             clue(game, ctx.ctrl);
           }
         }),
@@ -3905,7 +3909,7 @@ function finishCards() {
           }
         }),
       ),
-      { when: (game, self, event) => event.player === self.ctrl && game.players[event.player].stats.drawn === 2 },
+      { when: (game, self, event) => event.player === self.ctrl && cardsDrawn(game, event.player) === 2 },
     ),
   );
   defineCard('Alquist Proft, Master Sleuth', cardDef => {

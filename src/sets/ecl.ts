@@ -38,6 +38,7 @@ import {
   isCreatureCard,
   isLand,
   isPermanent,
+  lifeGained,
   loseAll,
   lostControl,
   makeMode,
@@ -3203,7 +3204,7 @@ function finishCards() {
           );
         }),
       ),
-      (game, self, event) => event.player === self.ctrl && (game.players[self.ctrl].stats.lifeGained ?? 0) > 0,
+      (game, self, event) => event.player === self.ctrl && lifeGained(game, self.ctrl) > 0,
     ),
   );
   defineCard("Brigid's Command", cardDef => {

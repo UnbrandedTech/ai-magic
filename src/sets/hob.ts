@@ -22,9 +22,11 @@ import {
   boost,
   both,
   bullets,
+  cardsDrawn,
   clean,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   dig,
   distinct,
@@ -127,7 +129,7 @@ function finishCards() {
   const secondDraw =
     (who: NonNullable<Trigger['when']>): NonNullable<Trigger['when']> =>
     (game, self, event) =>
-      who(game, self, event) && game.players[event.player].stats.drawn === 2;
+      who(game, self, event) && cardsDrawn(game, event.player) === 2;
 
   // The Equipment token two of the Dwarves make; its text is the quoted part of the card that makes it.
   const axe = () =>
@@ -393,7 +395,7 @@ function finishCards() {
   });
   defineCard('Lake-town Lookout', cardDef => recruits(cardDef, 'dies', rest(row(cardDef, 'dies'))));
   defineCard('Lake-town Toymaker', cardDef => {
-    const enough = (game: G, ctrl: number) => game.players[ctrl].stats.drawn >= 2;
+    const enough = (game: G, ctrl: number) => cardsDrawn(game, ctrl) >= 2;
     when(
       cardDef,
       'combat',
@@ -1154,7 +1156,7 @@ function finishCards() {
     trig(cardDef, 'chapter', makeMode(chapter(cardDef, 'II'), [], amassFx(1)), { chapters: [2] }),
   );
   defineCard('Dreaded Bat-Cloud', cardDef => {
-    hooks(cardDef).less = (game, playerIndex) => (game.players[playerIndex].stats.died ? 3 : 0);
+    hooks(cardDef).less = game => (creaturesDied(game) ? 3 : 0);
   });
   defineCard('Gathering of Darkness', cardDef =>
     spell(

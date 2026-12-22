@@ -19,6 +19,7 @@ import {
   copyFx,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   eot,
   flag,
@@ -51,6 +52,7 @@ import {
   scryFx,
   searchRevealed,
   spell,
+  spellsCast,
   sub,
   thisTurn,
   trig,
@@ -1712,7 +1714,7 @@ function finishCards() {
   });
   defineCard('Raging Battle Mouse', cardDef => {
     hooks(cardDef).tax = (game, source, playerIndex) =>
-      playerIndex === source.ctrl && (game.players[playerIndex].stats.spells ?? 0) === 1 ? -1 : 0;
+      playerIndex === source.ctrl && spellsCast(game, playerIndex) === 1 ? -1 : 0;
     celebrationCombat(cardDef, [battlefield('creature you control')], { op: 'pump', t: 0, p: 1, tt: 1, kws: [] });
   });
   defineCard('Pest Problem', cardDef => whole(cardDef, [], ratFx(2)));
@@ -3132,7 +3134,7 @@ function finishCards() {
         [],
         fn((game, ctx) => createNamed(game, ctx.ctrl, 'Food')),
       ),
-      game => (game.players[0].stats.died ?? 0) > 0,
+      game => creaturesDied(game) > 0,
     ),
   );
   defineCard('Become Brutes', cardDef => {

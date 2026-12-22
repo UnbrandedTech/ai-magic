@@ -20,6 +20,7 @@ import {
   both,
   bullets,
   type Ctx,
+  cardsDrawn,
   clean,
   createNamed,
   creatures,
@@ -64,6 +65,7 @@ import {
   search,
   searchRevealed,
   spell,
+  spellsCast,
   sub,
   tapN,
   targetPerms,
@@ -94,7 +96,6 @@ function finishCards() {
   const cardSub = (cardDef: CardDef, type: string) =>
     cardDef.subtypes.includes(type) || (cardDef.types.includes('creature') && cardDef.keywords.includes('changeling'));
   const dragonCard = (cardDef: CardDef) => cardSub(cardDef, 'Dragon');
-  const spellsCast = (game: G, me: number): number => game.players[me].stats.spells ?? 0;
   const attackers = (game: G, me?: number): any[] =>
     (game.combat?.attackers ?? [])
       .map((attack: any) => game.perm(attack.id))
@@ -2101,12 +2102,12 @@ function finishCards() {
         rest(rowOf(cardDef, 'enters')),
         [],
         fn((game, ctx) => {
-          const before = game.players[ctx.ctrl].stats.drawn ?? 0;
+          const before = cardsDrawn(game, ctx.ctrl);
           if (countered(game, ctx.ctrl)) {
             game.draw(ctx.ctrl, 1);
           }
           const source = game.perm(ctx.source);
-          if (source && (game.players[ctx.ctrl].stats.drawn ?? 0) === before) {
+          if (source && cardsDrawn(game, ctx.ctrl) === before) {
             game.putCounters(source, '+1/+1', 1);
           }
         }),

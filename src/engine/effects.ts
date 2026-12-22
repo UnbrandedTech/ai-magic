@@ -687,7 +687,7 @@ export class Effects extends Zones {
           );
     this.pickCards(
       playerIndex,
-      `Scry ${n}: you see ${top.map(card => card.name).join(', ') || 'nothing'}. Choose the cards to put on the bottom of your library.`,
+      `Scry ${n}: you look at ${top.map(card => card.name).join(', ') || 'nothing'}. Choose the cards to put on the bottom of your library; the rest stay on top.`,
       top,
       0,
       top.length,
@@ -703,6 +703,7 @@ export class Effects extends Zones {
               for (const card of kept.toReversed()) {
                 this.move(card, 'top');
               }
+              this.event(`${this.pname(playerIndex)} scries ${n} and puts ${sunk.length} card(s) on the bottom.`);
               this.bump(playerIndex, 'scried');
               this.emit('scry', { player: playerIndex });
               then();

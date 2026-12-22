@@ -618,11 +618,6 @@ export class Actions extends Effects {
       if (this.casting === casting) {
         this.casting = undefined;
       }
-      this.casts[playerIndex] += 1;
-      this.bump(playerIndex, 'spells');
-      if (!cardDef.types.includes('creature')) {
-        this.bump(playerIndex, 'noncreature');
-      }
       this.countCast(playerIndex, cardDef, from, x);
       this.stack.push({
         id: this.newId('s'),
@@ -679,11 +674,17 @@ export class Actions extends Effects {
     )();
   }
 
-  // Counts a cast spell under each of its card types and subtypes ("cast:instant", "cast:Otter") for the turn, and
-  // under the zone it was cast from ("castFrom:hand"); a copy cast from nowhere counts under none. The turn log
-  // keeps a record of it as well (see TurnLog).
+  // Counts a cast spell in everything that counts the turn's spells: `casts`, the player's `spells` and `noncreature`,
+  // each of its card types and subtypes ("cast:instant", "cast:Otter") and the zone it was cast from
+  // ("castFrom:hand"); a copy cast from nowhere counts under no zone. The turn log keeps a record of it as well (see
+  // TurnLog). Whatever casts a spell some other way than cast() calls this, as a prepared spell does.
   // `x` is the X chosen, which the mana value of the spell on the stack counts (CR 202.3e).
-  protected countCast(playerIndex: number, cardDef: CardDef, from?: string, x = 0) {
+  countCast(playerIndex: number, cardDef: CardDef, from?: string, x = 0) {
+    this.casts[playerIndex] += 1;
+    this.bump(playerIndex, 'spells');
+    if (!cardDef.types.includes('creature')) {
+      this.bump(playerIndex, 'noncreature');
+    }
     for (const kind of new Set([...cardDef.types, ...cardDef.subtypes])) {
       this.bump(playerIndex, `cast:${kind}`);
     }

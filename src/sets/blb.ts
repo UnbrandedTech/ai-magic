@@ -42,6 +42,8 @@ import {
   isPermanent,
   isSpellCard,
   lifeCost,
+  lifeGained,
+  lifeLost,
   lookAtHand,
   makeMode,
   manaSpent,
@@ -58,6 +60,7 @@ import {
   onEtb,
   onStack,
   onUpkeep,
+  ownCreaturesDied,
   pickOf,
   reaches,
   rest,
@@ -65,6 +68,7 @@ import {
   scripted,
   searchRevealed,
   spell,
+  spellsCast,
   sub,
   tapN,
   topOfLibrary,
@@ -215,7 +219,7 @@ function finishCards() {
     boost(
       cardDef,
       (game, source, permanent) =>
-        permanent === source && game.players[source.ctrl].stats.lifeLost && { kws: ['flying', 'vigilance'] },
+        permanent === source && lifeLost(game, source.ctrl) && { kws: ['flying', 'vigilance'] },
     );
     onDies(
       cardDef,
@@ -1002,9 +1006,8 @@ function finishCards() {
       return choice.targets[index] ? null : 'With the gift promised this needs its other target as well.';
     };
   };
-  const lostLife = (game: G, playerIndex: number) => !!game.players[playerIndex].stats.lifeLost;
-  const lifeChanged = (game: G, playerIndex: number) =>
-    lostLife(game, playerIndex) || !!game.players[playerIndex].stats.lifeGained;
+  const lostLife = (game: G, playerIndex: number) => !!lifeLost(game, playerIndex);
+  const lifeChanged = (game: G, playerIndex: number) => lostLife(game, playerIndex) || !!lifeGained(game, playerIndex);
   const drain = (game: G, me: number, n: number) => {
     game.life(1 - me, -n);
     game.life(me, n);
@@ -1740,7 +1743,7 @@ function finishCards() {
       cardDef,
       'cast',
       scripted(rest(row(cardDef, 'Whenever'))),
-      (game, _self, event) => game.players[event.player].stats.spells === 2,
+      (game, _self, event) => spellsCast(game, event.player) === 2,
     ),
   );
   defineCard('Hired Claw', cardDef => {
@@ -2781,7 +2784,7 @@ function finishCards() {
     );
   });
   defineCard('Lunar Convocation', cardDef => {
-    const gained = (game: G, playerIndex: number) => !!game.players[playerIndex].stats.lifeGained;
+    const gained = (game: G, playerIndex: number) => !!lifeGained(game, playerIndex);
     const both2 = (game: G, playerIndex: number) => gained(game, playerIndex) && lostLife(game, playerIndex);
     const bat = tokenName('Bat', 1, 1, ['B'], ['Bat'], false, ['flying']);
     when(
@@ -3627,7 +3630,7 @@ function finishCards() {
       makeMode(
         second,
         [],
-        fn((game, ctx) => game.draw(ctx.ctrl, game.players[ctx.ctrl].stats.diedOwn ?? 0)),
+        fn((game, ctx) => game.draw(ctx.ctrl, ownCreaturesDied(game, ctx.ctrl))),
       ),
       makeMode(
         third,
@@ -4336,7 +4339,7 @@ function finishCards() {
         rest(row(cardDef, 'second main phase')),
         [],
         fn((game, ctx) => {
-          if (!game.players[1 - ctx.ctrl].stats.lifeLost) {
+          if (!lifeLost(game, 1 - ctx.ctrl)) {
             return;
           }
           const top = game.players[ctx.ctrl].library.slice(0, 2);
@@ -4355,7 +4358,7 @@ function finishCards() {
         }),
       ),
       (game, self, event) =>
-        event.player === self.ctrl && game.turnLog.steps.main2 === 1 && !!game.players[1 - self.ctrl].stats.lifeLost,
+        event.player === self.ctrl && game.turnLog.steps.main2 === 1 && !!lifeLost(game, 1 - self.ctrl),
     ),
   );
   defineCard('Helga, Skittish Seer', cardDef => {

@@ -21,6 +21,7 @@ import {
   both,
   bullets,
   type Ctx,
+  cardsDrawn,
   clean,
   createNamed,
   creatures,
@@ -172,7 +173,7 @@ function finishCards() {
       cardDef,
       'draw',
       mode,
-      (game, self, event) => event.player === self.ctrl && game.players[event.player].stats.drawn === 2,
+      (game, self, event) => event.player === self.ctrl && cardsDrawn(game, event.player) === 2,
     );
   // A power-up ability: the cost and the wording come from the card's own line.
   const powerUp = (cardDef: CardDef, mode?: (text: string) => Mode) => {
@@ -4717,7 +4718,7 @@ function finishCards() {
       cardDef,
       'draw',
       makeMode(row(cardDef, 'Whenever'), [], { op: 'draw', n: 1 }),
-      (game, _self, event) => game.players[event.player].stats.drawn === 2,
+      (game, _self, event) => cardsDrawn(game, event.player) === 2,
     ),
   );
   defineCard('The Kingpin of Crime', cardDef => {

@@ -36,6 +36,7 @@ import {
   hooks,
   isLand,
   isPermanent,
+  lifeGained,
   lookAtHand,
   makeMode,
   mill,
@@ -59,6 +60,7 @@ import {
   onLeaves,
   onStack,
   onUpkeep,
+  permanentsEntered,
   pickOf,
   rest,
   row,
@@ -408,7 +410,7 @@ function finishCards() {
     hooks(cardDef).less = (game, _me, targets) => (game.perm(targets[0])?.tapped ? 3 : 0);
   });
   defineCard('Resplendent Angel', cardDef => {
-    const gained = (game: G, source: any) => (game.players[source.ctrl].stats.lifeGained ?? 0) >= 5;
+    const gained = (game: G, source: any) => lifeGained(game, source.ctrl) >= 5;
     const line = row(cardDef, 'end step');
     const token = scripted(`C${line.slice(line.indexOf('create') + 1)}`).effects;
     trig(
@@ -3184,11 +3186,8 @@ function finishCards() {
   defineCard('Restless Vents', cardDef =>
     restless(cardDef, { add: ['creature', 'Insect'], base: [2, 3], colors: ['B', 'R'], kws: ['menace'] }),
   );
-  // Whether an artifact entered the battlefield under this player's control this turn.
-  const artifactEntered = (game: G, me: number) =>
-    game.turnLog.entered.some((entry: any) => entry.player === me && entry.types.includes('artifact'));
   defineCard('Shipwreck Sentry', cardDef =>
-    selfBoost(cardDef, (game, source) => artifactEntered(game, source.ctrl), {
+    selfBoost(cardDef, (game, source) => permanentsEntered(game, source.ctrl, 'artifact') > 0, {
       kws: ["can attack as though it didn't have defender"],
     }),
   );
@@ -3199,9 +3198,11 @@ function finishCards() {
       makeMode(
         clean(cardDef),
         [],
-        fn((game, ctx) => artifactEntered(game, ctx.ctrl) && lookTake(game, ctx.ctrl, 2, 'graveyard')),
+        fn(
+          (game, ctx) => permanentsEntered(game, ctx.ctrl, 'artifact') > 0 && lookTake(game, ctx.ctrl, 2, 'graveyard'),
+        ),
       ),
-      { when: (game, self) => artifactEntered(game, self.ctrl) },
+      { when: (game, self) => permanentsEntered(game, self.ctrl, 'artifact') > 0 },
     ),
   );
   defineCard("Kutzil's Flanker", cardDef => {
@@ -3699,7 +3700,9 @@ function finishCards() {
     const line = row(cardDef, 'Create');
     ability(cardDef, line, { tap: true }, scripted(rest(line).replace(/\. Activate only.*$/, '.')), {
       only: (game: G, _permanent: any, me: number) =>
-        artifactEntered(game, me) ? null : 'No artifact entered the battlefield under your control this turn.',
+        permanentsEntered(game, me, 'artifact') > 0
+          ? null
+          : 'No artifact entered the battlefield under your control this turn.',
     });
   });
   defineCard("Master's Guide-Mural // Master's Manufactory", () => {});

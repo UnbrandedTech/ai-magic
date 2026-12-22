@@ -16,6 +16,7 @@ import {
   type Ctx,
   createNamed,
   creatures,
+  creaturesDied,
   defineCard,
   effectsOf,
   enterRestBottom,
@@ -30,6 +31,7 @@ import {
   insteadTokens,
   isLand,
   isPermanent,
+  lifeLost,
   lookAtHand,
   make,
   makeMode,
@@ -883,7 +885,7 @@ function finishCards() {
       makeMode(
         cardDef.text,
         [battlefield('creature')],
-        fn((game, ctx) => game.exec({ op: 'damage', n: game.players[ctx.ctrl].stats.died ? 4 : 2, t: 0 }, ctx)),
+        fn((game, ctx) => game.exec({ op: 'damage', n: creaturesDied(game) ? 4 : 2, t: 0 }, ctx)),
       ),
     ),
   );
@@ -1788,7 +1790,7 @@ function finishCards() {
         cardDef.text,
         [],
         fn((game, ctx) => {
-          const n = game.players[1 - ctx.ctrl].stats.lifeLost ?? 0;
+          const n = lifeLost(game, 1 - ctx.ctrl);
           if (!n) {
             return;
           }
