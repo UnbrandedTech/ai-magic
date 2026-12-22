@@ -150,6 +150,12 @@ function game(kit: any, name: string, seed: number): string[] {
       ? play.battlefield.find((permanent: any) => permanent.ctrl === 0 && play.isCreature(permanent))
       : undefined;
     if (!held) play.enter(card, 0, { attachTo: bearer?.id });
+    // A card with another face on its back shows that face in one game, which is the only way its back is played.
+    const front = play.battlefield.find((permanent: any) => permanent.card === card);
+    if (front && seed % 4 === 1 && CARDS[name].back) {
+      play.transform(front);
+      lines.push(`the card is turned to ${play.nameOf(front)}`);
+    }
     // The permanent it is now, which it is not yet while it asks something as it enters.
     const body = () => play.battlefield.find((permanent: any) => permanent.card === card);
     let seen = play.log.length;
@@ -347,9 +353,28 @@ async function main(args: string[]) {
     return found;
   };
   let games = 0;
+  let added = 0;
   const differing = new Set<string>();
+  // Every game in which the later version crashes or refuses a play, which a version that did the same would hide.
+  const halts: string[] = [];
   for (let share = 0; share < shares; share += 1) {
     const [before, after] = [0, 1].map(side => JSON.parse(readFileSync(file(side, share), 'utf8')));
+    for (const [key, lines] of Object.entries<string[]>(after)) {
+      const halt = lines.find(line => /CRASH | REFUSED /.test(line));
+      if (halt) halts.push(`${key}: ${halt.slice(0, 200)}`);
+    }
+    // A card that only the later version supports has nothing to be compared with, so its games are listed only
+    // when one of them stops.
+    for (const key of Object.keys(after).filter(each => !before[each])) {
+      added += 1;
+      const halt = after[key].find((line: string) => /CRASH | REFUSED /.test(line));
+      if (!halt) continue;
+      differing.add(key);
+      const lines = ['the card was not supported', halt.replaceAll(key.slice(0, key.lastIndexOf(' #')), '~')];
+      const sign = lines.join('\n').replace(/\d+/g, 'N');
+      groups.set(sign, groups.get(sign) ?? { keys: new Set(), lines, play: true });
+      groups.get(sign)!.keys.add(key);
+    }
     for (const key of Object.keys(before).filter(each => after[each])) {
       games += 1;
       const traces: string[][] = [before[key], after[key]];
@@ -404,6 +429,9 @@ async function main(args: string[]) {
     }
   }
   console.log(`\n${games} games were played with each version, and ${differing.size} of them differ.`);
+  if (added) console.log(`${added} more were played of cards that only the later version supports.`);
+  console.log(`The later version crashes or refuses a play in ${halts.length} of its games.`);
+  for (const halt of halts.slice(0, 40)) console.log(`  ${halt}`);
   process.exitCode = sorted.length ? 1 : 0;
 }
 

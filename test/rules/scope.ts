@@ -32,17 +32,10 @@ export const DEFINITIONS = [
 
 // Rules that do apply to the games this engine runs, where the engine simplifies or stops short.
 export const GAPS: Record<string, string> = {
-  '106':
-    'There is no mana pool. The engine pays costs for the player from untapped sources, so a player cannot float mana or choose which land to tap.',
-  '607': 'Linked abilities are not modelled; no supported card needs them.',
   '613':
-    'There is no layer system. Power, toughness and keywords are summed in one pass, which is right for the supported cards and wrong for effects that depend on layer order.',
-  '614':
-    'Only two replacement effects exist: entering tapped and stun counters. There is no general replacement framework.',
-  '615': 'Damage prevention is not implemented.',
-  '616': 'With no general replacement or prevention effects there is nothing to order.',
-  '707': 'Copying spells and permanents is not implemented.',
-  '715': 'The set has ten Sagas and none of them is supported, so chapter abilities and lore counters are untested.',
+    'There is no full layer system. Effects that change types, abilities, power and toughness are applied in a fixed order with no timestamps or dependencies, which is right for the supported cards and wrong where layer order would decide.',
+  '616':
+    'Replacement and prevention effects apply in battlefield order. The affected player does not choose the order.',
   '733':
     'The engine applies its own shortcuts (automatic passing when a player has no legal action, and default priority stops) instead of letting players propose them.',
 };

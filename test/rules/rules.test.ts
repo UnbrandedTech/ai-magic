@@ -8,16 +8,19 @@ import { CARDS } from '../../src/cards.ts';
 import { CITE } from '../../src/engine.ts';
 import { checkDeck, Match } from '../../src/match.ts';
 import {
+  chooseTargets,
   combat,
   covered,
   hand,
   inZone,
   lands,
+  makeCard,
   newGame,
   ok,
   onBf,
   put,
   rejected,
+  resolveAll,
   rule,
   step,
   until,
@@ -1162,6 +1165,185 @@ rule('724.6', 'a player who controls another cannot make them concede', () => {
   until(game, x => x.active === 1 && x.step === 'main1' && x.prio === 1, "the other player's turn");
   ok(game, 0, { type: 'concede' });
   assert.equal(game.winner, 1, 'the player who sent it is the one who conceded');
+});
+// Nothing is left to resolve and nobody is being asked anything.
+const settled = (game: any) => !game.stack.length && !game.trigQ.length && !game.pending;
+
+rule('701.10', 'doubling a life total gains that much life', () => {
+  const game = newGame('Plains');
+  lands(game, 0, 'Plains', 5);
+  lands(game, 0, 'Island', 2);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Live Long and Prosper').id });
+  until(game, x => x.players[0].life !== 20 || settled(x), 'the spell to resolve');
+  assert.equal(game.players[0].life, 40);
+});
+rule(
+  ['701.14', '715.2', '715.3'],
+  'a Saga gets a lore counter as it enters, and its first chapter has two creatures fight',
+  () => {
+    const game = newGame();
+    lands(game, 0, 'Forest', 3);
+    const mine = put(game, 0, 'Mugato');
+    const theirs = put(game, 1, 'Command Subadjunct');
+    ok(game, 0, { type: 'cast', card: hand(game, 0, 'Amok Time').id });
+    chooseTargets(game, [mine.id, theirs.id]);
+    until(game, settled, 'the chapter to resolve');
+    const saga = game.battlefield.find((permanent: any) => game.defOf(permanent).name === 'Amok Time');
+    assert.equal(saga.counters.lore, 1);
+    assert.equal(mine.damage, 2);
+    assert.ok(!onBf(game, theirs));
+  },
+);
+rule(
+  ['701.16', '715.4', '607.2a'],
+  'a Saga is sacrificed after its last chapter, which returns the card its first chapter exiled',
+  () => {
+    const game = newGame('Plains');
+    lands(game, 0, 'Plains', 3);
+    const theirs = put(game, 1, 'Command Subadjunct');
+    ok(game, 0, { type: 'cast', card: hand(game, 0, 'The Measure of a Man').id });
+    chooseTargets(game, [theirs.id]);
+    until(game, settled, 'chapter I');
+    assert.ok(!onBf(game, theirs));
+    const clues = () => game.battlefield.filter((permanent: any) => game.defOf(permanent).name === 'Clue').length;
+    until(game, x => x.turn === 3 && x.step === 'main1' && settled(x), 'chapter II');
+    assert.equal(clues(), 1);
+    until(game, x => x.turn === 5 && x.step === 'main1' && settled(x), 'chapter III');
+    assert.ok(game.battlefield.some((permanent: any) => permanent.card === theirs.card && permanent.ctrl === 1));
+    assert.ok(!game.battlefield.some((permanent: any) => game.defOf(permanent).name === 'The Measure of a Man'));
+  },
+);
+rule('701.17', 'milling puts cards from the top of the library into the graveyard', () => {
+  const game = newGame();
+  lands(game, 0, 'Forest', 3);
+  const before = game.players[0].library.length;
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Temporal Conqueror').id });
+  until(game, x => x.players[0].library.length < before, 'the mill');
+  assert.equal(game.players[0].library.length, before - 3);
+});
+rule(
+  '701.44',
+  "a creature that explores a land card puts it into its controller's hand, and otherwise gets a counter",
+  () => {
+    const game = newGame();
+    put(game, 0, 'Captain Kathryn Janeway');
+    const cards = game.players[0].hand.length;
+    const first = game.enter(makeCard(game, 0, 'Command Subadjunct'), 0);
+    game.advance();
+    until(game, settled, 'the first to explore');
+    assert.equal(game.players[0].hand.length, cards + 1);
+    assert.equal(first.counters['+1/+1'] ?? 0, 0);
+    game.players[0].library.unshift(makeCard(game, 0, 'Mugato'));
+    const second = game.enter(makeCard(game, 0, 'Command Subadjunct'), 0);
+    game.advance();
+    until(game, settled, 'the second to explore');
+    assert.equal(second.counters['+1/+1'], 1);
+  },
+);
+rule('701.57', 'discover exiles down to a nonland card that is cheap enough, which is cast or taken', () => {
+  const game = newGame();
+  const { library } = game.players[0];
+  const found = makeCard(game, 0, 'Command Subadjunct');
+  library.unshift(makeCard(game, 0, 'Forest'), found);
+  game.enter(makeCard(game, 0, 'U.S.S. Discovery, at Black Alert'), 0);
+  game.advance();
+  until(game, settled, 'the discovery');
+  assert.equal(library.includes(found), false);
+  assert.ok(
+    game.players[0].hand.includes(found) || game.battlefield.some((permanent: any) => permanent.card === found),
+  );
+});
+rule(['701.69', '614.1a'], 'a creature that would be destroyed is healed instead when a replacement says so', () => {
+  const game = newGame('Plains');
+  put(game, 0, 'Dr. McCoy, Surly Surgeon');
+  const hurt = put(game, 0, 'Mugato');
+  hurt.counters['+1/+1'] = 1;
+  hurt.damage = 7;
+  game.advance();
+  assert.ok(onBf(game, hurt));
+  assert.equal(hurt.damage, 0);
+  assert.equal(hurt.counters['+1/+1'] ?? 0, 0);
+});
+rule('701.72', 'an assimilated card enters under your control as a Borg artifact creature with a counter', () => {
+  const game = newGame('Swamp');
+  put(game, 0, 'Death Is Irrelevant');
+  const dead = makeCard(game, 1, 'Mugato');
+  game.players[1].graveyard.push(dead);
+  until(game, x => x.pending?.kind === 'targets', 'the end step trigger');
+  ok(game, 0, { type: 'choose_targets', mode: 0, targets: [dead.id] });
+  until(game, settled, 'the trigger');
+  const borg = game.battlefield.find((permanent: any) => permanent.card === dead);
+  assert.equal(borg.ctrl, 0);
+  assert.equal(borg.counters['+1/+1'], 1);
+  assert.ok(game.hasType(borg, 'Borg') && game.hasType(borg, 'artifact') && !game.hasType(borg, 'Ape'));
+});
+rule('702.33', 'a kicked spell does what it says it does if it was kicked', () => {
+  for (const kicked of [false, true]) {
+    const game = newGame('Swamp');
+    lands(game, 0, 'Swamp', 2);
+    const fodder = put(game, 0, 'Command Subadjunct');
+    const big = put(game, 1, 'Mugato');
+    ok(game, 0, {
+      type: 'cast',
+      card: hand(game, 0, 'Eject the Warp Core').id,
+      targets: [big.id],
+      ...(kicked && { kicked, sacrifice: fodder.id }),
+    });
+    resolveAll(game);
+    assert.equal(onBf(game, fodder), !kicked);
+    assert.equal(onBf(game, big), !kicked);
+  }
+});
+rule('702.41', 'affinity makes a spell cost one less for each permanent of that kind', () => {
+  const game = newGame('Plains');
+  lands(game, 0, 'Plains', 4);
+  lands(game, 0, 'Swamp', 1);
+  const cube = hand(game, 0, 'Borg Cube');
+  rejected(game, 0, { type: 'cast', card: cube.id }, 'insufficient_mana');
+  put(game, 0, 'Mugato'); // a creature that is not an artifact
+  put(game, 0, 'Command Subadjunct');
+  rejected(game, 0, { type: 'cast', card: cube.id }, 'insufficient_mana');
+  put(game, 0, 'Command Subadjunct');
+  ok(game, 0, { type: 'cast', card: cube.id });
+  assert.equal(game.stack.length, 1);
+});
+rule('702.44', 'sunburst counts the colors of mana spent to cast the permanent', () => {
+  const game = newGame('Plains');
+  lands(game, 0, 'Plains', 1);
+  lands(game, 0, 'Island', 1);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Engineered Explosives').id, x: 2 });
+  until(game, settled, 'it to enter');
+  const bomb = game.battlefield.find((permanent: any) => game.defOf(permanent).name === 'Engineered Explosives');
+  assert.equal(bomb.counters.charge, 2);
+});
+rule(
+  ['615.1', '615.6'],
+  'damage that is prevented is not dealt, and what a prevention effect does instead happens',
+  () => {
+    const game = newGame('Mountain');
+    put(game, 0, 'The Mindskinner');
+    lands(game, 0, 'Mountain', 1);
+    ok(game, 0, { type: 'cast', card: hand(game, 0, 'Shock').id, targets: ['P1'] });
+    resolveAll(game);
+    assert.equal(game.players[1].life, 20);
+    assert.equal(game.players[1].graveyard.length, 2);
+  },
+);
+rule('707.10', 'a copy of a spell is put onto the stack and resolves as the spell does', () => {
+  const game = newGame('Mountain');
+  lands(game, 0, 'Mountain', 1);
+  ok(game, 0, { type: 'cast', card: hand(game, 0, 'Shock').id, targets: ['P1'] });
+  game.copyItem(game.stack.at(-1), 0, { newTargets: false });
+  game.advance();
+  until(game, x => settled(x) && x.stack.length === 0, 'both to resolve');
+  assert.equal(game.players[1].life, 16);
+});
+rule('106.4', 'mana a player has not spent empties from their pool as the step ends', () => {
+  const game = newGame();
+  game.exec({ op: 'mana', out: [['G']] }, { ctrl: 0, targets: [], kws: new Set(), name: 'a mana ability', x: 0 });
+  assert.equal(game.players[0].pool.length, 1);
+  until(game, x => x.step !== 'main1', 'the next step');
+  assert.equal(game.players[0].pool.length, 0);
 });
 rule(['704.5g', '120.3e'], 'damage from separate sources in one turn adds up to lethal', () => {
   const game = newGame('Mountain');

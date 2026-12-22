@@ -164,9 +164,11 @@ export function botAction(view: any, rng: () => number): any {
       const random: { blocker: string; attacker: string }[] = decision.canBlock
         .filter(() => rng() < 0.4)
         .map((blocker: string) => ({ blocker, attacker: pick(rng, decision.attackers) }));
-      // With an attacker that must be blocked, the empty fallback is illegal too, so a random pairing the blocker can't
-      // legally make (a flyer, say) is dropped instead of spoiling the whole declaration.
-      let blocks = decision.mustBlock?.length
+      // With an attacker that must be blocked or a creature that must block, the empty fallback is illegal too, so a
+      // random pairing the blocker can't legally make (a flyer, say) is dropped instead of spoiling the whole
+      // declaration.
+      const bound = decision.mustBlock?.length || Object.keys(decision.mustBlockWith ?? {}).length;
+      let blocks = bound
         ? random.filter(block => decision.blockOptions[block.attacker]?.includes(block.blocker))
         : random;
       // A creature that must block if able blocks where it was told to, or the first attacker it can block, first.
