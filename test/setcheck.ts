@@ -70,8 +70,12 @@ function deckOf(rng: () => number, forced: string[]) {
       cardDef => !cardDef.types.includes('land') && cardDef.colors.every((color: string) => colors.includes(color)),
     );
   const deck = forced.slice(0, 12);
-  while (deck.length < 23) deck.push(pool.length ? pool[Math.floor(rng() * pool.length)].name : lands[colors[0]]);
-  for (let i = 0; i < 17; i += 1) deck.push(lands[colors[i % colors.length]]);
+  while (deck.length < 23) {
+    deck.push(pool.length ? pool[Math.floor(rng() * pool.length)].name : lands[colors[0]]);
+  }
+  for (let i = 0; i < 17; i += 1) {
+    deck.push(lands[colors[i % colors.length]]);
+  }
   return deck;
 }
 

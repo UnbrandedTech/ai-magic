@@ -129,7 +129,9 @@ test('stops, named turn actions and the block list', () => {
     [Array(40).fill('Forest'), Array.from({ length: 40 }, (_, i) => (i % 2 ? 'Island' : 'Melkotian Adjudicator'))],
     3,
   );
-  while (game.pending) game.act(game.pending.player, { type: 'choose', ids: ['keep'] }); // mulligan decisions
+  while (game.pending) {
+    game.act(game.pending.player, { type: 'choose', ids: ['keep'] });
+  } // mulligan decisions
   assert.equal(game.act(0, { type: 'set_stops', steps: ['nonsense'] }).code, 'bad_action');
   assert.ok(game.act(1, { type: 'set_stops', steps: ['upkeep'] }).ok);
   assert.ok(game.view(1).players[1].stops?.includes('upkeep'));

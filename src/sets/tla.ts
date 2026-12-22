@@ -139,7 +139,9 @@ function finishCards() {
   const apart = (targets: TargetSpec[]) => targets.map(spec => ({ ...spec, group: 'apart' }));
   // A spell's targets must all be different objects.
   const distinct = (cardDef: CardDef) => {
-    for (const mode of cardDef.modes ?? []) mode.targets = apart(mode.targets);
+    for (const mode of cardDef.modes ?? []) {
+      mode.targets = apart(mode.targets);
+    }
   };
 
   // ------------------------------------------------------------------ shared effects
@@ -164,7 +166,9 @@ function finishCards() {
       0,
       top.length,
       (cards: any[]) => {
-        for (const card of cards) game.move(card, 'bottom');
+        for (const card of cards) {
+          game.move(card, 'bottom');
+        }
       },
     );
   };
@@ -201,7 +205,9 @@ function finishCards() {
   // Puts cards on the bottom of their owner's library in an order that player chooses.
   const bottomInOrder = (game: G, playerIndex: number, cards: any[]) => {
     if (cards.length < 2) {
-      for (const card of cards) game.players[playerIndex].library.push(card);
+      for (const card of cards) {
+        game.players[playerIndex].library.push(card);
+      }
       return;
     }
     game.choose(
@@ -211,7 +217,9 @@ function finishCards() {
       cards.length,
       cards.length,
       (ids: string[]) => {
-        for (const id of ids) game.players[playerIndex].library.push(cards.find(card => card.id === id));
+        for (const id of ids) {
+          game.players[playerIndex].library.push(cards.find(card => card.id === id));
+        }
       },
       true,
     );
@@ -292,7 +300,9 @@ function finishCards() {
         fn((game, ctx) => {
           const lands = new Set(game.lands(ctx.ctrl));
           const { turn } = game;
-          for (const land of lands) eot(land, { add: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] });
+          for (const land of lands) {
+            eot(land, { add: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] });
+          }
           // A land with every basic land type taps for one mana of any colour.
           game.lasting.push({
             until: (now: G) => now.turn !== turn,
@@ -832,7 +842,9 @@ function finishCards() {
     const known = new Set<string>();
     for (const player of game.players) {
       for (const zone of ['hand', 'graveyard', 'exile', 'library']) {
-        for (const card of player[zone]) known.add(card.name);
+        for (const card of player[zone]) {
+          known.add(card.name);
+        }
       }
     }
     for (const item of game.stack) {
@@ -840,7 +852,9 @@ function finishCards() {
         known.add(item.card.name);
       }
     }
-    for (const permanent of game.battlefield) known.add(permanent.card.name);
+    for (const permanent of game.battlefield) {
+      known.add(permanent.card.name);
+    }
     const out: string[] = [];
     for (let i = game.log.length - 1; i >= 0 && game.log[i].turn === game.turn; i -= 1) {
       const text: string = game.log[i].text ?? '';
@@ -876,7 +890,9 @@ function finishCards() {
   const millCards = (game: G, playerIndex: number, n: number) => {
     const player = game.players[playerIndex];
     const cards = player.library.splice(0, Math.max(0, n));
-    for (const gone of cards) game.bury(gone);
+    for (const gone of cards) {
+      game.bury(gone);
+    }
     game.bump(playerIndex, 'milled', cards.length);
     game.event(`${player.name} mills ${names(cards)}.`);
     return cards;
@@ -1418,7 +1434,9 @@ function finishCards() {
           if (!source) {
             return;
           }
-          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) game.putCounters(source, kind, n);
+          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) {
+            game.putCounters(source, kind, n);
+          }
         }),
       ),
       (_game, source, event) => event.perm !== source && event.perm.ctrl === source.ctrl && hasCounter(event.perm),
@@ -1460,7 +1478,9 @@ function finishCards() {
           const hit = game.battlefield.filter(
             (permanent: any) => game.isCreature(permanent) && game.defOf(permanent).mv <= (ctx.x ?? 0),
           );
-          for (const permanent of hit) eot(permanent, { blank: true });
+          for (const permanent of hit) {
+            eot(permanent, { blank: true });
+          }
           game.destroyAll(hit);
         }),
       ],
@@ -2051,7 +2071,9 @@ function finishCards() {
           if (!ctx.targets[1]) {
             return;
           }
-          for (const permanent of creatures(game, Number(ctx.targets[1][1]))) eot(permanent, { p: 2 });
+          for (const permanent of creatures(game, Number(ctx.targets[1][1]))) {
+            eot(permanent, { p: 2 });
+          }
         }),
       ],
     });
@@ -2212,7 +2234,9 @@ function finishCards() {
         after(line),
         [],
         fn((game, ctx) => {
-          for (const permanent of mine(game, ctx.ctrl, x => sub(game, x, 'Dragon'))) eot(permanent, { p: 2 });
+          for (const permanent of mine(game, ctx.ctrl, x => sub(game, x, 'Dragon'))) {
+            eot(permanent, { p: 2 });
+          }
         }),
       ),
     );
@@ -2327,7 +2351,9 @@ function finishCards() {
         fn((game, ctx) => {
           const onto = game.perm(ctx.targets[2]);
           const from = [...new Set(ctx.targets.slice(0, 2).filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
-          for (const permanent of from) bite(game, permanent, onto);
+          for (const permanent of from) {
+            bite(game, permanent, onto);
+          }
         }),
       ),
     );
@@ -2615,7 +2641,9 @@ function finishCards() {
                 give,
                 give,
                 (chosen: any[]) => {
-                  for (const card of chosen) game.bury(card);
+                  for (const card of chosen) {
+                    game.bury(card);
+                  }
                   const stay = kept.filter(card => !chosen.includes(card));
                   game.enterAll(stay.map(card => ({ card, ctrl: ctx.ctrl, tapped: true })));
                 },
@@ -2692,7 +2720,9 @@ function finishCards() {
           battlefield('creature you control', { optional: true }),
         ]),
         fn((game, ctx) => {
-          for (const permanent of targeted(game, ctx)) game.putCounters(permanent, '+1/+1', 1);
+          for (const permanent of targeted(game, ctx)) {
+            game.putCounters(permanent, '+1/+1', 1);
+          }
         }),
       ),
       { chapters: [2] },
@@ -2930,7 +2960,9 @@ function finishCards() {
       text,
       apart([battlefield(what, { optional: true }), battlefield(what, { optional: true })]),
       fn((game, ctx) => {
-        for (const permanent of targeted(game, ctx)) game.putCounters(permanent, '+1/+1', 1);
+        for (const permanent of targeted(game, ctx)) {
+          game.putCounters(permanent, '+1/+1', 1);
+        }
       }),
     );
   const others = (cardDef: CardDef, type: string, apply: Partial<{ p: number; t: number; kws: string[] }>) =>
@@ -3459,7 +3491,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const n = ctx.paid?.x ?? 0;
-          for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { base: [n, n] });
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            eot(permanent, { base: [n, n] });
+          }
         }),
       ),
       { only: yourTurn },
@@ -3772,7 +3806,9 @@ function finishCards() {
     const most = (game: G, playerIndex: number) => {
       const tally = new Map<string, number>();
       for (const permanent of creatures(game, playerIndex)) {
-        for (const type of creatureTypes(game, permanent)) tally.set(type, (tally.get(type) ?? 0) + 1);
+        for (const type of creatureTypes(game, permanent)) {
+          tally.set(type, (tally.get(type) ?? 0) + 1);
+        }
       }
       return Math.max(0, ...tally.values());
     };
@@ -3787,7 +3823,9 @@ function finishCards() {
       }
     };
   });
-  for (const name of ['Abandoned Air Temple', "Agna Qel'a"]) defineCard(name, tappedWithoutBasic);
+  for (const name of ['Abandoned Air Temple', "Agna Qel'a"]) {
+    defineCard(name, tappedWithoutBasic);
+  }
   defineCard('Ba Sing Se', cardDef => {
     tappedWithoutBasic(cardDef);
     const line = row(cardDef, 'Earthbend');
@@ -3843,7 +3881,9 @@ function finishCards() {
             if (!first || !second || first === second || !share(game, first, second)) {
               return;
             }
-            for (const permanent of [first, second]) eot(permanent, { kws: ["can't be blocked"] });
+            for (const permanent of [first, second]) {
+              eot(permanent, { kws: ["can't be blocked"] });
+            }
           }),
         ),
         check: (game, _ctrl, targets) => {
@@ -4100,7 +4140,9 @@ function finishCards() {
   );
   // Airbends several permanents as one action: one "airbend" event for them all.
   const airbendAll = (game: G, permanents: any[], playerIndex: number) => {
-    for (const permanent of permanents) airbendPerm(game, permanent, playerIndex, true);
+    for (const permanent of permanents) {
+      airbendPerm(game, permanent, playerIndex, true);
+    }
     if (permanents.length) {
       airbent(game, playerIndex);
     }
@@ -4248,7 +4290,9 @@ function finishCards() {
       row(cardDef, 'Whenever'),
       [],
       fn((game, ctx) => {
-        for (const permanent of creatures(game, ctx.ctrl)) game.putCounters(permanent, '+1/+1', 1);
+        for (const permanent of creatures(game, ctx.ctrl)) {
+          game.putCounters(permanent, '+1/+1', 1);
+        }
       }),
     );
     whenYou(cardDef, 'cast', grow, fromExile);
@@ -4293,7 +4337,9 @@ function finishCards() {
         line,
         [],
         fn((game, ctx) => {
-          for (const land of mine(game, ctx.ctrl, permanent => game.hasType(permanent, 'land'))) game.untap(land);
+          for (const land of mine(game, ctx.ctrl, permanent => game.hasType(permanent, 'land'))) {
+            game.untap(land);
+          }
           game.addSteps([...COMBAT_STEPS], {
             attack: (inner: G, attacker: any) =>
               inner.hasType(attacker, 'land') ? null : `Only land creatures can attack during this combat phase.`,
@@ -4532,7 +4578,9 @@ function finishCards() {
         row(cardDef, 'distribute'),
         [battlefield('creature', { optional: true })],
         fn((game, ctx) => {
-          for (const permanent of targetPerms(game, ctx)) game.tap(permanent);
+          for (const permanent of targetPerms(game, ctx)) {
+            game.tap(permanent);
+          }
           const tapped = () =>
             game.battlefield.filter(
               (permanent: any) => permanent.ctrl !== ctx.ctrl && permanent.tapped && game.isCreature(permanent),
@@ -4678,7 +4726,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           let most = 0;
-          while (game.plan(ctx.ctrl, { generic: most + 1, pips: [] })) most += 1;
+          while (game.plan(ctx.ctrl, { generic: most + 1, pips: [] })) {
+            most += 1;
+          }
           const options = [
             { id: 'no', label: "Don't pay" },
             ...Array.from({ length: most + 1 }, (_, n) => ({ id: String(n), label: `Pay {${n}}` })),

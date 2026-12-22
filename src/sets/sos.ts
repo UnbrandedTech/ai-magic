@@ -179,7 +179,9 @@ function finishCards() {
   // Puts cards on the bottom of their owner's library in an order that player chooses.
   const bottomInOrder = (game: G, me: number, cards: any[]) => {
     if (cards.length < 2) {
-      for (const card of cards) game.players[me].library.push(card);
+      for (const card of cards) {
+        game.players[me].library.push(card);
+      }
       return;
     }
     game.pickCards(me, 'Choose the next card to put on the bottom of your library.', cards, 1, 1, ([card]: any[]) => {
@@ -310,7 +312,9 @@ function finishCards() {
         // A copy was never cast, so it has no zone it was cast from.
         fn((game, ctx) => {
           if (ctx.item?.from && ctx.item.from !== 'hand') {
-            for (const effect of counters) game.exec(effect, ctx);
+            for (const effect of counters) {
+              game.exec(effect, ctx);
+            }
           }
         }),
       ),
@@ -466,7 +470,9 @@ function finishCards() {
           if (owner === undefined) {
             return;
           }
-          for (const permanent of creatures(game, owner)) game.putCounters(permanent, '+1/+1', 1);
+          for (const permanent of creatures(game, owner)) {
+            game.putCounters(permanent, '+1/+1', 1);
+          }
         }),
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[1]);
@@ -522,7 +528,9 @@ function finishCards() {
       cardDef,
       [battlefield('creature', { group: 'boost' }), battlefield('creature', { optional: true, group: 'boost' })],
       fn((game, ctx) => {
-        for (const permanent of permsOf(game, ctx.targets)) eot(permanent, { p: 2, t: 2 });
+        for (const permanent of permsOf(game, ctx.targets)) {
+          eot(permanent, { p: 2, t: 2 });
+        }
       }),
     );
   });
@@ -590,7 +598,9 @@ function finishCards() {
               8,
               8,
               (cards: any[]) => {
-                for (const card of cards) game.move(card, 'exile');
+                for (const card of cards) {
+                  game.move(card, 'exile');
+                }
                 game.event(`${game.pname(ctx.ctrl)} exiles ${names(cards)} from their graveyard.`);
                 game.exec(PREPARE, ctx);
               },
@@ -669,7 +679,9 @@ function finishCards() {
               2,
               2,
               (permanents: any[]) => {
-                for (const other of permanents) game.tap(other);
+                for (const other of permanents) {
+                  game.tap(other);
+                }
                 next();
               },
             ),
@@ -806,7 +818,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
-          for (const card of spellCards(game, ctx.ctrl)) game.move(card, 'hand');
+          for (const card of spellCards(game, ctx.ctrl)) {
+            game.move(card, 'hand');
+          }
           player.noMax = 1e9;
           ctx.item!.exileAfter = true;
         }),
@@ -1041,7 +1055,9 @@ function finishCards() {
             game.pickCards(playerIndex, `Discard ${count} card(s).`, hand, count, count, (cards: any[]) => {
               chosen.push([playerIndex, cards]);
               if (chosen.length === 2) {
-                for (const [who, list] of chosen) game.discardCards(who, list);
+                for (const [who, list] of chosen) {
+                  game.discardCards(who, list);
+                }
               }
               next();
             });
@@ -1159,7 +1175,9 @@ function finishCards() {
       const text: string = game.log[i].kind === 'event' ? (game.log[i].text ?? '') : '';
       if (text.startsWith(start)) {
         let name = text.slice(start.length).split(', the prepared spell of ')[0].replace(/\.$/, '');
-        while (name && !def(name)) name = name.slice(0, Math.max(0, name.lastIndexOf(' ')));
+        while (name && !def(name)) {
+          name = name.slice(0, Math.max(0, name.lastIndexOf(' ')));
+        }
         if (name && isSpellCard(def(name))) {
           count += 1;
         }
@@ -1195,7 +1213,9 @@ function finishCards() {
         bullet(cardDef, 1),
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, 1 - ctx.ctrl)) dealt(game, ctx, permanent, 2);
+          for (const permanent of creatures(game, 1 - ctx.ctrl)) {
+            dealt(game, ctx, permanent, 2);
+          }
         }),
       ),
       bulletMode(cardDef, 2),
@@ -1471,7 +1491,9 @@ function finishCards() {
           me,
           top.filter((card: any) => !cards.includes(card)),
         );
-        for (const card of cards) take(card);
+        for (const card of cards) {
+          take(card);
+        }
       },
     );
   };
@@ -1490,7 +1512,9 @@ function finishCards() {
           const had = Object.entries(ctx.ev.perm.counters as Record<string, number>).filter(([, n]) => n > 0);
           createNamed(game, ctx.ctrl, FRACTAL, {
             afterEntering: (token: any) => {
-              for (const [kind, n] of had) game.putCounters(token, kind, n);
+              for (const [kind, n] of had) {
+                game.putCounters(token, kind, n);
+              }
             },
           });
         }),
@@ -1771,7 +1795,9 @@ function finishCards() {
           player.hand.push(card);
         }
         if (others === 'graveyard') {
-          for (const gone of left) game.bury(gone);
+          for (const gone of left) {
+            game.bury(gone);
+          }
         } else {
           game.bottomRandom(me, left);
         }
@@ -1896,7 +1922,9 @@ function finishCards() {
           }
           game.may(ctx.ctrl, `Tap three untapped creatures you control to copy ${ctx.ev.item.name}?`, () =>
             game.pickPerms(ctx.ctrl, 'Choose three untapped creatures to tap.', ready(), 3, 3, (permanents: any[]) => {
-              for (const permanent of permanents) game.tap(permanent);
+              for (const permanent of permanents) {
+                game.tap(permanent);
+              }
               if (game.stack.includes(ctx.ev.item)) {
                 game.copySpell(ctx.ev.item, ctx.ctrl);
               }
@@ -2195,7 +2223,9 @@ function finishCards() {
         bullet(cardDef, 2),
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { p: 1, t: 1, kws: ['trample'] });
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            eot(permanent, { p: 1, t: 1, kws: ['trample'] });
+          }
         }),
       ),
     ),
@@ -2449,7 +2479,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const affected = creatures(game, ctx.ctrl);
-          for (const permanent of affected) eot(permanent, { p: 2, t: 2, kws: ['menace'] });
+          for (const permanent of affected) {
+            eot(permanent, { p: 2, t: 2, kws: ['menace'] });
+          }
           game.turnTrigs.push({
             on: 'attacks',
             test: (event: any) => affected.includes(event.perm),
@@ -2815,7 +2847,9 @@ function finishCards() {
   const lastSeen = new Map<string, any>();
   const seen = (game: G, ctx: Ctx) => game.perm(ctx.source) ?? lastSeen.get(ctx.source);
   const run = (game: G, ctx: Ctx, effects: Effect[]) => {
-    for (const effect of effects) game.exec(effect, ctx);
+    for (const effect of effects) {
+      game.exec(effect, ctx);
+    }
   };
   const FIVE = 'If five or more mana was spent to cast that spell, ';
   // Opus: whenever you cast an instant or sorcery spell, do the first sentence; if five or more mana was spent on
@@ -3039,7 +3073,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           let most = 0;
-          while (game.plan(ctx.ctrl, { generic: most + 1, pips: [] })) most += 1;
+          while (game.plan(ctx.ctrl, { generic: most + 1, pips: [] })) {
+            most += 1;
+          }
           const options = Array.from({ length: most + 1 }, (_, n) => ({ id: String(n), label: `Pay {${n}}` }));
           options[0].label = 'Pay nothing';
           game.choose(ctx.ctrl, 'You may pay {X}. Choose X.', options, 1, 1, ([id]: string[]) => {
@@ -3193,7 +3229,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const n = colorsSpent(ctx.ev.item.spent);
-          for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { p: n });
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            eot(permanent, { p: n });
+          }
         }),
       ),
       { when: yourSpell },
@@ -3836,7 +3874,9 @@ function finishCards() {
         cardDef.text,
         [battlefield('creature you control', { optional: true })],
         fn((game, ctx) => {
-          for (const permanent of targetPerms(game, ctx)) eot(permanent, { p: 1, gains: [gains] });
+          for (const permanent of targetPerms(game, ctx)) {
+            eot(permanent, { p: 1, gains: [gains] });
+          }
         }),
       ),
       slots: 'candidates',

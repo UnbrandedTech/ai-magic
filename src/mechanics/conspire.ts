@@ -59,7 +59,9 @@ export const conspire: Mechanic = {
       {
         can: () => !!chosen(),
         pay: (_game, _holder, _playerIndex, paid, next) => {
-          for (const permanent of chosen() ?? []) game.tap(permanent);
+          for (const permanent of chosen() ?? []) {
+            game.tap(permanent);
+          }
           paid.conspire = true;
           next();
         },

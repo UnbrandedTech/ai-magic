@@ -176,7 +176,9 @@ export class GameState {
     this.stale = false;
     this.ids.clear();
     this.reg.clear();
-    for (const permanent of this.field) this.index(permanent);
+    for (const permanent of this.field) {
+      this.index(permanent);
+    }
   }
   put(...permanents: Perm[]) {
     this.fresh();
@@ -192,7 +194,9 @@ export class GameState {
     this.field = this.field.filter(x => !permanents.includes(x));
     for (const permanent of permanents) {
       this.ids.delete(permanent.id);
-      for (const holders of this.reg.values()) holders.delete(permanent);
+      for (const holders of this.reg.values()) {
+        holders.delete(permanent);
+      }
     }
   }
   // The permanent becomes a copy of another card (or stops being one), which changes what it is registered under.
@@ -352,7 +356,9 @@ export class GameState {
         library: this.shuffle(decks[i].map(n => this.newCard(n, i))),
       }))
       .map(keepZones);
-    for (const name of sides.flat()) this.enable(def(name));
+    for (const name of sides.flat()) {
+      this.enable(def(name));
+    }
   }
 
   // Every card object the game makes comes from here, so the mechanics its card needs are switched on with it.
@@ -502,7 +508,9 @@ export class GameState {
     if (all.some(boost => boost.ts === undefined)) {
       this.stampNew();
       // A permanent that has left the battlefield is still asked about.
-      for (const boost of all) boost.ts ??= boost.copiable ? 0 : this.stamp();
+      for (const boost of all) {
+        boost.ts ??= boost.copiable ? 0 : this.stamp();
+      }
     }
     if (all.some(boost => boost.whileCounter)) {
       all = all.filter(boost => !boost.whileCounter || (permanent.counters[boost.whileCounter] ?? 0) > 0);
@@ -980,9 +988,13 @@ export class GameState {
     const cardDef = this.defOf(permanent);
     const k = new Set(cardDef.keywords);
     const lost = this.lostAt(permanent);
-    for (const mechanic of this.mechanics) mechanic.keywords?.(this, permanent, cardDef, k, lost);
+    for (const mechanic of this.mechanics) {
+      mechanic.keywords?.(this, permanent, cardDef, k, lost);
+    }
     if (cardDef.yourTurnKws && this.active === permanent.ctrl) {
-      for (const x of cardDef.yourTurnKws) k.add(x);
+      for (const x of cardDef.yourTurnKws) {
+        k.add(x);
+      }
     }
     for (const boost of this.boosts(permanent)) {
       const gone = boost.ts! < lost;
@@ -994,8 +1006,14 @@ export class GameState {
       if (gone) {
         continue;
       }
-      for (const name of boost.gains ?? []) for (const x of def(name).keywords) k.add(x);
-      for (const x of boost.lose ?? []) k.delete(x);
+      for (const name of boost.gains ?? []) {
+        for (const x of def(name).keywords) {
+          k.add(x);
+        }
+      }
+      for (const x of boost.lose ?? []) {
+        k.delete(x);
+      }
     }
     return k;
   }
@@ -1784,7 +1802,9 @@ export class GameState {
     payers: (kin: ManaGroup) => { tags: string[]; units: ManaPlan },
     helpFirst?: ManaGroup,
   ): ManaPlan | null {
-    for (const unit of given) unit.nested = undefined; // what an earlier try left
+    for (const unit of given) {
+      unit.nested = undefined;
+    } // what an earlier try left
     let chosen = this.fit(given, cost, extra, []);
     if (!chosen) {
       return null;
@@ -1863,7 +1883,9 @@ export class GameState {
   // as; null when they cannot. `taken` are units already spent on something else.
   protected fit(units: ManaPlan, cost: Cost, extra: number, taken: ManaPlan): ManaPlan | null {
     const used = new Array(units.length).fill(false);
-    for (const unit of units) unit.as = undefined; // what an earlier try left
+    for (const unit of units) {
+      unit.as = undefined;
+    } // what an earlier try left
     // A permanent with two mana abilities is tapped for one of them, never both.
     const clash = (unitIndex: number) =>
       !!units[unitIndex].perm &&

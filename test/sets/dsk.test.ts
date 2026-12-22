@@ -21,7 +21,9 @@ const settle = (game: any) => until(game, x => !x.stack.length && !x.trigQ.lengt
 const named = (game: any, name: string) =>
   game.battlefield.filter((permanent: any) => game.defOf(permanent).name === name);
 const bury = (game: any, playerIndex: number, ...cards: string[]) => {
-  for (const name of cards) game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  for (const name of cards) {
+    game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  }
 };
 // Four card types in a graveyard: land, creature, instant and sorcery.
 const FOUR = ['Forest', 'Cult Healer', 'Jump Scare', 'Split Up'];
@@ -1036,7 +1038,9 @@ test('Winter lowers each opponent’s maximum hand size by the card types in its
   const game = newGame();
   put(game, 0, 'Winter, Misanthropic Guide');
   const { graveyard } = game.players[0];
-  for (const name of ['Forest', 'Savannah Lions', 'Grievous Wound']) graveyard.push(makeCard(game, 0, name));
+  for (const name of ['Forest', 'Savannah Lions', 'Grievous Wound']) {
+    graveyard.push(makeCard(game, 0, name));
+  }
   assert.equal(game.view(0).players[1].maxHandSize, 7, 'three card types are not delirium');
   graveyard.push(makeCard(game, 0, 'Memory Vessel'));
   assert.equal(game.view(0).players[1].maxHandSize, 3);
@@ -1065,7 +1069,9 @@ test('Warped Space: once each turn a spell cast from exile may be cast for {0}, 
 test('Leyline of Mutation: any spell may be cast for {W}{U}{B}{R}{G} rather than its mana cost', () => {
   const game = newGame();
   put(game, 0, 'Leyline of Mutation');
-  for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) put(game, 0, land);
+  for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) {
+    put(game, 0, land);
+  }
   const card = hand(game, 0, 'Overlord of the Mistmoors');
   const offered = game.legal(0).cast.find((entry: any) => entry.card === card.id);
   assert.match(offered.alt, /\{W\}\{U\}\{B\}\{R\}\{G\}/);
@@ -1082,7 +1088,9 @@ test('Split Up destroys all the tapped creatures at the same time', () => {
   lands(game, 0, 'Plains', 3);
   // Vein Ripper sees the other creature die only if they are destroyed together (CR 603.10a).
   const tapped = [put(game, 1, 'Vein Ripper'), put(game, 1, 'Cult Healer')];
-  for (const permanent of tapped) permanent.tapped = true;
+  for (const permanent of tapped) {
+    permanent.tapped = true;
+  }
   const untapped = put(game, 1, 'Entity Tracker');
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Split Up').id, mode: 0 });
   settle(game);
@@ -1112,7 +1120,9 @@ test("Floodpits Drowner's ability shows the text after its cost", () => {
 test('The Tale of Tamiyo IV may target every instant and sorcery card in the graveyard, however many', () => {
   const game = newGame('Island');
   const saga = put(game, 0, 'The Tale of Tamiyo');
-  for (let i = 0; i < 7; i += 1) game.players[0].graveyard.push(makeCard(game, 0, 'Lightning Strike'));
+  for (let i = 0; i < 7; i += 1) {
+    game.players[0].graveyard.push(makeCard(game, 0, 'Lightning Strike'));
+  }
   saga.counters.lore = 3;
   game.putCounters(saga, 'lore', 1);
   until(game, x => x.pending?.kind === 'targets', 'the targets of chapter IV');

@@ -10,7 +10,9 @@ import { Game } from '../../src/engine.ts';
 export const covered = new Map<string, string[]>();
 export function rule(numbers: string | string[], title: string, fn: () => void | Promise<void>) {
   const list = [numbers].flat();
-  for (const n of list) covered.set(n, [...(covered.get(n) ?? []), title]);
+  for (const n of list) {
+    covered.set(n, [...(covered.get(n) ?? []), title]);
+  }
   test(`CR ${list.join(', ')}: ${title}`, fn);
 }
 
@@ -20,7 +22,9 @@ export function newGame(land0 = 'Forest', land1 = 'Forest') {
   const game: any = new Game('rules', ['A', 'B'], [Array(40).fill(land0), Array(40).fill(land1)], 1, 0);
   game.fullControl = true; // no automatic passing or choosing either
   game.hasActions = () => true; // no automatic passing: the tests pass priority themselves, so nothing resolves behind their back
-  while (game.pending) game.act(game.pending.player, { type: 'choose', ids: ['keep'] });
+  while (game.pending) {
+    game.act(game.pending.player, { type: 'choose', ids: ['keep'] });
+  }
   assert.equal(game.step, 'main1');
   return game;
 }
@@ -34,7 +38,9 @@ export function grant(game: any, permanent: any, ...kws: string[]) {
   const original = game.kws.bind(game);
   game.kws = (x: any) => {
     const k = original(x);
-    for (const keyword of x.testKws ?? []) k.add(keyword);
+    for (const keyword of x.testKws ?? []) {
+      k.add(keyword);
+    }
     return k;
   };
   game.kwsPatched = true;

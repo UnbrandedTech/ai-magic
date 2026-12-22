@@ -474,7 +474,9 @@ test("flags give a player hexproof, no maximum hand size and a game they can't l
   const game = newGame();
   const shield = put(game, 0, card({ types: ['enchantment'], flags: ['playerHexproof', 'cantLose', 'noMaxHand'] }));
   assert.deepEqual(game.candidates({ zone: 'player' }, 1), ['P1']);
-  for (let i = 0; i < 10; i += 1) hand(game, 0, BEAR);
+  for (let i = 0; i < 10; i += 1) {
+    hand(game, 0, BEAR);
+  }
   const held = game.players[0].hand.length;
   game.players[0].life = 0;
   game.poison(0, 10);
@@ -845,7 +847,9 @@ test('a player may begin the game with a card from the opening hand on the battl
   ok(game, 0, { type: 'choose', ids: ['yes'] });
   assert.equal(game.turn, 0, 'the game has not started its first turn');
   assert.equal(game.battlefield.length, 1);
-  while (game.pending) game.act(0, { type: 'choose', ids: ['no'] });
+  while (game.pending) {
+    game.act(0, { type: 'choose', ids: ['no'] });
+  }
   assert.equal(game.turn, 1);
   assert.equal(game.players[0].hand.length, 6);
   const replay: any = Game.restore(game.snapshot());
@@ -859,7 +863,9 @@ test('a player may begin the game with a card from the opening hand on the battl
 
 test('a spell records the colours of the mana spent on it, and its caster may say which colours to spend', () => {
   const game = newGame();
-  for (const land of ['Island', 'Island', 'Mountain', 'Forest']) put(game, 0, land);
+  for (const land of ['Island', 'Island', 'Mountain', 'Forest']) {
+    put(game, 0, land);
+  }
   const converge = instant({ cost: parseCost('{3}'), manaCost: '{3}', mv: 3, spendColors: true });
   const first = hand(game, 0, converge);
   const listed = game.view(0).decision.cast.find((entry: any) => entry.card === first.id);
@@ -2575,7 +2581,9 @@ test('cards and tokens put into exile at once are one event, each recorded with 
   const token = put(game, 1, BEAR);
   token.token = true;
   game.gainControl(theirs, 0);
-  for (const permanent of [mine, theirs, token]) game.leave(permanent, 'exile');
+  for (const permanent of [mine, theirs, token]) {
+    game.leave(permanent, 'exile');
+  }
   game.putIntoExile(0);
   assert.equal(exiled.length, 1, 'one event for the batch, whoever owns the cards');
   assert.deepEqual(
@@ -3564,7 +3572,9 @@ test('handSize hooks change the maximum hand size, which the view shows and clea
   );
   assert.equal(game.view(0).players[0].maxHandSize, 5);
   assert.equal(game.view(0).players[1].maxHandSize, 7);
-  for (let i = 0; i < 8; i += 1) hand(game, 0, 'Forest');
+  for (let i = 0; i < 8; i += 1) {
+    hand(game, 0, 'Forest');
+  }
   until(game, x => x.turn === 2, 'the next turn');
   assert.equal(game.players[0].hand.length, 5);
 });
@@ -3698,7 +3708,9 @@ test('improvise taps untapped artifacts and delve exiles graveyard cards to pay 
   settle(game);
   const fresh = newGame();
   lands(fresh, 0, 'Forest', 1);
-  for (let i = 0; i < 3; i += 1) makeCardIn(fresh, 0, 'graveyard', BEAR);
+  for (let i = 0; i < 3; i += 1) {
+    makeCardIn(fresh, 0, 'graveyard', BEAR);
+  }
   const delver = creature({ cost: parseCost('{2}{G}'), manaCost: '{2}{G}', mv: 3 });
   put(fresh, 0, card({ types: ['enchantment'], h: { delve: (_inner, source, player) => player === source.ctrl } }));
   ok(fresh, 0, { type: 'cast', card: hand(fresh, 0, delver).id });
@@ -4273,7 +4285,9 @@ test('the as-enters questions of cards entering together are asked one after ano
   assert.equal(game.players[0].exile.length, 0);
   // Two cards entered one after the other while the first is still asking: the second waits its turn.
   const later = [makeCardIn(game, 0, 'graveyard', asking), makeCardIn(game, 0, 'graveyard', asking)];
-  for (const each of later) game.enter(each, 0);
+  for (const each of later) {
+    game.enter(each, 0);
+  }
   ok(game, 0, { type: 'choose', ids: ['a'] });
   assert.equal(game.pending?.prompt, 'Pick a letter.', 'the second question was not lost');
   ok(game, 0, { type: 'choose', ids: ['b'] });
@@ -4359,7 +4373,9 @@ test('an Equipment that becomes a creature becomes unattached, and an Aura that 
   const charm = put(game, 0, aura, { attachTo: bear.id });
   game.sba();
   assert.equal(gear.attached, bear.id);
-  for (const each of [gear, charm]) each.mods.push({ p: 0, t: 0, kws: [], add: ['creature'], base: [1, 1] });
+  for (const each of [gear, charm]) {
+    each.mods.push({ p: 0, t: 0, kws: [], add: ['creature'], base: [1, 1] });
+  }
   game.sba();
   assert.equal(gear.attached, undefined);
   assert.ok(onBf(game, gear), 'the Equipment stays on the battlefield');

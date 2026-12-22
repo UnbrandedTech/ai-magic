@@ -112,7 +112,9 @@ function finishCards() {
           n,
           n,
           (list: any[]) => {
-            for (const x of list) game.tap(x);
+            for (const x of list) {
+              game.tap(x);
+            }
             next();
           },
         ),
@@ -149,7 +151,9 @@ function finishCards() {
       0,
       top.length,
       (cards: any[]) => {
-        for (const card of cards) game.move(card, 'bottom');
+        for (const card of cards) {
+          game.move(card, 'bottom');
+        }
       },
     );
   };
@@ -198,7 +202,9 @@ function finishCards() {
         if (others === 'bottom') {
           game.bottomRandom(me, top);
         } else {
-          for (const gone of top) game.bury(gone);
+          for (const gone of top) {
+            game.bury(gone);
+          }
         }
       },
     );
@@ -251,7 +257,9 @@ function finishCards() {
   });
   const mapFx = (n = 1) =>
     fn((game, ctx) => {
-      for (let i = 0; i < n; i += 1) createNamed(game, ctx.ctrl, 'Map');
+      for (let i = 0; i < n; i += 1) {
+        createNamed(game, ctx.ctrl, 'Map');
+      }
     });
   // Discover N (CR 701.57): exile from the top until a nonland card with mana value N or less; cast it free or
   // take it; the other exiled cards go to the bottom in a random order.
@@ -873,7 +881,9 @@ function finishCards() {
               0,
               2,
               (cards: any[]) => {
-                for (const card of cards) game.move(card, 'hand');
+                for (const card of cards) {
+                  game.move(card, 'hand');
+                }
               },
             );
           game.may(
@@ -1138,7 +1148,9 @@ function finishCards() {
         fn((game, ctx) => {
           const who = 1 - ctx.ctrl;
           game.pickCards(who, 'Exile a card from your hand.', game.players[who].hand, 1, 1, (cards: any[]) => {
-            for (const card of cards) game.move(card, 'exile');
+            for (const card of cards) {
+              game.move(card, 'exile');
+            }
           });
         }),
       ),
@@ -1173,7 +1185,9 @@ function finishCards() {
           0,
           top.length,
           (cards: any[]) => {
-            for (const card of cards) game.move(card, 'graveyard');
+            for (const card of cards) {
+              game.move(card, 'graveyard');
+            }
             // As the engine's surveil: it counts for "whenever you scry or surveil" and the cards put away.
             game.bump(ctx.ctrl, 'milled', cards.length);
             game.event(`${player.name} surveils 2 and puts ${cards.length} card(s) into the graveyard.`);
@@ -1235,7 +1249,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const amount = sunk(game, ctx.ctrl);
-          for (const permanent of allCreatures(game)) eot(permanent, { p: -amount, t: -amount });
+          for (const permanent of allCreatures(game)) {
+            eot(permanent, { p: -amount, t: -amount });
+          }
         }),
       ),
     ),
@@ -1252,7 +1268,9 @@ function finishCards() {
     const cards = player.library.splice(0, n);
     player.exile.push(...cards);
     game.event(`${player.name} exiles ${names(cards)} and may play them.`);
-    for (const card of cards) game.grant(card, { by: me, zone: 'exile', until });
+    for (const card of cards) {
+      game.grant(card, { by: me, zone: 'exile', until });
+    }
     return cards;
   };
   const selfPump = (cardDef: CardDef, on: string, has: string, test: (game: G, source: any) => boolean, gain: any) =>
@@ -1332,7 +1350,9 @@ function finishCards() {
         fn((game, ctx) => {
           const amount = caves(game, ctx.ctrl);
           const hurt = game.battlefield.filter((x: any) => game.isCreature(x) || game.hasType(x, 'planeswalker'));
-          for (const permanent of hurt) game.damagePerm(permanent, amount, ctx.kws, ctx.ctrl, game.dealer(ctx));
+          for (const permanent of hurt) {
+            game.damagePerm(permanent, amount, ctx.kws, ctx.ctrl, game.dealer(ctx));
+          }
         }),
       ),
     ),
@@ -1678,7 +1698,9 @@ function finishCards() {
             );
           take('creature', creatureCard, () =>
             take('land', isLand, () => {
-              for (const gone of top) game.bury(gone);
+              for (const gone of top) {
+                game.bury(gone);
+              }
             }),
           );
         }),
@@ -1923,7 +1945,9 @@ function finishCards() {
           }
           game.may(ctx.ctrl, 'Tap two untapped artifacts and/or creatures you control to discover 3?', () =>
             game.pickPerms(ctx.ctrl, 'Choose two to tap.', untapped, 2, 2, (list: any[]) => {
-              for (const permanent of list) game.tap(permanent);
+              for (const permanent of list) {
+                game.tap(permanent);
+              }
               discover(game, ctx.ctrl, 3);
             }),
           );
@@ -2638,7 +2662,9 @@ function finishCards() {
               0,
               1,
               (cards: any[]) => {
-                for (const card of cards) taken.push(...top.splice(top.indexOf(card), 1));
+                for (const card of cards) {
+                  taken.push(...top.splice(top.indexOf(card), 1));
+                }
                 then();
               },
             );
@@ -3001,10 +3027,14 @@ function finishCards() {
     const types = new Set<string>();
     for (const found of [...Object.values(CARDS), ...Object.values(TOKENS)]) {
       if (found.types.includes('creature') && !found.subtypes.includes('//')) {
-        for (const type of found.subtypes) types.add(type);
+        for (const type of found.subtypes) {
+          types.add(type);
+        }
       }
     }
-    for (const type of other.split(' ')) types.delete(type);
+    for (const type of other.split(' ')) {
+      types.delete(type);
+    }
     return [...types].sort();
   };
   // "As this enters, choose a creature type", kept in its note.
@@ -3273,7 +3303,9 @@ function finishCards() {
           return;
         }
         game.event(`${player.name} exiles their graveyard.`);
-        for (const card of [...player.graveyard]) game.move(card, 'exile');
+        for (const card of [...player.graveyard]) {
+          game.move(card, 'exile');
+        }
       }),
     );
     trig(cardDef, 'etb', [counters, life, exile]);
@@ -3815,7 +3847,9 @@ function finishCards() {
       cards.length,
       cards.length,
       (ids: string[]) => {
-        for (const id of ids) game.players[me].library.push(cards.find((card: any) => card.id === id));
+        for (const id of ids) {
+          game.players[me].library.push(cards.find((card: any) => card.id === id));
+        }
       },
       true,
     );
@@ -4076,7 +4110,9 @@ function finishCards() {
         clean(cardDef),
         [],
         fn((game, ctx) => {
-          for (const permanent of allCreatures(game)) eot(permanent, { p: -2, t: -2 });
+          for (const permanent of allCreatures(game)) {
+            eot(permanent, { p: -2, t: -2 });
+          }
           game.addRule(
             ctx.ctrl,
             cardDef.name,
@@ -4141,7 +4177,9 @@ function finishCards() {
   };
   defineCard('Dread Osseosaur', cardDef => {
     const line = row(cardDef, 'enters or attacks');
-    for (const on of ['etb', 'attacks']) trig(cardDef, on, makeMode(rest(line), [], mayMill(2)));
+    for (const on of ['etb', 'attacks']) {
+      trig(cardDef, on, makeMode(rest(line), [], mayMill(2)));
+    }
   });
   defineCard('Visage of Dread // Dread Osseosaur', cardDef => {
     craftWith(cardDef, { min: 2, max: 2, ok: (game: G, material: any) => isCreatureCard(material, game) });
@@ -4488,7 +4526,9 @@ function finishCards() {
           }
           game.may(ctx.ctrl, `Tap ${n} untapped artifacts and/or creatures you control to transform it?`, () =>
             game.pickPerms(ctx.ctrl, `Choose ${n} to tap.`, untapped, n, n, (list: any[]) => {
-              for (const permanent of list) game.tap(permanent);
+              for (const permanent of list) {
+                game.tap(permanent);
+              }
               transformSelf(game, ctx);
             }),
           );
@@ -4608,7 +4648,9 @@ function finishCards() {
       mine(game, me, each => each !== permanent && game.hasType(each, 'artifact'));
     const reaches = (values: number[], x: number) => {
       let sums = new Set<number>();
-      for (const value of values) sums = new Set([...sums, value, ...[...sums].map(sum => sum + value)]);
+      for (const value of values) {
+        sums = new Set([...sums, value, ...[...sums].map(sum => sum + value)]);
+      }
       return sums.has(x);
     };
     const mvOf = (game: G, permanent: any) => game.defOf(permanent).mv;
@@ -4633,7 +4675,9 @@ function finishCards() {
                 ask(`Those artifacts have a total mana value of ${total}, not ${x}. `);
                 return;
               }
-              for (const each of chosen) game.leave(each, 'exile');
+              for (const each of chosen) {
+                game.leave(each, 'exile');
+              }
               next();
             },
           );

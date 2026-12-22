@@ -290,7 +290,9 @@ export class Match {
   }
   private notify() {
     this.save();
-    for (const wake of this.waiters.splice(0)) wake();
+    for (const wake of this.waiters.splice(0)) {
+      wake();
+    }
   }
 
   // ---------- saving and loading, so a server restart does not end the match ----------
@@ -329,7 +331,9 @@ export class Match {
         console.error(`Could not restore ${file}:`, (error as Error).message);
       }
     }
-    for (const match of out) match.next = out.find(x => x.id === match.nextId) ?? null;
+    for (const match of out) {
+      match.next = out.find(x => x.id === match.nextId) ?? null;
+    }
     return out;
   }
   private wire(table: Table, game: Game) {
@@ -391,8 +395,12 @@ export class Match {
       }
       return 'uncommon';
     };
-    for (let i = 0; i < 7; i += 1) draw(pools.common);
-    for (let i = 0; i < 3; i += 1) draw(pools.uncommon);
+    for (let i = 0; i < 7; i += 1) {
+      draw(pools.common);
+    }
+    for (let i = 0; i < 3; i += 1) {
+      draw(pools.uncommon);
+    }
     draw(pools[rarity(WILDCARD)]);
     draw(pools[rarity(RARE_SLOT)]);
     draw(pools[rarity(FOIL)], false); // a foil may repeat a card already in the pack
@@ -408,7 +416,9 @@ export class Match {
     // Two players from the same family still need different names in the log.
     const taken = (n: string) => this.seats.some(seat => seat.name === n);
     let name = family;
-    for (let i = 2; taken(name); i += 1) name = `${family} ${i}`;
+    for (let i = 2; taken(name); i += 1) {
+      name = `${family} ${i}`;
+    }
     let cards: string[] | null = null;
     if (this.mode === 'constructed') {
       try {
@@ -447,7 +457,11 @@ export class Match {
       if (this.mode === 'constructed') {
         this.progress();
       } else if (this.mode === 'sealed') {
-        for (const seated of this.seats) for (let i = 0; i < this.packsEach; i += 1) seated.pool.push(...this.pack());
+        for (const seated of this.seats) {
+          for (let i = 0; i < this.packsEach; i += 1) {
+            seated.pool.push(...this.pack());
+          }
+        }
         this.phase = 'deckbuilding';
         this.record({
           scope: 'match',
@@ -537,7 +551,9 @@ export class Match {
       if (!this.seats.every(x => x.picked)) {
         return;
       }
-      for (const x of this.seats) x.picked = false;
+      for (const x of this.seats) {
+        x.picked = false;
+      }
       // Packs 1 and 3 pass to the left (the next seat), pack 2 passes to the right.
       const n = this.size;
       const dir = draft.round % 2 ? 1 : -1;
@@ -649,7 +665,9 @@ export class Match {
 
   private startGame(table: Table) {
     table.gameNumber += 1;
-    for (const seatIndex of table.seats) this.seats[seatIndex].ready = false;
+    for (const seatIndex of table.seats) {
+      this.seats[seatIndex].ready = false;
+    }
     const game = new Game(
       `${this.id}-r${table.round}t${table.n}g${table.gameNumber}`,
       table.seats.map(seatIndex => this.seats[seatIndex].name),
@@ -668,7 +686,9 @@ export class Match {
       }),
     );
     this.wire(table, game);
-    for (const entry of game.log) game.onLog!(entry);
+    for (const entry of game.log) {
+      game.onLog!(entry);
+    }
   }
 
   act(seat: number, action: any) {

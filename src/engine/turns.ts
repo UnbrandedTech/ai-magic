@@ -69,7 +69,9 @@ export class Turns extends Combat {
       const gone = [...this.gySeen[i]].filter(([k]) => !now.has(k)).map(([, card]) => card);
       const arrived = [...now].filter(([k]) => !this.gySeen[i].has(k)).map(([, card]) => card);
       // The turn's counts, kept beside the event: `leftGraveyard` and `enteredGraveyard` cards, and which are new.
-      for (const card of arrived) this.gyNew[i].add(card.id);
+      for (const card of arrived) {
+        this.gyNew[i].add(card.id);
+      }
       for (const id of this.gyNew[i]) {
         if (!player.graveyard.some(card => card.id === id)) {
           this.gyNew[i].delete(id);
@@ -389,7 +391,9 @@ export class Turns extends Combat {
       this.upcoming.unshift(...due.flatMap(x => x.steps.map(step => ({ step, attack: x.attack }))));
     }
     // CR 508.8: with no attackers, an additional combat phase skips its declare blockers and combat damage steps.
-    while (skipped && ['declareBlockers', 'combatDamage'].includes(this.upcoming[0]?.step)) this.upcoming.shift();
+    while (skipped && ['declareBlockers', 'combatDamage'].includes(this.upcoming[0]?.step)) {
+      this.upcoming.shift();
+    }
     const next = this.upcoming.shift();
     if (next) {
       this.step = next.step;
@@ -414,7 +418,9 @@ export class Turns extends Combat {
 
   // Counts the beginning of a step for the player whose turn it is and for anyone (see `begun`).
   protected countStep(playerIndex: number) {
-    for (const key of [`${playerIndex}:${this.step}`, `any:${this.step}`]) this.begun[key] = (this.begun[key] ?? 0) + 1;
+    for (const key of [`${playerIndex}:${this.step}`, `any:${this.step}`]) {
+      this.begun[key] = (this.begun[key] ?? 0) + 1;
+    }
     this.turnLog.steps[this.step] = (this.turnLog.steps[this.step] ?? 0) + 1;
   }
 
@@ -484,7 +490,9 @@ export class Turns extends Combat {
         }
         break;
       case 'main1':
-        for (const mechanic of this.mechanics) mechanic.step?.(this, 'main1', playerIndex);
+        for (const mechanic of this.mechanics) {
+          mechanic.step?.(this, 'main1', playerIndex);
+        }
         this.emit('main1', { player: playerIndex });
         break;
       case 'main2':
@@ -662,7 +670,9 @@ export class Turns extends Combat {
             delete permanent.witherDt;
           }
           this.turnTrigs = this.turnTrigs.filter(trigger => (trigger.until ?? 0) > this.turn);
-          for (const apply of this.atCleanup.splice(0)) apply();
+          for (const apply of this.atCleanup.splice(0)) {
+            apply();
+          }
           this.controlEffects();
         });
         break;

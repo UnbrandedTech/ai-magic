@@ -137,9 +137,13 @@ function finishCards() {
   const room = (name: string, left: DoorFix, right: DoorFix) => {
     const doors = name.split(' // ');
     const fixes = [left, right];
-    for (const [i, door] of doors.entries()) defineCard(door, cardDef => fixes[i](cardDef, i, cardDef));
+    for (const [i, door] of doors.entries()) {
+      defineCard(door, cardDef => fixes[i](cardDef, i, cardDef));
+    }
     defineCard(`${name} (unlocked)`, cardDef => {
-      for (const [i, fix] of fixes.entries()) fix(cardDef, i, def(doors[i]));
+      for (const [i, fix] of fixes.entries()) {
+        fix(cardDef, i, def(doors[i]));
+      }
     });
     defineCard(name, () => {});
   };
@@ -468,7 +472,9 @@ function finishCards() {
           { ...battlefield('creature', { optional: true }), group: 'two' },
         ],
         fn((game, ctx) => {
-          for (const target of targeted(game, ctx)) game.putCounters(target, '+1/+1', 1);
+          for (const target of targeted(game, ctx)) {
+            game.putCounters(target, '+1/+1', 1);
+          }
         }),
       ),
     ),
@@ -518,7 +524,9 @@ function finishCards() {
             0,
             99,
             (tapped: any[]) => {
-              for (const x of tapped) game.tap(x);
+              for (const x of tapped) {
+                game.tap(x);
+              }
               const source = game.perm(ctx.source);
               if (source && tapped.length) {
                 eot(source, { p: tapped.length, t: tapped.length });
@@ -966,7 +974,9 @@ function finishCards() {
               if (card) {
                 player.hand.push(card);
               }
-              for (const gone of top.filter((other: any) => other !== card)) game.bury(gone);
+              for (const gone of top.filter((other: any) => other !== card)) {
+                game.bury(gone);
+              }
             },
           );
         }),
@@ -1263,7 +1273,9 @@ function finishCards() {
                 // One word "target": each creature at most once (CR 115.3).
                 cards.map(() => ({ ...battlefield('creature', { optional: true }), group: 'miasma' })),
                 fn((later, inner) => {
-                  for (const target of targeted(later, inner)) eot(target, { p: -2, t: -2 });
+                  for (const target of targeted(later, inner)) {
+                    eot(target, { p: -2, t: -2 });
+                  }
                 }),
               ),
             );
@@ -1332,7 +1344,9 @@ function finishCards() {
           0,
           1,
           (cards: any[]) => {
-            for (const card of cards) game.move(card, 'hand');
+            for (const card of cards) {
+              game.move(card, 'hand');
+            }
           },
         ),
       ),
@@ -2007,7 +2021,9 @@ function finishCards() {
             return;
           }
           game.may(ctx.ctrl, `Shuffle ${names(cards)} into your library?`, () => {
-            for (const card of cards) game.move(card, 'bottom');
+            for (const card of cards) {
+              game.move(card, 'bottom');
+            }
             game.shuffle(game.players[ctx.ctrl].library);
           });
         }),
@@ -2029,7 +2045,9 @@ function finishCards() {
         [untapped(false), untapped(true), battlefield('creature an opponent controls')],
         fn((game, ctx) => {
           const hitters = [...new Set(ctx.targets.slice(0, 2))].map(id => game.perm(id)).filter(Boolean);
-          for (const x of hitters) game.tap(x);
+          for (const x of hitters) {
+            game.tap(x);
+          }
           const target = game.perm(ctx.targets[2]);
           for (const x of hitters) {
             if (target) {
@@ -2068,7 +2086,9 @@ function finishCards() {
       },
       (game, item) =>
         game.pickPerms(item.ctrl, row(cardDef, 'additional cost'), able(game, item.ctrl), 2, 2, (chosen: any[]) => {
-          for (const x of chosen) game.tap(x);
+          for (const x of chosen) {
+            game.tap(x);
+          }
         }),
     );
   });
@@ -2095,7 +2115,9 @@ function finishCards() {
                 0,
                 2,
                 (cards: any[]) => {
-                  for (const card of cards) game.move(card, 'hand');
+                  for (const card of cards) {
+                    game.move(card, 'hand');
+                  }
                 },
               );
             }),
@@ -2103,7 +2125,9 @@ function finishCards() {
         ),
     );
     // A Room that enters with both doors locked, or with only the other door unlocked, may gain this door later.
-    for (const state of [name, 'Rickety Gazebo']) grantsMana(def(state), ANY, lit);
+    for (const state of [name, 'Rickety Gazebo']) {
+      grantsMana(def(state), ANY, lit);
+    }
   }
   defineCard('Insidious Fungus', cardDef => {
     const [head, first, second, third] = clean(cardDef).split('\n');
@@ -2202,11 +2226,15 @@ function finishCards() {
               const x = game.perm(id);
               return x ? [{ x, n: ctx.divide?.[i] ?? 0 }] : [];
             });
-            for (const { x, n } of chosen) game.putCounters(x, '+1/+1', n);
+            for (const { x, n } of chosen) {
+              game.putCounters(x, '+1/+1', n);
+            }
             if (cardTypes(game, ctx.ctrl) < 6) {
               return;
             }
-            for (const { x } of chosen) game.putCounters(x, '+1/+1', x.counters['+1/+1'] ?? 0);
+            for (const { x } of chosen) {
+              game.putCounters(x, '+1/+1', x.counters['+1/+1'] ?? 0);
+            }
           }),
         ),
         divide: 2,
@@ -2231,7 +2259,9 @@ function finishCards() {
             0,
             1,
             (cards: any[]) => {
-              for (const card of cards) game.move(card, 'hand');
+              for (const card of cards) {
+                game.move(card, 'hand');
+              }
             },
           );
         }),
@@ -2249,7 +2279,9 @@ function finishCards() {
           extra: {
             can: (game, source, playerIndex) => others(game, playerIndex, source.card).length >= 2,
             pay: (game, source, playerIndex, _paid, next) => {
-              for (const card of others(game, playerIndex, source.card).slice(0, 2)) game.move(card, 'exile');
+              for (const card of others(game, playerIndex, source.card).slice(0, 2)) {
+                game.move(card, 'exile');
+              }
               next();
             },
           },
@@ -2578,7 +2610,9 @@ function finishCards() {
             0,
             milled.length,
             (cards: any[]) => {
-              for (const card of cards) game.move(card, 'hand');
+              for (const card of cards) {
+                game.move(card, 'hand');
+              }
               const source = game.perm(ctx.source);
               if (!cards.length && source) {
                 game.putCounters(source, '+1/+1', 1);
@@ -3234,7 +3268,9 @@ function finishCards() {
     cardDef.addCost = exileFromGraveyard(6);
     onDread(cardDef, 'upkeep', 'manifest dread', { when: (_game, self, event) => event.player !== self.ctrl });
   });
-  for (const name of ['Cursed Windbreaker', "Killer's Mask", 'Conductive Machete']) defineCard(name, dreadEquipment);
+  for (const name of ['Cursed Windbreaker', "Killer's Mask", 'Conductive Machete']) {
+    defineCard(name, dreadEquipment);
+  }
   defineCard('Dissection Tools', cardDef => {
     dreadEquipment(cardDef);
     const line = row(cardDef, 'Equip—');
@@ -3279,7 +3315,9 @@ function finishCards() {
             1,
             1,
             (cards: any[]) => {
-              for (const card of cards) game.move(card, 'hand');
+              for (const card of cards) {
+                game.move(card, 'hand');
+              }
             },
           ),
         ),
@@ -3491,7 +3529,9 @@ function finishCards() {
               0,
               1,
               (cards: any[]) => {
-                for (const card of cards) game.move(card, 'hand');
+                for (const card of cards) {
+                  game.move(card, 'hand');
+                }
               },
             ),
           ),
@@ -3762,7 +3802,9 @@ function finishCards() {
         bullets[0],
         [],
         fn((game, ctx) => {
-          for (const x of creatures(game, 1 - ctx.ctrl)) eot(x, { p: -1, t: -1 });
+          for (const x of creatures(game, 1 - ctx.ctrl)) {
+            eot(x, { p: -1, t: -1 });
+          }
         }),
       ),
       makeMode(bullets[1], [], { op: 'discard', n: 2, each: 'opp' }),
@@ -4376,7 +4418,9 @@ function finishCards() {
           [graveyardTarget('instant, sorcery, or Tamiyo planeswalker card in your graveyard', fits, true, true)],
           fn((game, ctx) => {
             const cards = ctx.targets.map((id: string | null) => game.gyCard(id)).filter(Boolean);
-            for (const card of cards) game.move(card, 'exile');
+            for (const card of cards) {
+              game.move(card, 'exile');
+            }
             // Each copy is cast paying its costs.
             if (cards.length) {
               game.castAmong(ctx.ctrl, cards, { copy: true, pay: true });
@@ -4404,7 +4448,9 @@ function finishCards() {
           { ...battlefield('creature', { optional: true }), group: 'two' },
         ],
         fn((game, ctx) => {
-          for (const permanent of targetPerms(game, ctx)) eot(permanent, { kws: ["can't block"] });
+          for (const permanent of targetPerms(game, ctx)) {
+            eot(permanent, { kws: ["can't block"] });
+          }
         }),
       ),
     ];

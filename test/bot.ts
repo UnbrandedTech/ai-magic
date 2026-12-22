@@ -15,8 +15,12 @@ export function randomDeck(rng: () => number, set?: string): string[] {
       (!set || card.set === set),
   );
   const deck: string[] = [];
-  while (deck.length < 23) deck.push(pool[Math.floor(rng() * pool.length)].name);
-  for (let i = 0; i < 17; i += 1) deck.push(COLOR_OF[colors[i % 2]]);
+  while (deck.length < 23) {
+    deck.push(pool[Math.floor(rng() * pool.length)].name);
+  }
+  for (let i = 0; i < 17; i += 1) {
+    deck.push(COLOR_OF[colors[i % 2]]);
+  }
   return deck;
 }
 
@@ -314,7 +318,11 @@ const LAND: Record<string, string> = { W: 'Plains', U: 'Island', B: 'Swamp', R: 
 export function buildDeck(pool: any[]) {
   const colorsOf = (card: any) => [...new Set((card.manaCost.match(/[WUBRG]/g) ?? []) as string[])];
   const tally: Record<string, number> = {};
-  for (const card of pool) for (const x of colorsOf(card)) tally[x] = (tally[x] ?? 0) + card.count;
+  for (const card of pool) {
+    for (const x of colorsOf(card)) {
+      tally[x] = (tally[x] ?? 0) + card.count;
+    }
+  }
   const two = Object.keys(tally)
     .sort((first, second) => tally[second] - tally[first])
     .slice(0, 2);

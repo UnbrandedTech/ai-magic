@@ -48,7 +48,9 @@ export class Game extends Turns {
   ) {
     super(id, names, decks, seed, first, sides);
     this.event(`Game ${id} starts (seed ${seed}). ${names[first]} plays first.`);
-    for (const i of [first, 1 - first]) this.draw(i, 7, true);
+    for (const i of [first, 1 - first]) {
+      this.draw(i, 7, true);
+    }
     this.queue.push(() => this.mulliganRound([first, 1 - first]));
     this.queue.push(() => this.openingHands([first, 1 - first]));
     this.queue.push(() => this.startTurn(first));
@@ -85,7 +87,9 @@ export class Game extends Turns {
       entry.error = error.message;
       this.players[playerIndex].violations += 1;
     }
-    for (const logged of this.log.slice(entry.seq - 1)) this.onLog?.(logged); // the action first, then what it caused
+    for (const logged of this.log.slice(entry.seq - 1)) {
+      this.onLog?.(logged);
+    } // the action first, then what it caused
     return { ok: entry.ok!, code: entry.code, rule: entry.rule, error: entry.error };
   }
 
@@ -208,7 +212,11 @@ export class Game extends Turns {
   protected manaView(playerIndex: number) {
     const src = this.sources(playerIndex, []);
     const colors: Record<string, number> = {};
-    for (const x of src) for (const color of x.colors) colors[color] = (colors[color] ?? 0) + 1;
+    for (const x of src) {
+      for (const color of x.colors) {
+        colors[color] = (colors[color] ?? 0) + 1;
+      }
+    }
     // A permanent with more than one mana ability is tapped for one of them, so only the largest is counted.
     const most = new Map<Perm, number>();
     for (const { perm, alt } of src) {

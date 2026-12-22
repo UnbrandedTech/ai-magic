@@ -130,7 +130,9 @@ export const enterRestBottom = (game: G, playerIndex: number, top: any[], entrie
         !game.battlefield.some((permanent: any) => permanent.card === card) &&
         ['library', undefined].includes(game.whereIs(card)?.name),
     );
-    for (const card of rest) game.take(card);
+    for (const card of rest) {
+      game.take(card);
+    }
     game.bottomRandom(playerIndex, rest);
   });
 };
@@ -196,7 +198,9 @@ export const combos = (modes: Mode[], min: number, max: number, repeat = false):
       return;
     }
     const from = picked.length ? picked[picked.length - 1] + (repeat ? 0 : 1) : 0;
-    for (let i = from; i < modes.length; i += 1) grow([...picked, i]);
+    for (let i = from; i < modes.length; i += 1) {
+      grow([...picked, i]);
+    }
   };
   grow([]);
   return out;
@@ -270,7 +274,9 @@ export const millAndTake = (game: G, playerIndex: number, n: number) => {
     0,
     1,
     (list: any[]) => {
-      for (const card of list) game.move(card, 'hand');
+      for (const card of list) {
+        game.move(card, 'hand');
+      }
     },
   );
 };
@@ -458,7 +464,9 @@ export const tapN = (n: number, what: string, test: (game: G, x: any) => boolean
       n,
       n,
       (permanents: any[]) => {
-        for (const x of permanents) game.tap(x);
+        for (const x of permanents) {
+          game.tap(x);
+        }
         next();
       },
     ),
@@ -641,7 +649,9 @@ export const exileFromGraveyard = (n: number, test: (cardDef: CardDef) => boolea
       n,
       (cards: any[]) => {
         paid.exiled = cards;
-        for (const card of cards) game.move(card, 'exile');
+        for (const card of cards) {
+          game.move(card, 'exile');
+        }
         next();
       },
     ),

@@ -11,7 +11,9 @@ test('the Standard pool is loaded, and only sets that are nearly complete can be
   const standard = Object.values(CARDS).filter(cardDef => cardDef.legal?.standard === 'legal' && !cardDef.basic);
   assert.equal(standard.length > 5000, true);
   assert.equal(Object.keys(SET_NAMES).length > 15, true);
-  for (const text of Object.keys(SETS)) assert.equal(coverage(text).ok / coverage(text).of >= DRAFTABLE, true, text);
+  for (const text of Object.keys(SETS)) {
+    assert.equal(coverage(text).ok / coverage(text).of >= DRAFTABLE, true, text);
+  }
   assert.equal('spm' in SETS, false, "Marvel's Spider-Man is loaded but has too few cards to draft");
 });
 
@@ -34,10 +36,14 @@ test('a constructed Standard deck may use any implemented Standard card and no o
 
 test('an upkeep with 300 token copies triggering at once stays fast', () => {
   const game = newGame();
-  for (let i = 0; i < 300; i += 1) game.enter(makeCard(game, 0, 'Troubling Tribbles'), 0, { token: true });
+  for (let i = 0; i < 300; i += 1) {
+    game.enter(makeCard(game, 0, 'Troubling Tribbles'), 0, { token: true });
+  }
   game.trigQ.length = 0;
   const started = Date.now();
-  for (let i = 0; i < 5000 && !(game.turn === 3 && game.step === 'main1'); i += 1) step(game);
+  for (let i = 0; i < 5000 && !(game.turn === 3 && game.step === 'main1'); i += 1) {
+    step(game);
+  }
   assert.equal(game.battlefield.filter((permanent: any) => permanent.card.name === 'Troubling Tribbles').length, 600);
   // Before permanents that change others were collected once per pass, this took several seconds.
   assert.equal(Date.now() - started < 2500, true, `took ${Date.now() - started} ms`);

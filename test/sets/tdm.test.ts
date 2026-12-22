@@ -77,7 +77,9 @@ test('renew exiles the card from the graveyard and keyword counters give their k
   ok(game, 0, { type: 'activate', permanent: revenant.id, targets: [bear.id] });
   settle(game);
   assert.ok(inZone(game, 0, 'exile', 'Qarsi Revenant'));
-  for (const keyword of ['flying', 'deathtouch', 'lifelink']) assert.ok(game.kws(bear).has(keyword), keyword);
+  for (const keyword of ['flying', 'deathtouch', 'lifelink']) {
+    assert.ok(game.kws(bear).has(keyword), keyword);
+  }
   assert.equal(game.legal(0).activate.length, 0, 'nothing is left to renew');
 });
 
@@ -244,7 +246,9 @@ test('Rally the Monastery costs {2} less after another spell', () => {
   lands(game, 0, 'Island', 1);
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Unending Whisper').id });
   settle(game);
-  for (const permanent of game.battlefield) permanent.tapped = false;
+  for (const permanent of game.battlefield) {
+    permanent.tapped = false;
+  }
   lands(game, 0, 'Plains', 0);
   const plains = game.battlefield.filter((permanent: any) => game.defOf(permanent).name === 'Plains');
   plains[2].tapped = true;
@@ -426,7 +430,9 @@ test('Sage of the Skies is copied as a second spell, even after the spell itself
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Sage of the Skies').id });
   settle(game);
   assert.equal(named(game, 'Sage of the Skies').length, 1, 'the first spell of the turn is not copied');
-  for (const permanent of game.battlefield) permanent.tapped = false;
+  for (const permanent of game.battlefield) {
+    permanent.tapped = false;
+  }
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Sage of the Skies').id });
   until(game, x => x.stack.some((item: any) => item.kind === 'ability'), 'the cast trigger');
   const spell = game.stack.find((item: any) => item.kind === 'spell');
@@ -719,7 +725,9 @@ test('New Way Forward prevents the next damage from the chosen source and pays i
 
 test("Dragonbroods' Relic makes Reliquary Dragon, which deals 3 damage as it enters", () => {
   const game = newGame('Forest');
-  for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) lands(game, 0, land, 1);
+  for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) {
+    lands(game, 0, land, 1);
+  }
   lands(game, 0, 'Forest', 3);
   const relic = put(game, 0, "Dragonbroods' Relic");
   ok(game, 0, { type: 'activate', permanent: relic.id, ability: abilityAt(game, relic, 'Reliquary') });

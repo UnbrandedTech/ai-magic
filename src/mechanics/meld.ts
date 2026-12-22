@@ -18,11 +18,15 @@ export const meld = (game: Game, pair: Perm[], back: string, ctrl: number): Perm
     return undefined;
   }
   const cards: Card[] = pair.map(permanent => permanent.card);
-  for (const permanent of pair) engine.leave(permanent, 'exile');
+  for (const permanent of pair) {
+    engine.leave(permanent, 'exile');
+  }
   if (!cards.every(card => engine.players[ctrl].exile.includes(card))) {
     return undefined;
   }
-  for (const card of cards) engine.take(card);
+  for (const card of cards) {
+    engine.take(card);
+  }
   const melded: Perm = engine.enter(cards[0], ctrl, { face: back, asked: true });
   melded.melded = cards.slice(1);
   engine.event(`${cards.map(card => card.name).join(' and ')} meld into ${back}.`);

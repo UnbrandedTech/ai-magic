@@ -31,7 +31,9 @@ const listen = (game: any) => {
     until: Number.POSITIVE_INFINITY,
     test: (event: any) => {
       if (event.d.types.includes('creature')) {
-        for (const type of new Set<string>(event.d.subtypes)) game.bump(event.player, `castCreature:${type}`);
+        for (const type of new Set<string>(event.d.subtypes)) {
+          game.bump(event.player, `castCreature:${type}`);
+        }
       }
       return false;
     },

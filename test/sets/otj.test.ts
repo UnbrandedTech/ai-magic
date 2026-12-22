@@ -29,7 +29,9 @@ const myNextTurn = (game: any) => {
 };
 const saddleUp = (game: any, mount: any, ...riders: any[]) => {
   ok(game, 0, { type: 'activate', permanent: mount.id, ability: abilityAt(game, mount, 'Saddle') });
-  for (const rider of riders) ok(game, 0, { type: 'choose', ids: [rider.id] });
+  for (const rider of riders) {
+    ok(game, 0, { type: 'choose', ids: [rider.id] });
+  }
   if (game.pending) {
     ok(game, 0, { type: 'choose', ids: [] });
   }
@@ -49,7 +51,9 @@ test('a plotted card waits in exile and is cast for free on a later turn', () =>
   assert.equal(game.battlefield.filter((permanent: any) => permanent.tapped).length, 4, 'the plot cost was paid');
   rejected(game, 0, { type: 'cast', card: card.id }, 'timing');
   myNextTurn(game);
-  for (const land of game.battlefield) land.tapped = true;
+  for (const land of game.battlefield) {
+    land.tapped = true;
+  }
   assert.equal(
     game.legal(0).cast.some((option: any) => option.card === card.id),
     true,
@@ -260,7 +264,9 @@ test('Pitiless Carnage draws only for the permanents actually sacrificed', () =>
 
 test('Highway Robbery does not offer to sacrifice a land that could not be sacrificed', () => {
   const game = newGame('Mountain');
-  for (let i = 0; i < 2; i += 1) put(game, 0, 'Mountain', { kws: ["can't be sacrificed"] });
+  for (let i = 0; i < 2; i += 1) {
+    put(game, 0, 'Mountain', { kws: ["can't be sacrificed"] });
+  }
   const robbery = hand(game, 0, 'Highway Robbery');
   game.players[0].hand = [robbery];
   game.fullControl = true;
@@ -409,7 +415,9 @@ test('Hollow Marauder costs less for each creature card in the graveyard', () =>
   lands(game, 0, 'Swamp', 4);
   const marauder = hand(game, 0, 'Hollow Marauder');
   rejected(game, 0, { type: 'cast', card: marauder.id }, 'insufficient_mana');
-  for (let i = 0; i < 3; i += 1) game.players[0].graveyard.push(makeCard(game, 0, 'Nezumi Linkbreaker'));
+  for (let i = 0; i < 3; i += 1) {
+    game.players[0].graveyard.push(makeCard(game, 0, 'Nezumi Linkbreaker'));
+  }
   ok(game, 0, { type: 'cast', card: marauder.id });
 });
 
@@ -578,7 +586,9 @@ test('Loot exiles one card for each card type among its controller’s other non
   lands(game, 0, 'Forest', 2);
   myNextTurn(game);
   assert.equal(game.players[0].exile.length, 3, 'artifact, creature and enchantment');
-  for (const card of game.players[0].exile) assert.equal(game.grants.get(card.id).until, game.turn);
+  for (const card of game.players[0].exile) {
+    assert.equal(game.grants.get(card.id).until, game.turn);
+  }
 });
 
 test('Nexus of Becoming makes a 3/3 Golem artifact copy of a creature card exiled from hand', () => {
@@ -752,7 +762,9 @@ test('Laughing Jasper Flint exiles one card for each outlaw, castable with mana 
   myNextTurn(game);
   const exiled = game.players[1].exile;
   assert.equal(exiled.length, 2, 'Laughing Jasper Flint itself and the Mercenary Pixie');
-  for (const card of exiled) assert.equal(game.grants.get(card.id).any, true);
+  for (const card of exiled) {
+    assert.equal(game.grants.get(card.id).any, true);
+  }
 });
 
 test('committing a crime triggers once-each-turn abilities only once and switches on crime statics', () => {
@@ -763,7 +775,9 @@ test('committing a crime triggers once-each-turn abilities only once and switche
   const vigilante = put(game, 0, 'Omenport Vigilante');
   const miner = makeCard(game, 0, 'Forsaken Miner');
   game.players[0].graveyard.push(miner);
-  for (let i = 0; i < 10; i += 1) game.players[1].library.push(makeCard(game, 1, 'Island'));
+  for (let i = 0; i < 10; i += 1) {
+    game.players[1].library.push(makeCard(game, 1, 'Island'));
+  }
   settle(game);
   assert.equal(game.kws(vigilante).has('double strike'), false);
   const drain = abilityAt(game, hustler, 'Target opponent');
@@ -786,7 +800,9 @@ test('end step abilities check whether a spell was cast from hand, and High Noon
   lands(game, 0, 'Island', 6);
   const wingsmith = put(game, 0, 'Inventive Wingsmith');
   put(game, 0, 'High Noon');
-  for (let i = 0; i < 10; i += 1) game.players[0].library.push(makeCard(game, 0, 'Island'));
+  for (let i = 0; i < 10; i += 1) {
+    game.players[0].library.push(makeCard(game, 0, 'Island'));
+  }
   settle(game);
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Seize the Secrets').id });
   rejected(game, 0, { type: 'cast', card: hand(game, 0, 'Seize the Secrets').id });
@@ -867,7 +883,9 @@ test('Esoteric Duplicator copies a sacrificed artifact at the next end step, and
   const duplicator = put(game, 0, 'Esoteric Duplicator');
   const rakdos = put(game, 0, 'Rakdos, the Muscle');
   const victim = put(game, 0, 'Blood Hustler');
-  for (let i = 0; i < 5; i += 1) game.players[1].library.unshift(makeCard(game, 1, 'Swamp'));
+  for (let i = 0; i < 5; i += 1) {
+    game.players[1].library.unshift(makeCard(game, 1, 'Swamp'));
+  }
   settle(game);
   ok(game, 0, { type: 'activate', permanent: rakdos.id, ability: abilityAt(game, rakdos, 'Sacrifice another') });
   if (game.pending?.kind === 'choose') {
@@ -1143,7 +1161,9 @@ test('Transmutation Font makes the token chosen, and sacrifices three artifact t
   settle(game);
   assert.equal(game.pending, null);
   assert.equal(named(game, 'Blood').length, 1, 'the bot answer picks the first choice');
-  for (const name of ['Treasure', 'Treasure', 'Clue']) game.createTokens(0, [{ name, n: 1 }]);
+  for (const name of ['Treasure', 'Treasure', 'Clue']) {
+    game.createTokens(0, [{ name, n: 1 }]);
+  }
   lands(game, 0, 'Island', 3);
   font.tapped = false;
   game.players[0].library.unshift(game.newCard('Worldwalker Helm', 0));
@@ -1458,7 +1478,9 @@ test('Terror of the Peaks deals the power a creature last had when that creature
   const game = newGame('Mountain', 'Mountain');
   put(game, 0, 'Terror of the Peaks');
   game.players[0].hand.length = 0;
-  for (let i = 0; i < 3; i += 1) hand(game, 0, 'Mountain');
+  for (let i = 0; i < 3; i += 1) {
+    hand(game, 0, 'Mountain');
+  }
   const stinger = game.enter(makeCard(game, 0, 'Stingerback Terror'), 0, { asked: true });
   const power = game.power(stinger);
   assert.equal(power, 4, 'the three cards in hand shrink it');
@@ -1490,7 +1512,9 @@ const triggered = (game: any, name: string) =>
 
 test('Annie Joins Up deals its 5 damage once when it enters', () => {
   const game = newGame('Mountain');
-  for (const name of ['Mountain', 'Forest', 'Plains', 'Plains']) put(game, 0, name);
+  for (const name of ['Mountain', 'Forest', 'Plains', 'Plains']) {
+    put(game, 0, name);
+  }
   put(game, 1, 'Bounding Felidar');
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Annie Joins Up').id });
   settle(game);
@@ -1499,8 +1523,12 @@ test('Annie Joins Up deals its 5 damage once when it enters', () => {
 
 test('Annie Flash returns a card once when it is cast', () => {
   const game = newGame('Mountain');
-  for (const name of ['Mountain', 'Forest', 'Plains', 'Plains', 'Plains', 'Plains']) put(game, 0, name);
-  for (let i = 0; i < 2; i += 1) game.players[0].graveyard.push(makeCard(game, 0, 'Stubborn Burrowfiend'));
+  for (const name of ['Mountain', 'Forest', 'Plains', 'Plains', 'Plains', 'Plains']) {
+    put(game, 0, name);
+  }
+  for (let i = 0; i < 2; i += 1) {
+    game.players[0].graveyard.push(makeCard(game, 0, 'Stubborn Burrowfiend'));
+  }
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Annie Flash, the Veteran').id });
   settle(game);
   assert.equal(triggered(game, 'Annie Flash, the Veteran'), 1);

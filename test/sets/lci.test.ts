@@ -510,8 +510,12 @@ test('Roar of the Fifth People lets creatures tap for mana from its second chapt
   assert.equal(roar.counters.lore, 1);
   const dinosaurs = game.battlefield.filter((permanent: any) => game.subtypes(permanent).includes('Dinosaur'));
   assert.equal(dinosaurs.length, 2);
-  for (const dinosaur of dinosaurs) dinosaur.sick = false;
-  for (const land of game.lands(0)) land.tapped = false;
+  for (const dinosaur of dinosaurs) {
+    dinosaur.sick = false;
+  }
+  for (const land of game.lands(0)) {
+    land.tapped = false;
+  }
   const red = { generic: 0, pips: [['R']] };
   assert.equal(game.plan(0, red), null, 'nothing makes red mana yet');
   game.putCounters(roar, 'lore', 1);
@@ -638,7 +642,9 @@ test("Tishana's Tidebinder counters an ability, and its creature loses all abili
   game.leave(binder, 'graveyard');
   assert.equal(game.kws(dragon).has('flying'), true, 'the abilities come back once the Tidebinder leaves');
   // A creature that had already lost its abilities for good does not get them back when a Tidebinder leaves.
-  for (const land of game.battlefield) land.tapped = false;
+  for (const land of game.battlefield) {
+    land.tapped = false;
+  }
   ok(game, 0, {
     type: 'activate',
     permanent: dragon.id,
@@ -668,7 +674,9 @@ test('Restless Reef becomes a 4/4 blue and black Shark that is still a land, and
   settle(game);
   assert.equal(game.isCreature(reef), false);
   assert.ok(!game.blanked(reef));
-  for (const land of game.battlefield) land.tapped = false;
+  for (const land of game.battlefield) {
+    land.tapped = false;
+  }
   ok(game, 0, { type: 'activate', permanent: reef.id, ability: abilityAt(game, reef, 'becomes') });
   settle(game);
   assert.equal(game.isCreature(reef), true);
@@ -865,7 +873,9 @@ test('Kutzil stops opponents casting spells during your turn, and two pumped att
   const refused = rejected(game, 1, { type: 'cast', card: hand(game, 1, "Kutzil's Flanker").id });
   assert.match(refused.error, /can't cast/);
   game.prio = 0;
-  for (const permanent of [kutzil, scout]) permanent.mods.push({ p: 1, t: 0, kws: [] });
+  for (const permanent of [kutzil, scout]) {
+    permanent.mods.push({ p: 1, t: 0, kws: [] });
+  }
   const before = game.players[0].hand.length;
   combat(game, [kutzil, scout]);
   assert.equal(game.players[0].hand.length, before + 1);
@@ -1151,7 +1161,9 @@ test('Thousand Moons Smithy makes a Gnome Soldier and transforms by tapping five
   assert.equal(game.defOf(smithy).name, 'Barracks of the Thousand');
   smithy.tapped = false;
   const plains = game.battlefield.filter((x: any) => x.ctrl === 0 && game.defOf(x).name === 'Plains');
-  for (const land of plains) land.tapped = false;
+  for (const land of plains) {
+    land.tapped = false;
+  }
   ok(game, 0, {
     type: 'cast',
     card: hand(game, 0, 'Envoy of Okinec Ahau').id,
@@ -1389,7 +1401,9 @@ test('Deeproot Pilgrimage makes one Merfolk however many nontoken Merfolk become
   const game = newGame();
   put(game, 0, 'Deeproot Pilgrimage');
   const merfolk = [put(game, 0, 'Merfolk Cave-Diver'), put(game, 0, 'Nicanzil, Current Conductor')];
-  for (const each of merfolk) game.tap(each);
+  for (const each of merfolk) {
+    game.tap(each);
+  }
   game.flushBatches();
   settle(game);
   assert.equal(named(game, 'Merfolk').length, 1);
@@ -1511,7 +1525,9 @@ test('The Everflowing Well does not turn back when it has transformed before its
 test('Thousand Moons Smithy does not turn back when it has transformed before its main phase trigger resolves', () => {
   const game = newGame('Plains');
   const smithy = put(game, 0, 'Thousand Moons Smithy // Barracks of the Thousand');
-  for (let i = 0; i < 4; i += 1) put(game, 0, 'Treasure', { token: true });
+  for (let i = 0; i < 4; i += 1) {
+    put(game, 0, 'Treasure', { token: true });
+  }
   until(game, x => x.turn === 3 && x.step === 'main1' && x.stack.length > 0, 'the main phase trigger');
   game.transform(smithy);
   askedFor(game, /^Tap 5/);
@@ -1675,7 +1691,9 @@ test('Over the Edge can destroy an artifact or enchantment, or have a creature e
   const found = onTop(game, 0, 'Forest', 'Forest');
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Over the Edge').id, mode: 1, targets: [scout.id] });
   settle(game);
-  for (const card of found) assert.ok(game.players[0].hand.includes(card), 'it explored twice');
+  for (const card of found) {
+    assert.ok(game.players[0].hand.includes(card), 'it explored twice');
+  }
 });
 
 test('Amalia destroys the other creatures by its last known power when it has left before its trigger resolves', () => {
@@ -1764,7 +1782,9 @@ test('Mycoid Maze puts the cards it does not take on the bottom, and none into t
   assert.ok(game.players[0].hand.includes(scout));
   assert.equal(game.players[0].graveyard.length, 0);
   assert.equal(game.players[0].library.length, size - 1);
-  for (const card of others) assert.ok(game.players[0].library.slice(-3).includes(card));
+  for (const card of others) {
+    assert.ok(game.players[0].library.slice(-3).includes(card));
+  }
 });
 
 test('Digsite Conservator cannot target the same card twice', () => {
@@ -1782,7 +1802,9 @@ test('abilities with a cost of mana and {T} show only what they do', () => {
     def('Mycoid Maze').activated[0].modes[0].text,
     def('Buried Treasure').zoneAbs![0].ab.modes[0].text,
   ];
-  for (const text of texts) assert.ok(!/^\{|^Exile this/.test(text), text);
+  for (const text of texts) {
+    assert.ok(!/^\{|^Exile this/.test(text), text);
+  }
 });
 
 test('Treasure Map makes its three Treasures in one event, and its ability and Volatile Fault show only what they do', () => {
@@ -1799,7 +1821,9 @@ test('Treasure Map makes its three Treasures in one event, and its ability and V
     def('Treasure Map // Treasure Cove').activated[0].modes[0].text,
     def('Volatile Fault').activated[0].modes[0].text,
   ];
-  for (const text of texts) assert.ok(!text.startsWith('{'), text);
+  for (const text of texts) {
+    assert.ok(!text.startsWith('{'), text);
+  }
   assert.ok(!def('Cavernous Maw').activated[0].modes[0].text.includes('Activate only'));
 });
 

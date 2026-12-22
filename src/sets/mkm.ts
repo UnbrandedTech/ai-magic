@@ -148,7 +148,9 @@ function finishCards() {
           collect(game, playerIndex, n, then, `Those cards have a total mana value of only ${total}. `);
           return;
         }
-        for (const card of chosen) game.move(card, 'exile');
+        for (const card of chosen) {
+          game.move(card, 'exile');
+        }
         game.event(`${game.pname(playerIndex)} collects evidence ${n} by exiling ${names(chosen)}.`);
         game.emit('evidence', { player: playerIndex });
         then(chosen);
@@ -230,7 +232,9 @@ function finishCards() {
         rest(row(cardDef, 'enters')),
         [],
         fn(game => {
-          for (const permanent of game.battlefield) clearSuspicion(game, permanent);
+          for (const permanent of game.battlefield) {
+            clearSuspicion(game, permanent);
+          }
         }),
       ),
     );
@@ -837,12 +841,18 @@ function finishCards() {
                 1,
                 ([pile]: string[]) => {
                   const [kept, lost] = pile === 'first' ? [first, second] : [second, first];
-                  for (const card of kept) game.move(card, 'hand');
-                  for (const card of lost) game.move(card, 'graveyard');
+                  for (const card of kept) {
+                    game.move(card, 'hand');
+                  }
+                  for (const card of lost) {
+                    game.move(card, 'graveyard');
+                  }
                   game.event(`${player.name} takes ${names(kept)}; ${names(lost)} go to the graveyard.`);
                   // The counters go on as the Thopter arrives, even when a replacement of its creation asks first.
                   game.createTokens(ctx.ctrl, [{ name: (thopter as any).token, n: 1 }], (made: any[]) => {
-                    for (const token of made) game.putCounters(token, '+1/+1', lost.length);
+                    for (const token of made) {
+                      game.putCounters(token, '+1/+1', lost.length);
+                    }
                   });
                 },
                 true,
@@ -1158,7 +1168,9 @@ function finishCards() {
                 same.length,
                 (found: any[]) => {
                   const fromHand = found.filter((other: any) => owner.hand.includes(other)).length;
-                  for (const other of found) game.move(other, 'exile');
+                  for (const other of found) {
+                    game.move(other, 'exile');
+                  }
                   game.event(`${game.pname(ctx.ctrl)} exiles ${found.length + 1} cards named ${card.name}.`);
                   game.shuffle(owner.library);
                   game.draw(card.owner, fromHand);
@@ -1273,7 +1285,9 @@ function finishCards() {
             2,
             2,
             (kept: any[]) => {
-              for (const card of top) game.move(card, kept.includes(card) ? 'hand' : 'graveyard');
+              for (const card of top) {
+                game.move(card, kept.includes(card) ? 'hand' : 'graveyard');
+              }
               game.life(ctx.ctrl, -2);
             },
           );
@@ -1413,7 +1427,9 @@ function finishCards() {
           }
           const them = 1 - ctx.ctrl;
           game.pickCards(them, 'Exile a card from your hand.', game.players[them].hand, 1, 1, (cards: any[]) => {
-            for (const card of cards) game.move(card, 'exile');
+            for (const card of cards) {
+              game.move(card, 'exile');
+            }
           });
         }),
       ),
@@ -1495,7 +1511,9 @@ function finishCards() {
               player.exile.push(...cards);
               game.event(`${player.name} exiles ${names(cards)} and may play them.`);
               const until = game.turn + (game.active === who ? 2 : 1);
-              for (const card of cards) game.grant(card, { by: who, zone: 'exile', until });
+              for (const card of cards) {
+                game.grant(card, { by: who, zone: 'exile', until });
+              }
             },
           );
         }),
@@ -1537,7 +1555,9 @@ function finishCards() {
             // They are exiled together, and only the cards that reached exile are cloaked.
             game.leaveAll(chosen.map((perm: any) => ({ perm, to: 'exile' })));
             const exiled = cards.filter((card: any) => game.players[card.owner].exile.includes(card));
-            for (const card of game.shuffle(exiled)) cloak(game, ctx.ctrl, card);
+            for (const card of game.shuffle(exiled)) {
+              cloak(game, ctx.ctrl, card);
+            }
           },
         );
       }),
@@ -2321,9 +2341,13 @@ function finishCards() {
         fn((game, ctx) => {
           const top = game.players[ctx.ctrl].library.slice(0, 5);
           game.pickCards(ctx.ctrl, `You see ${names(top)}. Choose two to cloak.`, top, 2, 2, (chosen: any[]) => {
-            for (const card of chosen) cloak(game, ctx.ctrl, card);
+            for (const card of chosen) {
+              cloak(game, ctx.ctrl, card);
+            }
             const others = top.filter((card: any) => !chosen.includes(card));
-            for (const card of others) game.take(card);
+            for (const card of others) {
+              game.take(card);
+            }
             game.bottomRandom(ctx.ctrl, others);
           });
         }),
@@ -2717,7 +2741,9 @@ function finishCards() {
             1,
             1,
             (kept: any[]) => {
-              for (const card of top) game.move(card, kept.includes(card) ? 'hand' : 'graveyard');
+              for (const card of top) {
+                game.move(card, kept.includes(card) ? 'hand' : 'graveyard');
+              }
             },
           );
         }),
@@ -3336,7 +3362,9 @@ function finishCards() {
         clean(face),
         [graveCard('a card in a graveyard'), graveCard('a card in the same graveyard'), { zone: 'player' }],
         fn((game, ctx) => {
-          for (const card of fromOneGraveyard(game, ctx.targets.slice(0, 2))) game.move(card, 'exile');
+          for (const card of fromOneGraveyard(game, ctx.targets.slice(0, 2))) {
+            game.move(card, 'exile');
+          }
           const player = playerOf(ctx.targets[2]);
           if (player === undefined) {
             return;
@@ -3482,7 +3510,9 @@ function finishCards() {
             mine(game, ctx.ctrl, permanent => game.subtypes(permanent).includes(subtype)).length;
           const elves = count('Elf');
           if (elves) {
-            for (const permanent of creatures(game, ctx.ctrl)) game.putCounters(permanent, '+1/+1', elves);
+            for (const permanent of creatures(game, ctx.ctrl)) {
+              game.putCounters(permanent, '+1/+1', elves);
+            }
           }
           game.draw(ctx.ctrl, count('Wolf'));
         }),
@@ -3976,7 +4006,9 @@ function finishCards() {
               game.event(`${game.pname(ctx.ctrl)} reveals ${card.name} and puts it into their hand.`);
             }
             const others = top.filter((card: any) => !chosen.includes(card));
-            for (const card of others) game.take(card);
+            for (const card of others) {
+              game.take(card);
+            }
             game.bottomRandom(ctx.ctrl, others);
           },
         );
@@ -4191,7 +4223,9 @@ function finishCards() {
           const player = game.players[ctx.ctrl];
           const n = 2 + [...player.graveyard, ...player.exile].filter(card => counts(game, card)).length;
           make(game, ctx, tokenFx(row(cardDef, 'Create').split('. ')[0]));
-          for (const token of ctx.made ?? []) game.putCounters(token, '+1/+1', n, false, ctx.ctrl);
+          for (const token of ctx.made ?? []) {
+            game.putCounters(token, '+1/+1', n, false, ctx.ctrl);
+          }
         }),
       ),
     );
@@ -4426,8 +4460,12 @@ function finishCards() {
     });
     if (read) {
       defineCard(cardDef.name, () => {
-        for (const mode of modes) faceUp(cardDef, mode);
-        for (const mode of entering) trig(cardDef, 'etb', mode);
+        for (const mode of modes) {
+          faceUp(cardDef, mode);
+        }
+        for (const mode of entering) {
+          trig(cardDef, 'etb', mode);
+        }
       });
     }
   }
@@ -4449,7 +4487,9 @@ function finishCards() {
           ).length;
           const { library, exile } = game.players[ctx.ctrl];
           const cards = library.slice(0, x);
-          for (const card of cards) game.move(card, 'exile');
+          for (const card of cards) {
+            game.move(card, 'exile');
+          }
           game.event(`${game.pname(ctx.ctrl)} exiles the top ${cards.length} card(s) of their library.`);
           const creatureCards = cards.filter(
             (card: any) => exile.includes(card) && def(card.name).types.includes('creature'),
@@ -4685,7 +4725,9 @@ function finishCards() {
           const n = game.battlefield.filter(
             (permanent: any) => players.has(permanent.ctrl) && game.isCreature(permanent),
           ).length;
-          for (let i = 0; i < n; i += 1) clue(game, ctx.ctrl);
+          for (let i = 0; i < n; i += 1) {
+            clue(game, ctx.ctrl);
+          }
         }),
       ),
     );
@@ -4872,7 +4914,9 @@ function finishCards() {
           fn((game, ctx) => {
             const { library, exile } = game.players[ctx.ctrl];
             const cards = library.slice(0, 3);
-            for (const card of cards) game.move(card, 'exile');
+            for (const card of cards) {
+              game.move(card, 'exile');
+            }
             const exiled = cards.filter((card: any) => exile.includes(card));
             game.event(`${game.pname(ctx.ctrl)} exiles ${names(exiled)}.`);
             game.pickCards(
@@ -5001,7 +5045,9 @@ function finishCards() {
         clean(cardDef),
         [],
         fn((game, ctx) => {
-          for (const each of creatures(game, ctx.ctrl)) eot(each, { p: 2, t: 2, kws: ['trample'] });
+          for (const each of creatures(game, ctx.ctrl)) {
+            eot(each, { p: 2, t: 2, kws: ['trample'] });
+          }
           const hidden = mine(game, ctx.ctrl, x => isFaceDown(x) && game.isCreature(x));
           game.pickPerms(ctx.ctrl, 'You may turn a creature you control face up.', hidden, 0, 1, ([chosen]: any[]) => {
             if (chosen) {

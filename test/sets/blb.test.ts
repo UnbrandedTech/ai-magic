@@ -25,7 +25,9 @@ const settle = (game: any) => until(game, x => !x.stack.length && !x.trigQ.lengt
 const named = (game: any, name: string) =>
   game.battlefield.filter((permanent: any) => game.defOf(permanent).name === name);
 const bury = (game: any, playerIndex: number, name: string, n: number) => {
-  for (let i = 0; i < n; i += 1) game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  for (let i = 0; i < n; i += 1) {
+    game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  }
 };
 const abilityAt = (game: any, permanent: any, has: string) =>
   game.abilities(permanent).findIndex((action: any) => action.text.includes(has));
@@ -664,7 +666,9 @@ test('Eluge floods a land into an Island and discounts the first instant each tu
   const [eluge] = named(game, 'Eluge, the Shoreless Sea');
   assert.equal(game.subtypes(forest).includes('Island'), true);
   assert.equal(game.power(eluge), 5);
-  for (const land of game.battlefield.filter((x: any) => x.ctrl === 0 && x !== forest)) land.tapped = true;
+  for (const land of game.battlefield.filter((x: any) => x.ctrl === 0 && x !== forest)) {
+    land.tapped = true;
+  }
   forest.tapped = true;
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Shore Up').id, targets: [eluge.id] });
   settle(game);

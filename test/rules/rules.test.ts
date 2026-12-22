@@ -450,7 +450,9 @@ rule(
 );
 rule('514.1', 'the active player discards down to seven cards in the cleanup step', () => {
   const game = newGame();
-  for (let i = 0; i < 3; i += 1) hand(game, 0, 'Moopsy');
+  for (let i = 0; i < 3; i += 1) {
+    hand(game, 0, 'Moopsy');
+  }
   until(game, x => x.pending?.prompt.startsWith('Discard'), 'the discard');
   assert.equal(game.pending.min, 3);
   until(game, x => x.turn === 2);
@@ -1274,7 +1276,9 @@ rule(['613.8', '613.8a'], 'an effect waits for a later effect of its layer that 
     { h: { types: (_game: any, _source: any, each: any) => each === byStatic && { add: ['creature'] } } },
     () => false,
   );
-  for (const land of [byEffect, byStatic]) assert.ok(game.hasType(land, 'Ooze'), 'the creature is an Ooze as well');
+  for (const land of [byEffect, byStatic]) {
+    assert.ok(game.hasType(land, 'Ooze'), 'the creature is an Ooze as well');
+  }
   assert.deepEqual(size(game, byStatic), [6, 6]);
   assert.deepEqual(size(game, byEffect), [1, 1], 'whose base power and toughness the later effect sets');
 });
@@ -1578,5 +1582,9 @@ test('keyword entries the set never uses are counted, not tested', testContext =
   testContext.diagnostic(
     `${notInSet} of ${Object.keys(index.keywords).length} keyword actions and abilities appear on no card in the set`,
   ));
-for (const [ruleId, why] of Object.entries(GAPS)) test.todo(`CR ${ruleId} ${index.rules[ruleId].title}: ${why}`);
-for (const [ruleId, why] of Object.entries(KNOWN_DEVIATIONS)) test.todo(`CR ${ruleId} deviates: ${why}`);
+for (const [ruleId, why] of Object.entries(GAPS)) {
+  test.todo(`CR ${ruleId} ${index.rules[ruleId].title}: ${why}`);
+}
+for (const [ruleId, why] of Object.entries(KNOWN_DEVIATIONS)) {
+  test.todo(`CR ${ruleId} deviates: ${why}`);
+}

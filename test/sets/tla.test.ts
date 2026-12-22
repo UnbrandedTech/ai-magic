@@ -25,7 +25,9 @@ const settle = (game: any) => until(game, x => !x.stack.length && !x.trigQ.lengt
 const named = (game: any, name: string) =>
   game.battlefield.filter((permanent: any) => game.defOf(permanent).name === name);
 const bury = (game: any, playerIndex: number, name: string, n: number) => {
-  for (let i = 0; i < n; i += 1) game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  for (let i = 0; i < n; i += 1) {
+    game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  }
 };
 const abilityAt = (game: any, permanent: any, has: string) =>
   game.abilities(permanent).findIndex((action: any) => action.text.includes(has));
@@ -122,7 +124,9 @@ test('a spell with a waterbend cost needs that much more, in mana or in tapped h
   lands(game, 0, 'Island', 4);
   const spirit = hand(game, 0, 'Benevolent River Spirit');
   rejected(game, 0, { type: 'cast', card: spirit.id });
-  for (let i = 0; i < 3; i += 1) put(game, 0, 'Jibbirik Omnivore');
+  for (let i = 0; i < 3; i += 1) {
+    put(game, 0, 'Jibbirik Omnivore');
+  }
   lands(game, 0, 'Island', 2);
   const helpers = named(game, 'Jibbirik Omnivore');
   ok(game, 0, { type: 'cast', card: spirit.id });
@@ -315,13 +319,17 @@ test('Obsessive Pursuit makes Clues and gives counters for each permanent sacrif
   assert.deepEqual([game.players[0].life, named(game, 'Clue').length], [19, 1]);
   const bear = put(game, 0, 'Jibbirik Omnivore');
   const fodder = lands(game, 0, 'Swamp', 5);
-  for (const land of fodder.slice(0, 2)) game.sacrifice(land);
+  for (const land of fodder.slice(0, 2)) {
+    game.sacrifice(land);
+  }
   combat(game, [bear]);
   assert.equal(bear.counters['+1/+1'], 2);
   assert.equal(game.kws(bear).has('lifelink'), false);
   until(game, x => x.turn === 3 && x.step === 'main1', 'the next upkeep');
   assert.deepEqual([game.players[0].life, named(game, 'Clue').length], [18, 2]);
-  for (const land of fodder.slice(2)) game.sacrifice(land);
+  for (const land of fodder.slice(2)) {
+    game.sacrifice(land);
+  }
   combat(game, [bear]);
   assert.equal(bear.counters['+1/+1'], 5);
   assert.equal(game.kws(bear).has('lifelink'), true);
@@ -414,7 +422,9 @@ test('Phoenix Fleet Airship copies itself at your end step after a sacrifice, an
   game.sacrifice(put(game, 0, 'Swamp'));
   until(game, x => x.step === 'cleanup', 'the end of the turn');
   assert.equal(named(game, 'Phoenix Fleet Airship').length, 2);
-  for (let i = 0; i < 6; i += 1) put(game, 0, 'Phoenix Fleet Airship');
+  for (let i = 0; i < 6; i += 1) {
+    put(game, 0, 'Phoenix Fleet Airship');
+  }
   assert.equal(game.isCreature(ship), true);
 });
 
@@ -962,7 +972,9 @@ test("Sozin's Comet: foretold for {2} on your turn, then cast from exile on a la
 test('Avatar Aang transforms once when two bending triggers resolve after all four were done', () => {
   const game = newGame('Island');
   const aang = put(game, 0, 'Avatar Aang // Aang, Master of Elements');
-  for (const done of ['waterbent', 'earthbent', 'firebent', 'airbent']) game.bump(0, done);
+  for (const done of ['waterbent', 'earthbent', 'firebent', 'airbent']) {
+    game.bump(0, done);
+  }
   game.emit('waterbend', { player: 0 });
   game.emit('earthbend', { player: 0 });
   settle(game);
@@ -1474,7 +1486,9 @@ test('Planetarium of Wan Shi Tong still offers the free cast after it has left t
   const game = newGame('Island');
   lands(game, 0, 'Island', 1);
   const planetarium = put(game, 0, 'Planetarium of Wan Shi Tong');
-  for (let i = 0; i < 2; i += 1) game.players[0].library.unshift(makeCard(game, 0, 'Savannah Lions'));
+  for (let i = 0; i < 2; i += 1) {
+    game.players[0].library.unshift(makeCard(game, 0, 'Savannah Lions'));
+  }
   cast(game, 'Opt');
   until(game, x => x.stack.some((item: any) => item.source === planetarium.id), 'the scry trigger');
   game.leave(planetarium, 'graveyard');

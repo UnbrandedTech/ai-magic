@@ -48,7 +48,9 @@ const arrive = (game: any, playerIndex: number, name: string, options: any = {})
   return permanent;
 };
 const allColors = (game: any, playerIndex: number, n: number) => {
-  for (const land of COLORS) lands(game, playerIndex, land, n);
+  for (const land of COLORS) {
+    lands(game, playerIndex, land, n);
+  }
 };
 const hear = (game: any, on: string) => {
   const heard: any[] = [];
@@ -94,7 +96,9 @@ const respond = (game: any, source: any, gone: boolean) => {
 
 const canCast = (name: string, sources: string[], prepare: (game: any) => void = () => {}) => {
   const game = newGame('Plains', 'Plains');
-  for (const source of sources) put(game, 0, source);
+  for (const source of sources) {
+    put(game, 0, source);
+  }
   prepare(game);
   return { game, cast: game.act(0, { type: 'cast', card: hand(game, 0, name).id }) };
 };
@@ -138,7 +142,9 @@ test('Marvin makes as much mana as the mana ability he borrows does', () => {
 
 test('mana that a filter needs is not found in creatures that can only convoke or in mana kept for artifacts', () => {
   const game = newGame('Plains', 'Plains');
-  for (let i = 0; i < 4; i += 1) put(game, 0, LION, { sick: true });
+  for (let i = 0; i < 4; i += 1) {
+    put(game, 0, LION, { sick: true });
+  }
   put(game, 0, 'Crystal Grotto');
   const victim = put(game, 1, LION);
   rejected(game, 0, { type: 'cast', card: hand(game, 0, 'Vote Out').id, targets: [victim.id] });
@@ -183,16 +189,24 @@ test('creatures sacrificed or destroyed by one instruction die together', () => 
     const game = newGame();
     const died = hear(game, 'creaturesDied');
     act(game, put(game, 0, GOWRON), put(game, 1, GOWRON));
-    for (let i = 0; i < 40 && !died.length; i += 1) step(game);
+    for (let i = 0; i < 40 && !died.length; i += 1) {
+      step(game);
+    }
     assert.equal(died[0]?.perms.length, 2);
   };
-  for (const name of ['Social Snub', 'Blasphemous Edict']) together(game => run(game, name));
+  for (const name of ['Social Snub', 'Blasphemous Edict']) {
+    together(game => run(game, name));
+  }
   together(game => {
-    for (const playerIndex of [0, 1]) put(game, playerIndex, BEAR);
+    for (const playerIndex of [0, 1]) {
+      put(game, playerIndex, BEAR);
+    }
     arrive(game, 0, 'Zodiark, Umbral God');
   });
   together(game => {
-    for (const playerIndex of [0, 1]) put(game, playerIndex, BEAR);
+    for (const playerIndex of [0, 1]) {
+      put(game, playerIndex, BEAR);
+    }
     game.exec({ op: 'sacrifice', each: 'all', filter: { types: ['creature'] } }, { ctrl: 0, targets: [], name: 'x' });
     game.advance();
     assert.equal(game.pending.player, 0);
@@ -222,7 +236,9 @@ test('permanents returned to hand by one instruction leave together', () => {
 
 test('players choose what to sacrifice in turn order, starting with the active player', () => {
   const game = newGame();
-  for (const playerIndex of [0, 0, 1, 1]) put(game, playerIndex, BEAR);
+  for (const playerIndex of [0, 0, 1, 1]) {
+    put(game, playerIndex, BEAR);
+  }
   game.active = 1;
   game.exec({ op: 'sacrifice', each: 'all', filter: { types: ['creature'] } }, { ctrl: 0, targets: [], name: 'x' });
   game.advance();
@@ -309,7 +325,9 @@ test('a creature that enters with others does not count them as already there', 
 test('creatures that one effect puts onto the battlefield see each other enter', () => {
   const HEALER = 'Hinterland Sanctifier';
   const fromGraveyard = newGame();
-  for (let i = 0; i < 2; i += 1) place(fromGraveyard, 0, 'graveyard', HEALER);
+  for (let i = 0; i < 2; i += 1) {
+    place(fromGraveyard, 0, 'graveyard', HEALER);
+  }
   run(fromGraveyard, "Fix What's Broken", { x: 1 });
   resolveAll(fromGraveyard);
   assert.equal(fromGraveyard.players[0].life, 22 - (fromGraveyard.players[0].stats.lifeLost ?? 0));
@@ -334,7 +352,9 @@ test('each of two lands returned together asks for its own color', () => {
   const game = newGame();
   const analyst = put(game, 0, 'Aftermath Analyst');
   lands(game, 0, 'Forest', 6);
-  for (let i = 0; i < 2; i += 1) place(game, 0, 'graveyard', 'Uncharted Haven');
+  for (let i = 0; i < 2; i += 1) {
+    place(game, 0, 'graveyard', 'Uncharted Haven');
+  }
   ok(game, 0, { type: 'activate', permanent: analyst.id, ability: 0 });
   for (const pick of [1, 2]) {
     until(game, x => x.pending?.kind === 'choose', 'a color');
@@ -700,7 +720,9 @@ test('an ability that returns its own card finds nothing once that card has move
   ]) {
     const game = newGame();
     allColors(game, 0, 6);
-    for (let i = 0; i < 9; i += 1) place(game, 0, 'graveyard', 'Forest');
+    for (let i = 0; i < 9; i += 1) {
+      place(game, 0, 'graveyard', 'Forest');
+    }
     const card = place(game, 0, 'graveyard', name);
     const targets = name.startsWith('Sandman') ? [game.players[0].graveyard.at(-1).id] : [];
     ok(game, 0, { type: 'activate', permanent: card.id, targets });
@@ -846,7 +868,9 @@ test('a land pays for a filter when only convoke, improvise or artifact-only man
   ];
   for (const [name, board] of boards) {
     const game = newGame();
-    for (const permanent of board) put(game, 0, permanent);
+    for (const permanent of board) {
+      put(game, 0, permanent);
+    }
     const spell = hand(game, 0, name);
     const offer = game.legal(0).cast.find((entry: any) => entry.card === spell.id);
     assert.ok(offer, `${name} is offered`);
@@ -861,7 +885,9 @@ test('a land pays for a filter when only convoke, improvise or artifact-only man
 
 test('mana that paid for a filter in a plan that was given up still counts as spent on the spell', () => {
   const game = newGame();
-  for (const name of ['Gilded Lotus', 'Hidden Grotto', 'Capital City']) put(game, 0, name);
+  for (const name of ['Gilded Lotus', 'Hidden Grotto', 'Capital City']) {
+    put(game, 0, name);
+  }
   put(game, 0, 'Treasure', { token: true });
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Wardens of the Cycle').id });
   assert.equal(game.stack[0].spent.length, 4);
@@ -891,7 +917,9 @@ test('a question asked while another waits comes after it instead of replacing i
 test('each round of Another Round returns the creatures before the next round is asked', () => {
   const round = newGame();
   lands(round, 0, 'Plains', 7);
-  for (const name of ['Serra Angel', 'Gollum, Riddle Master']) put(round, 0, name);
+  for (const name of ['Serra Angel', 'Gollum, Riddle Master']) {
+    put(round, 0, name);
+  }
   ok(round, 0, { type: 'cast', card: hand(round, 0, 'Another Round').id, x: 1 });
   for (const n of [1, 2]) {
     until(round, x => x.pending?.prompt.startsWith(`Round ${n}`), `round ${n}`);
@@ -906,18 +934,24 @@ test('each round of Another Round returns the creatures before the next round is
 test('Will Riker sacrifices both lands he found when one of them asked for a color as it entered', () => {
   const game = newGame();
   put(game, 0, 'Will Riker, First in the Field');
-  for (const name of ['Mountain', 'Crossroads Village']) place(game, 0, 'library', name);
+  for (const name of ['Mountain', 'Crossroads Village']) {
+    place(game, 0, 'library', name);
+  }
   until(game, x => x.step === 'main2' && !x.pending && !x.stack.length, 'the second main phase');
   assert.equal(named(game, 'Crossroads Village').length + named(game, 'Mountain').length, 2);
   until(game, x => x.turn > 1, 'the next turn');
-  for (const name of ['Mountain', 'Crossroads Village']) assert.ok(inZone(game, 0, 'graveyard', name), name);
+  for (const name of ['Mountain', 'Crossroads Village']) {
+    assert.ok(inZone(game, 0, 'graveyard', name), name);
+  }
 });
 
 test('an effect that returns every land card from a graveyard returns each of them', () => {
   const left = (game: any) => game.players[0].graveyard.filter((card: any) => def(card.name).types.includes('land'));
   const lumra = newGame('Island');
   lands(lumra, 0, 'Forest', 6);
-  for (const land of COLORS) place(lumra, 0, 'graveyard', land);
+  for (const land of COLORS) {
+    place(lumra, 0, 'graveyard', land);
+  }
   ok(lumra, 0, { type: 'cast', card: hand(lumra, 0, 'Lumra, Bellow of the Woods').id });
   resolveAll(lumra);
   assert.equal(left(lumra).length, 0);
@@ -926,7 +960,9 @@ test('an effect that returns every land card from a graveyard returns each of th
   const titan = newGame();
   const saga = put(titan, 0, 'Summon: Titan');
   saga.counters.lore = 1;
-  for (const land of COLORS) place(titan, 0, 'graveyard', land);
+  for (const land of COLORS) {
+    place(titan, 0, 'graveyard', land);
+  }
   until(titan, x => saga.counters.lore >= 2 && !x.stack.length && !x.trigQ.length && !x.pending, 'chapter II');
   assert.equal(left(titan).length, 0);
 });
@@ -976,7 +1012,9 @@ test('Defossilize has the creature explore when it asked something as it entered
   const game = newGame();
   lands(game, 0, 'Swamp', 5);
   const gollum = place(game, 0, 'graveyard', 'Gollum, Riddle Master');
-  for (const name of [BEAR, LION]) place(game, 0, 'library', name);
+  for (const name of [BEAR, LION]) {
+    place(game, 0, 'library', name);
+  }
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Defossilize').id, targets: [gollum.id] });
   resolveAll(game);
   assert.equal(named(game, 'Gollum, Riddle Master')[0].counters['+1/+1'], 2);
@@ -985,7 +1023,9 @@ test('Defossilize has the creature explore when it asked something as it entered
 test('Genesis Wave puts an Aura that has nothing to enchant into the graveyard with the rest', () => {
   const game = newGame();
   lands(game, 0, 'Forest', 6);
-  for (const name of ['Lightning Strike', 'Island', 'Pacifism']) place(game, 0, 'library', name);
+  for (const name of ['Lightning Strike', 'Island', 'Pacifism']) {
+    place(game, 0, 'library', name);
+  }
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Genesis Wave').id, x: 3 });
   until(game, x => x.pending?.kind === 'choose', 'the cards to put onto the battlefield');
   ok(game, 0, { type: 'choose', ids: game.pending.options.map((option: any) => option.id) });
@@ -997,7 +1037,9 @@ test('Genesis Wave puts an Aura that has nothing to enchant into the graveyard w
 test('Reach the Horizon puts both lands onto the battlefield when the first asks for a color', () => {
   const game = newGame();
   lands(game, 0, 'Forest', 4);
-  for (const name of ['Mountain', 'Crossroads Village']) place(game, 0, 'library', name);
+  for (const name of ['Mountain', 'Crossroads Village']) {
+    place(game, 0, 'library', name);
+  }
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Reach the Horizon').id });
   for (const name of ['Crossroads Village', 'Mountain']) {
     until(game, x => x.pending?.options?.some((option: any) => option.label === name), `the choice of ${name}`);

@@ -42,7 +42,9 @@ test('play boosters have 14 cards in the official slot layout', () => {
 
 test('a four-player draft passes left, right, left and then plays paired matches', () => {
   const match = new Match({ mode: 'draft', players: 4, rounds: 2 });
-  for (const n of ['A', 'B', 'C', 'D']) match.join(n);
+  for (const n of ['A', 'B', 'C', 'D']) {
+    match.join(n);
+  }
   assert.equal(match.phase, 'draft');
   for (const round of [1, 2, 3]) {
     const before = match.draft!.packs.map(pack => [...pack]);
@@ -53,7 +55,9 @@ test('a four-player draft passes left, right, left and then plays paired matches
     assert.deepEqual(match.draft!.packs[to], before[0].slice(1));
     assert.equal(match.pick(0, 'Cold-Blooded Survival').ok, false);
     while (match.draft?.round === round) {
-      for (let seatIndex = 0; seatIndex < 4; seatIndex += 1) match.pick(seatIndex, match.draft.packs[seatIndex][0]);
+      for (let seatIndex = 0; seatIndex < 4; seatIndex += 1) {
+        match.pick(seatIndex, match.draft.packs[seatIndex][0]);
+      }
     }
     assert.equal(match.draftHistory(0).picks.filter(pick => pick.pack === round).length, 14);
   }

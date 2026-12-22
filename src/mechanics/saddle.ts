@@ -38,8 +38,12 @@ export const withSaddle = (cardDef: CardDef, n: number, first?: (game: any, moun
           const picked: Perm[] = [];
           // Each creature tapped is announced with the `saddled` event, naming it (`perm`), the Mount and the player.
           const done = () => {
-            for (const permanent of picked) game.tap(permanent);
-            for (const permanent of picked) game.emit('saddled', { perm: permanent, mount, player: playerIndex });
+            for (const permanent of picked) {
+              game.tap(permanent);
+            }
+            for (const permanent of picked) {
+              game.emit('saddled', { perm: permanent, mount, player: playerIndex });
+            }
             Object.assign(paid, { saddlers: picked.map(permanent => permanent.id) });
             next();
           };

@@ -115,12 +115,16 @@ function finishCards() {
       top.length,
       (down: any[]) =>
         ordered(down, 'Scry: list the cards going to the bottom in order; the last you list ends up lowest.', low => {
-          for (const card of low) game.move(card, 'bottom');
+          for (const card of low) {
+            game.move(card, 'bottom');
+          }
           ordered(
             top.filter((card: any) => !down.includes(card)),
             'Scry: list the cards staying on top in order; the first you list is the top card.',
             high => {
-              for (const card of [...high].reverse()) game.move(card, 'top');
+              for (const card of [...high].reverse()) {
+                game.move(card, 'top');
+              }
             },
           );
         }),
@@ -320,7 +324,9 @@ function finishCards() {
           if (!permanent) {
             return;
           }
-          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) game.putCounters(permanent, kind, n);
+          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) {
+            game.putCounters(permanent, kind, n);
+          }
         }),
       ),
     );
@@ -912,7 +918,9 @@ function finishCards() {
           }
         };
         const finish = () => {
-          for (const gone of top) game.bury(gone);
+          for (const gone of top) {
+            game.bury(gone);
+          }
           me.exile.push(...exiled);
           game.event(`${me.name} exiles ${names(exiled)}.`);
           if (exiled.length < 4) {
@@ -945,7 +953,9 @@ function finishCards() {
             0,
             1,
             (cards: any[]) => {
-              for (const card of cards) exiled.push(...top.splice(top.indexOf(card), 1));
+              for (const card of cards) {
+                exiled.push(...top.splice(top.indexOf(card), 1));
+              }
               ask(index + 1);
             },
           );
@@ -1137,7 +1147,9 @@ function finishCards() {
     const { graveyard } = game.players[playerIndex];
     const exileThree = () =>
       game.pickCards(playerIndex, 'Forage: exile three cards from your graveyard.', graveyard, 3, 3, (cards: any[]) => {
-        for (const card of cards) game.move(card, 'exile');
+        for (const card of cards) {
+          game.move(card, 'exile');
+        }
         game.event(`${game.pname(playerIndex)} forages by exiling ${names(cards)}.`);
         game.emit('forage', { player: playerIndex });
         then();
@@ -1496,7 +1508,9 @@ function finishCards() {
             return;
           }
           game.pickCards(victim, 'Exile a card from your hand.', game.players[victim].hand, 1, 1, (cards: any[]) => {
-            for (const card of cards) game.move(card, 'exile');
+            for (const card of cards) {
+              game.move(card, 'exile');
+            }
             if (cards.length) {
               game.event(`${game.pname(victim)} exiles a card from their hand.`);
             }
@@ -1546,7 +1560,9 @@ function finishCards() {
           count,
           (cards: any[]) => {
             me.hand.push(...cards);
-            for (const gone of top.filter((card: any) => !cards.includes(card))) game.bury(gone);
+            for (const gone of top.filter((card: any) => !cards.includes(card))) {
+              game.bury(gone);
+            }
             game.life(ctx.ctrl, -count);
           },
         );
@@ -1788,7 +1804,9 @@ function finishCards() {
             turns > next || (turns === next && (inner.active !== ctx.ctrl || ['end', 'cleanup'].includes(inner.step)))
           );
         };
-        for (const card of cards) game.grant(card, { by: ctx.ctrl, zone: 'exile', ends });
+        for (const card of cards) {
+          game.grant(card, { by: ctx.ctrl, zone: 'exile', ends });
+        }
         // A card that was played and came back to exile is a new object, not one of "those cards" (CR 400.7).
         const refs = cards.map((card: any) => game.ref(card));
         game.event(`${me.name} exiles ${names(cards)} and may play them until their next end step.`);
@@ -1798,7 +1816,9 @@ function finishCards() {
           'It deals 2 damage to each opponent for each of the exiled cards that was not played.',
           () => {
             const left = refs.filter((ref: any) => game.same(ref)).map((ref: any) => ref.card);
-            for (const card of left) game.grants.delete(card.id);
+            for (const card of left) {
+              game.grants.delete(card.id);
+            }
             game.damagePlayer(1 - ctx.ctrl, 2 * left.length, ctx.kws, ctx.ctrl, game.dealer(ctx));
           },
           ctx.ctrl,
@@ -2876,7 +2896,9 @@ function finishCards() {
           second,
           [],
           fn((game, ctx) => {
-            for (const permanent of birds(game, ctx.ctrl)) game.putCounters(permanent, '+1/+1', 1);
+            for (const permanent of birds(game, ctx.ctrl)) {
+              game.putCounters(permanent, '+1/+1', 1);
+            }
           }),
         ),
         scripted(third),
@@ -3343,10 +3365,14 @@ function finishCards() {
       const types = new Set<string>();
       for (const found of [...Object.values(CARDS), ...Object.values(TOKENS)]) {
         if (creatureCard(found) && !found.subtypes.includes('//')) {
-          for (const type of found.subtypes) types.add(type);
+          for (const type of found.subtypes) {
+            types.add(type);
+          }
         }
       }
-      for (const type of other.split(' ')) types.delete(type);
+      for (const type of other.split(' ')) {
+        types.delete(type);
+      }
       return [...types].sort();
     });
     const text = row(cardDef, 'Choose a color');
@@ -3670,7 +3696,9 @@ function finishCards() {
   const yourLifeOnYourTurn: NonNullable<Trigger['when']> = (game, self, event) =>
     event.player === self.ctrl && game.active === self.ctrl;
   const lifeChange = (cardDef: CardDef, mode: Mode, test = yourLifeOnYourTurn) => {
-    for (const on of ['gainLife', 'loseLife']) when(cardDef, on, mode, test);
+    for (const on of ['gainLife', 'loseLife']) {
+      when(cardDef, on, mode, test);
+    }
   };
   // "Bats you control": every permanent of those subtypes, a noncreature one with a creature type included.
   const team = (game: G, playerIndex: number, ...types: string[]) =>
@@ -3730,7 +3758,9 @@ function finishCards() {
         rest(row(cardDef, 'Whenever')),
         [],
         fn((game, ctx) => {
-          for (const bat of team(game, ctx.ctrl, 'Bat')) eot(bat, { p: 1, kws: ['deathtouch'] });
+          for (const bat of team(game, ctx.ctrl, 'Bat')) {
+            eot(bat, { p: 1, kws: ['deathtouch'] });
+          }
         }),
       ),
       // One ability on two events, so its once each turn is kept on the permanent by hand.
@@ -3888,7 +3918,9 @@ function finishCards() {
         rest(row(cardDef, 'expend')),
         [],
         fn((game, ctx) => {
-          for (const raccoon of team(game, ctx.ctrl, 'Raccoon')) eot(raccoon, { p: 1, t: 1, kws: ['vigilance'] });
+          for (const raccoon of team(game, ctx.ctrl, 'Raccoon')) {
+            eot(raccoon, { p: 1, t: 1, kws: ['vigilance'] });
+          }
         }),
       ),
     ),
@@ -4405,7 +4437,9 @@ function finishCards() {
         if (!model) {
           return;
         }
-        for (let i = 0; i < (ctx.x ?? 0); i += 1) game.copyToken(model, ctx.ctrl);
+        for (let i = 0; i < (ctx.x ?? 0); i += 1) {
+          game.copyToken(model, ctx.ctrl);
+        }
         const yourTokens = () =>
           mine(game, ctx.ctrl, permanent => permanent.token && game.hasType(permanent, 'permanent'));
         const guarded = yourTokens();
@@ -4497,7 +4531,9 @@ function finishCards() {
             return;
           }
           const top = game.players[ctx.ctrl].library.slice(0, 2);
-          for (const card of top) game.move(card, 'exile');
+          for (const card of top) {
+            game.move(card, 'exile');
+          }
           game.event(`${game.pname(ctx.ctrl)} exiles ${names(top)} from the top of their library.`);
           game.pickCards(
             ctx.ctrl,

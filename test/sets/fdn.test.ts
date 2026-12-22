@@ -23,7 +23,9 @@ const settle = (game: any) => until(game, x => !x.stack.length && !x.trigQ.lengt
 const named = (game: any, name: string) =>
   game.battlefield.filter((permanent: any) => game.defOf(permanent).name === name);
 const bury = (game: any, playerIndex: number, name: string, n: number) => {
-  for (let i = 0; i < n; i += 1) game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  for (let i = 0; i < n; i += 1) {
+    game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  }
 };
 const abilityAt = (game: any, permanent: any, has: string) =>
   game.abilities(permanent).findIndex((action: any) => action.text.includes(has));
@@ -370,8 +372,12 @@ test('Knight of Grace gets +1/+0 while any player controls a black permanent', (
 test('Blasphemous Edict costs {B} only with thirteen creatures on the battlefield', () => {
   const game = newGame('Swamp');
   lands(game, 0, 'Swamp', 1);
-  for (let i = 0; i < 6; i += 1) put(game, 0, 'Hare Apparent');
-  for (let i = 0; i < 6; i += 1) put(game, 1, 'Hare Apparent');
+  for (let i = 0; i < 6; i += 1) {
+    put(game, 0, 'Hare Apparent');
+  }
+  for (let i = 0; i < 6; i += 1) {
+    put(game, 1, 'Hare Apparent');
+  }
   const edict = hand(game, 0, 'Blasphemous Edict');
   rejected(game, 0, { type: 'cast', card: edict.id, alt: true });
   put(game, 1, 'Hare Apparent');

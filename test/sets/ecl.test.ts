@@ -316,7 +316,9 @@ test('Deceit does what the colors of the mana spent on it allow, and evoke sacri
   // Evoked with black mana: the black ability and the sacrifice, and not the blue ability.
   until(game, x => x.turn === 3 && x.step === 'main1' && !x.pending, 'my next turn');
   lands(game, 0, 'Swamp', 2);
-  for (const island of named(game, 'Island')) island.tapped = true;
+  for (const island of named(game, 'Island')) {
+    island.tapped = true;
+  }
   const before = game.players[1].hand.length;
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Deceit').id, alt: true, spend: ['B', 'B'] });
   settle(game);

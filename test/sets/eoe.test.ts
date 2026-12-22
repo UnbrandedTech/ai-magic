@@ -459,7 +459,9 @@ test('the Drone token can block only creatures with flying, and Desculpting Blas
     def('Pinnacle Emissary').triggers[0].modes[0].text,
     def('Station Monitor').triggers[0].modes[0].text,
   ];
-  for (const text of shown) assert.equal(text.includes('~'), false, 'the Drone refers to itself, not to the card');
+  for (const text of shown) {
+    assert.equal(text.includes('~'), false, 'the Drone refers to itself, not to the card');
+  }
 });
 
 test('Astelli Reclaimer returns a card with mana value up to the mana spent to cast it', () => {
@@ -1190,7 +1192,9 @@ test('Memorial Vault cannot sacrifice an artifact that cannot be sacrificed', ()
 
 test('Larval Scoutlander sacrifices the land or Lander, which counts as a sacrifice', () => {
   const game = newGame('Forest', 'Forest');
-  for (let i = 0; i < 3; i += 1) game.players[0].library.push(game.newCard('Forest', 0));
+  for (let i = 0; i < 3; i += 1) {
+    game.players[0].library.push(game.newCard('Forest', 0));
+  }
   const lander = put(game, 0, 'Lander', { token: true });
   game.enter(game.newCard('Larval Scoutlander', 0), 0);
   until(game, x => x.pending?.kind === 'choose', 'the offer to sacrifice');

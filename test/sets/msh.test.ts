@@ -81,7 +81,9 @@ test('a power-up ability is cheaper the turn the creature enters and works once'
   settle(game);
   assert.equal(brawler.counters['+1/+1'], 2);
   assert.equal(game.battlefield.filter((permanent: any) => permanent.tapped).length, 5);
-  for (const permanent of game.battlefield) permanent.tapped = false;
+  for (const permanent of game.battlefield) {
+    permanent.tapped = false;
+  }
   rejected(game, 0, { type: 'activate', permanent: brawler.id, ability: idx }, 'timing');
   const old = put(game, 0, 'Brave Brawler');
   old.used.entered = 0;
@@ -221,7 +223,9 @@ test('Baron Zemo boasts by exiling fifteen black mana symbols and casts up to th
   const game = newGame('Swamp');
   const zemo = put(game, 0, 'Baron Helmut Zemo');
   const { graveyard } = game.players[0];
-  for (let i = 0; i < 16; i += 1) graveyard.push(game.newCard('Project Deathlok Soldier', 0));
+  for (let i = 0; i < 16; i += 1) {
+    graveyard.push(game.newCard('Project Deathlok Soldier', 0));
+  }
   const idx = abilityAt(game, zemo, 'Boast');
   rejected(game, 0, { type: 'activate', permanent: zemo.id, ability: idx }, 'timing');
   zemo.used.attacked = game.turn;
@@ -790,7 +794,9 @@ test('Avengers Tower mana pays only for Heroes, and Baxter Building draws only b
   put(game, 0, 'The Sentry, Golden Guardian');
   ok(game, 0, { type: 'activate', permanent: baxter.id, ability: drawAt });
   settle(game);
-  for (const permanent of game.battlefield) permanent.tapped = permanent !== tower;
+  for (const permanent of game.battlefield) {
+    permanent.tapped = permanent !== tower;
+  }
   lands(game, 0, 'Island', 2);
   rejected(game, 0, { type: 'cast', card: hand(game, 0, 'Red Guardian, Super-Soldier').id }, 'insufficient_mana');
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Agent 13, Sharon Carter').id });
@@ -811,7 +817,9 @@ test('Avengers Tower asks the order of the cards it puts on the bottom, and Baxt
   const baxter = put(game, 0, 'Baxter Building');
   lands(game, 0, 'Plains', 4);
   ok(game, 0, { type: 'activate', permanent: baxter.id, ability: abilityAt(game, baxter, 'four mana') });
-  for (const color of ['G', 'G', 'U', 'R']) ok(game, 0, { type: 'choose', ids: [color] });
+  for (const color of ['G', 'G', 'U', 'R']) {
+    ok(game, 0, { type: 'choose', ids: [color] });
+  }
   assert.deepEqual(game.players[0].pool.map((unit: string[]) => unit[0]).sort(), ['G', 'G', 'R', 'U']);
 });
 
@@ -1009,7 +1017,9 @@ test('a creature that leaves before its connive trigger resolves still connives'
 
 test('Nick Fury offers to transform a card that asks a question as it enters', () => {
   const game = newGame('Plains');
-  for (const land of ['Island', 'Swamp', 'Mountain', 'Forest']) lands(game, 0, land, 1);
+  for (const land of ['Island', 'Swamp', 'Mountain', 'Forest']) {
+    lands(game, 0, land, 1);
+  }
   const fury = put(game, 0, 'Nick Fury, Agent of S.H.I.E.L.D.');
   const monica = game.newCard('Monica Rambeau // Photon, Living Light', 0);
   game.players[0].library.unshift(monica);
@@ -1333,7 +1343,9 @@ test('Rick Jones mills as many cards as the engine says a mill of four is', () =
 
 test('Thanos destroys every creature of the chosen quality at once, so one that watches deaths sees the others die', () => {
   const game = newGame('Plains');
-  for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) lands(game, 0, land, 1);
+  for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) {
+    lands(game, 0, land, 1);
+  }
   put(game, 0, 'Arc Reactor');
   const thanos = put(game, 0, 'Thanos, the Mad Titan');
   put(game, 1, 'Gowron, Eager for Battle');

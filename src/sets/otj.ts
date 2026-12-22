@@ -127,9 +127,13 @@ function finishCards() {
       (down: any[]) => {
         const keep = top.filter((card: any) => !down.includes(card));
         inOrder(game, playerIndex, down, 'on the bottom of your library', bottoms => {
-          for (const card of bottoms) game.move(card, 'bottom');
+          for (const card of bottoms) {
+            game.move(card, 'bottom');
+          }
           inOrder(game, playerIndex, keep, 'on top of your library', tops => {
-            for (const card of [...tops].reverse()) game.move(card, 'top');
+            for (const card of [...tops].reverse()) {
+              game.move(card, 'top');
+            }
           });
         });
       },
@@ -284,7 +288,9 @@ function finishCards() {
       [],
       fn((game, ctx) => {
         const others = creatures(game, ctx.ctrl).filter((permanent: any) => permanent.id !== ctx.source);
-        for (const permanent of others) game.putCounters(permanent, '+1/+1', 1);
+        for (const permanent of others) {
+          game.putCounters(permanent, '+1/+1', 1);
+        }
         game.life(ctx.ctrl, others.length);
       }),
     ),
@@ -504,7 +510,9 @@ function finishCards() {
             if (!ctx.targets[0]) {
               return;
             }
-            for (const permanent of creatures(game, playerAt(ctx))) game.putCounters(permanent, '+1/+1', 1);
+            for (const permanent of creatures(game, playerAt(ctx))) {
+              game.putCounters(permanent, '+1/+1', 1);
+            }
           }),
         )
       : undefined,
@@ -518,7 +526,9 @@ function finishCards() {
             if (!ctx.targets[0]) {
               return;
             }
-            for (const permanent of creatures(game, playerAt(ctx))) game.untap(permanent);
+            for (const permanent of creatures(game, playerAt(ctx))) {
+              game.untap(permanent);
+            }
           }),
         )
       : makeMode(text, [battlefield('creature')], { op: 'pump', t: 0, p: 0, tt: 0, kws: ['double strike'] }),
@@ -818,7 +828,9 @@ function finishCards() {
           const { token } = tokenFx(rest(line).split(', then ')[0]);
           // The counters go on once the token has entered, which may wait on a question about token replacements.
           game.createTokens(ctx.ctrl, [{ name: token, n: 1 }], (made: any[]) => {
-            for (const each of made) game.putCounters(each, '+1/+1', 2 * Math.max(0, spellsCast(game, ctx.ctrl) - 1));
+            for (const each of made) {
+              game.putCounters(each, '+1/+1', 2 * Math.max(0, spellsCast(game, ctx.ctrl) - 1));
+            }
           });
         }),
       ],
@@ -925,7 +937,9 @@ function finishCards() {
                 game.shuffle(player.library);
                 game.event(`${player.name} shuffles their hand and graveyard into their library.`);
               }
-              for (const playerIndex of draws) game.draw(playerIndex, 7);
+              for (const playerIndex of draws) {
+                game.draw(playerIndex, 7);
+              }
             }),
           );
         }),
@@ -998,7 +1012,9 @@ function finishCards() {
   const mill = (game: G, playerIndex: number, n: number) => {
     const player = game.players[playerIndex];
     const milled = player.library.splice(0, n);
-    for (const gone of milled) game.bury(gone);
+    for (const gone of milled) {
+      game.bury(gone);
+    }
     game.bump(playerIndex, 'milled', milled.length);
     game.event(`${player.name} mills ${names(milled)}.`);
     return milled;
@@ -1252,7 +1268,9 @@ function finishCards() {
                     take(left - def(card.name).mv, more - 1, [...chosen, card]);
                     return;
                   }
-                  for (const each of card ? [...chosen, card] : chosen) raise(game, each.id, ctx.ctrl);
+                  for (const each of card ? [...chosen, card] : chosen) {
+                    raise(game, each.id, ctx.ctrl);
+                  }
                 },
               );
             };
@@ -1286,7 +1304,9 @@ function finishCards() {
           if (!ctx.targets[0]) {
             return;
           }
-          for (const permanent of creatures(game, playerAt(ctx))) eot(permanent, { p: -1, t: -1 });
+          for (const permanent of creatures(game, playerAt(ctx))) {
+            eot(permanent, { p: -1, t: -1 });
+          }
         }),
         { op: 'surveil', n: 2 },
       ),
@@ -1419,7 +1439,9 @@ function finishCards() {
   defineCard('Tinybones Joins Up', cardDef => {
     when(cardDef, 'etb', /^When ~ enters/, anyPlayers(), [
       fn((game, ctx) => {
-        for (const playerIndex of chosenPlayers(ctx)) game.queue.push(() => game.discard(playerIndex, 1));
+        for (const playerIndex of chosenPlayers(ctx)) {
+          game.queue.push(() => game.discard(playerIndex, 1));
+        }
       }),
     ]);
     when(
@@ -1844,7 +1866,9 @@ function finishCards() {
         after(line),
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, ctx.ctrl)) doubleCounters(game, permanent);
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            doubleCounters(game, permanent);
+          }
         }),
       ),
     );
@@ -2018,7 +2042,9 @@ function finishCards() {
           0,
           riders.length,
           (chosen: any[]) => {
-            for (const rider of chosen) game.leave(rider, 'hand');
+            for (const rider of chosen) {
+              game.leave(rider, 'hand');
+            }
           },
         );
       }),
@@ -2063,7 +2089,9 @@ function finishCards() {
             0,
             2,
             (cards: any[]) => {
-              for (const card of cards) game.move(card, 'hand');
+              for (const card of cards) {
+                game.move(card, 'hand');
+              }
             },
           );
         }),
@@ -2664,7 +2692,9 @@ function finishCards() {
       [
         fn((game, ctx) => {
           // The counter itself grants deathtouch (keywordCounters), so it goes when the counter does.
-          for (const permanent of creatures(game, ctx.ctrl)) game.putCounters(permanent, 'deathtouch', 1);
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            game.putCounters(permanent, 'deathtouch', 1);
+          }
         }),
       ],
     );
@@ -3555,7 +3585,9 @@ function finishCards() {
       [],
       [
         fn((game, ctx) => {
-          for (const token of ctx.ev.kambal[ctx.source]) game.copyToken(token, ctx.ctrl, { tapped: true });
+          for (const token of ctx.ev.kambal[ctx.source]) {
+            game.copyToken(token, ctx.ctrl, { tapped: true });
+          }
         }),
       ],
       (game, holder, event) => {
@@ -3742,7 +3774,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const others = mine(game, ctx.ctrl, each => each.id !== ctx.source && !game.hasType(each, 'land'));
-          for (const permanent of others) game.copyToken(permanent, ctx.ctrl);
+          for (const permanent of others) {
+            game.copyToken(permanent, ctx.ctrl);
+          }
         }),
       ),
     );
@@ -4122,7 +4156,9 @@ function finishCards() {
                 1,
                 1,
                 ([card]: any[]) => {
-                  for (const each of top) game.move(each, each === card ? 'hand' : 'graveyard');
+                  for (const each of top) {
+                    game.move(each, each === card ? 'hand' : 'graveyard');
+                  }
                 },
               );
             }),
@@ -4328,7 +4364,9 @@ function finishCards() {
         text,
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, ctx.ctrl)) game.untap(permanent);
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            game.untap(permanent);
+          }
           if (game.active === ctx.ctrl && COMBAT_STEPS.includes(game.step)) {
             game.addSteps([...COMBAT_STEPS]);
           }
@@ -4340,7 +4378,9 @@ function finishCards() {
         text,
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { p: 1, t: 0, kws: ['first strike'] });
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            eot(permanent, { p: 1, t: 0, kws: ['first strike'] });
+          }
         }),
       );
     }
@@ -4959,7 +4999,9 @@ function finishCards() {
         fn(game => {
           for (const player of game.players) {
             const cards = [...player.graveyard];
-            for (const card of cards) game.move(card, 'exile');
+            for (const card of cards) {
+              game.move(card, 'exile');
+            }
             if (cards.length) {
               game.event(`${player.name} exiles their graveyard: ${names(cards)}.`);
             }

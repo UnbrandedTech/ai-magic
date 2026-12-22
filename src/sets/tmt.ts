@@ -220,7 +220,9 @@ function finishCards() {
           const paid = sneakPaid(ctx);
           game.createTokens(ctx.ctrl, [{ name: token.token, n: token.n, tapped: !!paid }], (made: any[]) => {
             if (paid) {
-              for (const each of made) joinAttack(game, each, paid.target);
+              for (const each of made) {
+                joinAttack(game, each, paid.target);
+              }
             }
           });
         }),
@@ -582,8 +584,12 @@ function finishCards() {
                 game.may(playerIndex, 'Discard your hand and draw seven cards?', () => willing.push(playerIndex)),
             ),
             () => {
-              for (const playerIndex of willing) game.discardCards(playerIndex, [...game.players[playerIndex].hand]);
-              for (const playerIndex of willing) game.draw(playerIndex, 7);
+              for (const playerIndex of willing) {
+                game.discardCards(playerIndex, [...game.players[playerIndex].hand]);
+              }
+              for (const playerIndex of willing) {
+                game.draw(playerIndex, 7);
+              }
             },
           );
         }),
@@ -1089,7 +1095,9 @@ function finishCards() {
                 game.shuffle(player.library);
                 game.event(`${player.name} shuffles their hand and graveyard into their library.`);
               }
-              for (const playerIndex of willing) game.draw(playerIndex, 7);
+              for (const playerIndex of willing) {
+                game.draw(playerIndex, 7);
+              }
             },
           );
           if (ctx.item) {
@@ -1675,7 +1683,9 @@ function finishCards() {
           // One permanent named by both targets is exiled once and returns once.
           const chosen = [...new Set(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
           const cards = chosen.filter((permanent: any) => !permanent.token).map((permanent: any) => permanent.card);
-          for (const permanent of chosen) game.leave(permanent, 'exile');
+          for (const permanent of chosen) {
+            game.leave(permanent, 'exile');
+          }
           game.enterAll(
             cards
               .filter((card: any) => game.players[card.owner].exile.includes(card) && game.take(card))
@@ -2110,7 +2120,9 @@ function finishCards() {
             ].filter(offer => !found.some(taken => taken.name === offer.name));
           const finish = () => {
             const cards = found.map(entry => entry.card ?? fromOutside(game, ctx.ctrl, entry.name));
-            for (const card of cards) game.take(card);
+            for (const card of cards) {
+              game.take(card);
+            }
             game.event(`${player.name} reveals ${names(cards)}.`);
             game.choose(
               1 - ctx.ctrl,
@@ -2119,7 +2131,9 @@ function finishCards() {
               2,
               2,
               (ids: string[]) => {
-                for (const card of cards) (ids.includes(card.id) ? player.hand : player.library).push(card);
+                for (const card of cards) {
+                  (ids.includes(card.id) ? player.hand : player.library).push(card);
+                }
                 game.shuffle(player.library);
               },
             );
@@ -2347,7 +2361,9 @@ function finishCards() {
         first,
         [],
         fn((game, ctx) => {
-          for (const playerIndex of [ctx.ctrl, 1 - ctx.ctrl]) game.exec(food, { ...ctx, ctrl: playerIndex });
+          for (const playerIndex of [ctx.ctrl, 1 - ctx.ctrl]) {
+            game.exec(food, { ...ctx, ctrl: playerIndex });
+          }
         }),
       ),
     );
@@ -2533,7 +2549,9 @@ function finishCards() {
           if (!permanent) {
             return;
           }
-          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) game.putCounters(permanent, kind, n);
+          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) {
+            game.putCounters(permanent, kind, n);
+          }
         }),
       ),
       {

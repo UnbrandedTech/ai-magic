@@ -451,7 +451,9 @@ function finishCards() {
         after(row(cardDef, 'vigilance').replace(' — ', ': ')),
         [],
         fn((game, ctx) => {
-          for (const creature of creatures(game, ctx.ctrl)) eot(creature, { p: 1, t: 1, kws: ['vigilance'] });
+          for (const creature of creatures(game, ctx.ctrl)) {
+            eot(creature, { p: 1, t: 1, kws: ['vigilance'] });
+          }
         }),
       ),
       { chapters: [4] },
@@ -475,8 +477,12 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const team = creatures(game, ctx.ctrl);
-          for (const creature of team) game.putCounters(creature, '+1/+1', 1);
-          for (const creature of team) game.untap(creature);
+          for (const creature of team) {
+            game.putCounters(creature, '+1/+1', 1);
+          }
+          for (const creature of team) {
+            game.untap(creature);
+          }
         }),
       ),
     ),
@@ -806,7 +812,9 @@ function finishCards() {
           1,
           1,
           (cards: any[]) => {
-            for (const card of cards) game.move(card, 'hand');
+            for (const card of cards) {
+              game.move(card, 'hand');
+            }
           },
         );
       }),
@@ -951,7 +959,9 @@ function finishCards() {
       fn((game, ctx) => {
         const cards = ctx.targets.map((id: string | null) => game.gyCard(id)).filter(Boolean);
         const toHand = (list: any[]) => {
-          for (const card of list) game.move(card, 'hand');
+          for (const card of list) {
+            game.move(card, 'hand');
+          }
         };
         if (!ctx.kicked) {
           toHand(cards);
@@ -1078,7 +1088,9 @@ function finishCards() {
             same.length,
             (cards: any[]) => {
               const fromHand = cards.filter((card: any) => player.hand.includes(card)).length;
-              for (const card of cards) game.move(card, 'exile');
+              for (const card of cards) {
+                game.move(card, 'exile');
+              }
               game.shuffle(player.library);
               game.event(`${cards.length} card(s) named ${name} are exiled, and ${player.name} shuffles.`);
               game.draw(who, fromHand);
@@ -1272,7 +1284,9 @@ function finishCards() {
         lines[2],
         [],
         fn((game, ctx) => {
-          for (const creature of creatures(game, ctx.ctrl)) eot(creature, { kws: ['menace'] });
+          for (const creature of creatures(game, ctx.ctrl)) {
+            eot(creature, { kws: ['menace'] });
+          }
         }),
       ),
     ]);
@@ -1406,7 +1420,9 @@ function finishCards() {
             0,
             2,
             (kept: any[]) => {
-              for (const gone of top.filter((card: any) => !kept.includes(card))) game.bury(gone);
+              for (const gone of top.filter((card: any) => !kept.includes(card))) {
+                game.bury(gone);
+              }
               if (kept.length < 2) {
                 player.library.unshift(...kept);
                 return;
@@ -1456,7 +1472,9 @@ function finishCards() {
               if (!cards.length) {
                 return;
               }
-              for (const card of cards) game.move(card, 'exile');
+              for (const card of cards) {
+                game.move(card, 'exile');
+              }
               game.event(`${game.pname(ctx.ctrl)} exiles ${names(cards)} from their graveyard.`);
               reflex(
                 game,
@@ -1795,7 +1813,9 @@ function finishCards() {
         rest(row(cardDef, 'enters')),
         [],
         fn((game, ctx) => {
-          for (let i = 0; i < 4; i += 1) game.players[ctx.ctrl].pool.push(['W', 'U', 'B', 'R', 'G']);
+          for (let i = 0; i < 4; i += 1) {
+            game.players[ctx.ctrl].pool.push(['W', 'U', 'B', 'R', 'G']);
+          }
         }),
       ),
     ),
@@ -1857,7 +1877,9 @@ function finishCards() {
       fn((game, ctx) => {
         // One token event, and the haste waits for the Rats so they get it too.
         game.createTokens(ctx.ctrl, [{ name: rat(), n: ctx.x ?? 0 }], () => {
-          for (const creature of creatures(game, ctx.ctrl)) eot(creature, { kws: ['haste'] });
+          for (const creature of creatures(game, ctx.ctrl)) {
+            eot(creature, { kws: ['haste'] });
+          }
         });
       }),
     ),
@@ -1995,7 +2017,9 @@ function finishCards() {
   const mill = (game: G, playerIndex: number, n: number) => {
     const player = game.players[playerIndex];
     const milled = player.library.splice(0, n);
-    for (const gone of milled) game.bury(gone);
+    for (const gone of milled) {
+      game.bury(gone);
+    }
     game.bump(playerIndex, 'milled', milled.length);
     game.event(`${player.name} mills ${names(milled)}.`);
     return milled;
@@ -2335,7 +2359,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const n = foods(game, ctx.ctrl);
-          for (const creature of creatures(game, ctx.ctrl)) eot(creature, { p: n, t: n });
+          for (const creature of creatures(game, ctx.ctrl)) {
+            eot(creature, { p: n, t: n });
+          }
         }),
       ),
       { sorcery: true },
@@ -2432,7 +2458,9 @@ function finishCards() {
           if (who === undefined) {
             return;
           }
-          for (const card of [...game.players[who].graveyard]) game.move(card, 'exile');
+          for (const card of [...game.players[who].graveyard]) {
+            game.move(card, 'exile');
+          }
           game.event(`${game.pname(who)}'s graveyard is exiled.`);
         }),
       ),
@@ -2869,7 +2897,9 @@ function finishCards() {
         rest(row(cardDef, 'enters')),
         [],
         fn((game, ctx) => {
-          for (const creature of creatures(game, ctx.ctrl)) eot(creature, { p: 1, kws: ['haste'] });
+          for (const creature of creatures(game, ctx.ctrl)) {
+            eot(creature, { p: 1, kws: ['haste'] });
+          }
         }),
       ),
     ),
@@ -2972,7 +3002,9 @@ function finishCards() {
       cardDef,
       [],
       fn((game, ctx) => {
-        for (const creature of creatures(game, 1 - ctx.ctrl)) eot(creature, { p: -1, t: -1 });
+        for (const creature of creatures(game, 1 - ctx.ctrl)) {
+          eot(creature, { p: -1, t: -1 });
+        }
       }),
     ),
   );
@@ -3224,7 +3256,9 @@ function finishCards() {
       [any, { ...any, optional: true }],
       fn((game, ctx) => {
         const hosts = ctx.targets.map((id: string | null) => game.perm(id)).filter(Boolean);
-        for (const permanent of hosts) eot(permanent, { kws: ['haste'] });
+        for (const permanent of hosts) {
+          eot(permanent, { kws: ['haste'] });
+        }
         // All the Roles in one token event (createRole would make one event per creature).
         const roles = hosts
           .filter((permanent: any) => game.isCreature(permanent))
@@ -3265,7 +3299,9 @@ function finishCards() {
       fn((game, ctx) => {
         const rats = mine(game, ctx.ctrl, permanent => sub(game, permanent, 'Rat'));
         if (rats.length >= 5) {
-          for (const each of rats) eot(each, { p: 2 });
+          for (const each of rats) {
+            eot(each, { p: 2 });
+          }
         }
       }),
     );
@@ -3613,7 +3649,9 @@ function finishCards() {
           after(quoted),
           [],
           fn((game, ctx) => {
-            for (const dragon of mine(game, ctx.ctrl, x => sub(game, x, 'Dragon'))) eot(dragon, { p: 1 });
+            for (const dragon of mine(game, ctx.ctrl, x => sub(game, x, 'Dragon'))) {
+              eot(dragon, { p: 1 });
+            }
           }),
         ),
       ],
@@ -3788,7 +3826,9 @@ function finishCards() {
         }
         const cards = game.players[who].library.slice(0, 2);
         game.exileFaceDown(cards, [ctx.ctrl]);
-        for (const card of cards) game.grant(card, { by: ctx.ctrl, zone: 'exile', ends: whileExiled(game, card) });
+        for (const card of cards) {
+          game.grant(card, { by: ctx.ctrl, zone: 'exile', ends: whileExiled(game, card) });
+        }
       }),
     ),
   );
@@ -3948,7 +3988,9 @@ function finishCards() {
             1,
             1,
             ([chosen]: any[]) => {
-              for (const card of top) game.move(card, card === chosen ? 'exile' : 'hand');
+              for (const card of top) {
+                game.move(card, card === chosen ? 'exile' : 'hand');
+              }
             },
           );
         }),
@@ -4013,7 +4055,9 @@ function finishCards() {
             .filter((card: any) => !game.hidden.has(card))
             .reduce((total: number, card: any) => total + def(card.name).mv, 0);
           const cards = game.players[who].library.slice(0, x);
-          for (const card of cards) game.move(card, 'exile');
+          for (const card of cards) {
+            game.move(card, 'exile');
+          }
           game.event(`${game.pname(who)} exiles the top ${cards.length} card(s) of their library.`);
         }),
       ),

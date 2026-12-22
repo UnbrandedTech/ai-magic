@@ -877,7 +877,9 @@ function finishCards() {
             0,
             each.length,
             (ids: string[]) => {
-              for (const id of ids) permanent.counters[id.split('#')[0]] -= 1;
+              for (const id of ids) {
+                permanent.counters[id.split('#')[0]] -= 1;
+              }
             },
           );
         }),
@@ -1841,7 +1843,9 @@ function finishCards() {
         }
         const who = +target[1];
         game.pickCards(who, 'Exile two cards from your hand.', game.players[who].hand, 2, 2, (cards: any[]) => {
-          for (const card of cards) game.move(card, 'exile');
+          for (const card of cards) {
+            game.move(card, 'exile');
+          }
           game.event(`${game.pname(who)} exiles ${cards.length} card(s) from their hand.`);
         });
       });
@@ -3109,7 +3113,9 @@ function finishCards() {
         slots,
         fn((game, ctx) => {
           const count = vivid(game, ctx.ctrl);
-          for (const permanent of targetPerms(game, ctx)) eot(permanent, { p: count, t: count });
+          for (const permanent of targetPerms(game, ctx)) {
+            eot(permanent, { p: count, t: count });
+          }
         }),
       ),
     );
@@ -3173,7 +3179,9 @@ function finishCards() {
               }
               const count = Math.abs(game.power(chosen[0]) - game.power(chosen[1]));
               game.draw(ctx.ctrl, count);
-              for (const permanent of chosen) eot(permanent, { p: count, t: count, kws: ['trample'] });
+              for (const permanent of chosen) {
+                eot(permanent, { p: count, t: count, kws: ['trample'] });
+              }
             },
           ),
         ),
@@ -3193,7 +3201,9 @@ function finishCards() {
             return;
           }
           loseAll(permanent);
-          for (const kind of ['flying', 'first strike', 'lifelink']) game.putCounters(permanent, kind, 1);
+          for (const kind of ['flying', 'first strike', 'lifelink']) {
+            game.putCounters(permanent, kind, 1);
+          }
         }),
       ),
     ),
@@ -3400,7 +3410,9 @@ function finishCards() {
         team,
         [{ zone: 'player' }],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, playerOf(ctx))) eot(permanent, { p: 1, t: 1, kws: ['haste'] });
+          for (const permanent of creatures(game, playerOf(ctx))) {
+            eot(permanent, { p: 1, t: 1, kws: ['haste'] });
+          }
         }),
       ),
       scripted(destroy),
@@ -3414,7 +3426,9 @@ function finishCards() {
           const playerIndex = +ctx.targets[0][1];
           const player = game.players[playerIndex];
           const milled = player.library.splice(0, 5);
-          for (const card of milled) game.bury(card);
+          for (const card of milled) {
+            game.bury(card);
+          }
           game.bump(playerIndex, 'milled', milled.length);
           game.event(`${player.name} mills ${names(milled)}.`);
           for (const card of milled) {
@@ -3464,7 +3478,9 @@ function finishCards() {
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
           const milled = player.library.splice(0, 4);
-          for (const card of milled) game.bury(card);
+          for (const card of milled) {
+            game.bury(card);
+          }
           game.bump(ctx.ctrl, 'milled', milled.length);
           game.event(`${player.name} mills ${names(milled)}.`);
           game.pickCards(
@@ -3477,7 +3493,9 @@ function finishCards() {
             0,
             1,
             (cards: any[]) => {
-              for (const card of cards) game.move(card, 'top');
+              for (const card of cards) {
+                game.move(card, 'top');
+              }
             },
           );
         }),
@@ -3667,7 +3685,9 @@ function finishCards() {
           player.exile.push(...cards);
           game.event(`${player.name} exiles ${names(cards)} from the top of their library.`);
           const endsIn = nextEndTurn(game, ctx.ctrl);
-          for (const card of cards) game.grant(card, { by: ctx.ctrl, zone: 'exile', endsIn });
+          for (const card of cards) {
+            game.grant(card, { by: ctx.ctrl, zone: 'exile', endsIn });
+          }
         }),
       ),
       (_game, self, event) => event.perm.ctrl === self.ctrl && counterTotal(event.perm) > 0,
@@ -3681,7 +3701,9 @@ function finishCards() {
         lifelink,
         [{ zone: 'player' }],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, playerOf(ctx))) eot(permanent, { kws: ['lifelink'] });
+          for (const permanent of creatures(game, playerOf(ctx))) {
+            eot(permanent, { kws: ['lifelink'] });
+          }
         }),
       ),
       scripted(draws),
@@ -4350,7 +4372,9 @@ function finishCards() {
         '',
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { p: 1, t: 1, kws: ['haste'] });
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            eot(permanent, { p: 1, t: 1, kws: ['haste'] });
+          }
         }),
       ),
     }),

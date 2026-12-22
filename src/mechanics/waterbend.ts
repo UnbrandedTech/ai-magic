@@ -63,7 +63,9 @@ export const payWaterbend = (game: Game, playerIndex: number, n: number, exclude
   const least = Math.max(0, n - manaWithout(game, playerIndex, n, ids));
   const most = Math.min(n, list.length);
   const settle = (chosen: Perm[]) => {
-    for (const permanent of chosen) game.tap(permanent);
+    for (const permanent of chosen) {
+      game.tap(permanent);
+    }
     const rest = n - chosen.length;
     if (rest > 0) {
       game.pay(playerIndex, game.plan(playerIndex, generic(rest), 0, exclude));
@@ -226,7 +228,9 @@ export const waterbend: Mechanic = {
         }
       },
       pay() {
-        for (const permanent of chosen) game.tap(permanent);
+        for (const permanent of chosen) {
+          game.tap(permanent);
+        }
       },
     };
   },

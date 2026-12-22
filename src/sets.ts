@@ -83,7 +83,9 @@ function load(name: string): Promise<void> {
     pending = (async () => {
       PLUGINS[code] ??= (await import(`./sets/${code}.ts`))[code];
       const plugin = PLUGINS[code];
-      for (const required of plugin.requires ?? []) await load(required);
+      for (const required of plugin.requires ?? []) {
+        await load(required);
+      }
       register(...plugin.mechanics);
       if (plugin.data !== false) {
         const data = await loadData(plugin.code);
@@ -115,7 +117,9 @@ function load(name: string): Promise<void> {
 
 // Loads these sets if they are not loaded yet; with no argument, every set there is.
 export async function useSets(codes: string[] = CODES) {
-  for (const code of codes) await load(code);
+  for (const code of codes) {
+    await load(code);
+  }
 }
 
 // The sets a match of this kind plays with.

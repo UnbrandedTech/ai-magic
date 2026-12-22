@@ -29,7 +29,9 @@ export class ZoneList extends Array<Card> {
   }
 
   private cut(cards: Card[], where: number) {
-    for (const card of cards) ZoneList.cutFrom.set(card, { list: this, at: where, zc: card.zc ?? 0 });
+    for (const card of cards) {
+      ZoneList.cutFrom.set(card, { list: this, at: where, zc: card.zc ?? 0 });
+    }
     return cards;
   }
 

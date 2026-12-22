@@ -404,7 +404,9 @@ export class Zones extends GameState {
   mill(playerIndex: number, n: number, counted = false): Card[] {
     const count = counted ? n : this.millCount(playerIndex, n);
     const milled = this.players[playerIndex].library.splice(0, Math.max(0, count));
-    for (const card of milled) this.bury(card, { from: 'library' });
+    for (const card of milled) {
+      this.bury(card, { from: 'library' });
+    }
     this.bump(playerIndex, 'milled', milled.length);
     return milled;
   }
@@ -517,7 +519,9 @@ export class Zones extends GameState {
       if (holding) {
         const held = this.heldEvents!;
         this.heldEvents = undefined;
-        for (const [on, event, extra] of held) this.emit(on, event, extra);
+        for (const [on, event, extra] of held) {
+          this.emit(on, event, extra);
+        }
       }
       entered.push(...placed.map(each => each.permanent));
       for (const { entry, permanent, land } of placed) {
@@ -533,7 +537,9 @@ export class Zones extends GameState {
         }
       }
       for (const { entry, permanent, cardDef } of placed) {
-        for (const mechanic of this.mechanics) mechanic.entered?.(this, permanent, cardDef);
+        for (const mechanic of this.mechanics) {
+          mechanic.entered?.(this, permanent, cardDef);
+        }
         entry.afterEntering?.(permanent);
       }
     };
@@ -580,7 +586,9 @@ export class Zones extends GameState {
           }
         }
         const counters: Record<string, number> = { ...more.counters };
-        for (const [k, n] of Object.entries(entry.counters ?? {})) counters[k] = (counters[k] ?? 0) + n;
+        for (const [k, n] of Object.entries(entry.counters ?? {})) {
+          counters[k] = (counters[k] ?? 0) + n;
+        }
         const perma = [...(more.perma ?? []), ...(entry.perma ?? [])];
         const answered = { ...merged, counters, tapped: !!(entry.tapped || more.tapped), asked: name };
         answered.perma = perma.length ? perma : undefined;
@@ -712,12 +720,18 @@ export class Zones extends GameState {
     }
     this.put(permanent);
     this.event(`${this.label(permanent)} enters the battlefield under ${this.pname(ctrl)}'s control.`);
-    for (const [k, n] of Object.entries(options.counters ?? {})) this.putCounters(permanent, k, n);
+    for (const [k, n] of Object.entries(options.counters ?? {})) {
+      this.putCounters(permanent, k, n);
+    }
     if (cardDef.loyalty) {
       this.putCounters(permanent, 'loyalty', cardDef.loyalty);
     }
-    for (const mechanic of this.mechanics) mechanic.entering?.(this, permanent, cardDef);
-    for (const source of watchers) this.defOf(source).h?.enters?.(this, source, permanent);
+    for (const mechanic of this.mechanics) {
+      mechanic.entering?.(this, permanent, cardDef);
+    }
+    for (const source of watchers) {
+      this.defOf(source).h?.enters?.(this, source, permanent);
+    }
     (options.blank ? this.defOf(permanent) : cardDef).h?.entering?.(this, permanent);
     if (cardDef.subtypes.includes('Equipment') || cardDef.subtypes.includes('Spacecraft')) {
       this.bump(ctrl, 'gear');
@@ -963,7 +977,9 @@ export class Zones extends GameState {
     this.drop(...plans.map(plan => plan.permanent));
     this.leaving = plans.map(plan => plan.permanent);
     try {
-      for (const plan of plans) this.left(plan);
+      for (const plan of plans) {
+        this.left(plan);
+      }
       const died = plans.filter(plan => plan.wasCreature && plan.to === 'graveyard');
       if (died.length) {
         this.emit('creaturesDied', { perms: died.map(plan => plan.permanent), lkis: died.map(plan => plan.lki) });
@@ -1022,7 +1038,9 @@ export class Zones extends GameState {
       if (to === 'graveyard' || to === 'exile') {
         this.leftField.set(permanent.card, { to, ctrl: permanent.ctrl, types: lastKinds, creature: wasCreature });
       }
-      for (const then of burial.after!) then(permanent.card);
+      for (const then of burial.after!) {
+        then(permanent.card);
+      }
       // CR 712.4c: the cards of a melded permanent all go where it goes, each to its owner's zone.
       // ponytail: they are not asked about replacements of their own, nor ordered on a library; the first card is.
       for (const other of permanent.melded ?? []) {
@@ -1068,7 +1086,9 @@ export class Zones extends GameState {
         }
       }
     }
-    for (const apply of permanent.onLeave ?? []) apply();
+    for (const apply of permanent.onLeave ?? []) {
+      apply();
+    }
     this.emit('leaves', { perm: permanent, to, ref, lki }, permanent);
     if (wasCreature && to === 'graveyard') {
       this.bump(0, 'died');
@@ -1098,7 +1118,9 @@ export class Zones extends GameState {
     }
     if (sacrificed) {
       this.bump(permanent.ctrl, 'sacrificed');
-      for (const kind of kinds) this.bump(permanent.ctrl, `sacrificed:${kind}`);
+      for (const kind of kinds) {
+        this.bump(permanent.ctrl, `sacrificed:${kind}`);
+      }
       // `types` holds its card types and subtypes as it last existed on the battlefield.
       this.emit('sacrificed', { perm: permanent, player: permanent.ctrl, types: [...kinds] }, permanent);
     }
@@ -1136,7 +1158,9 @@ export class Zones extends GameState {
         this.shuffle(owner.library);
       }
     }
-    for (const then of told.after) then(card);
+    for (const then of told.after) {
+      then(card);
+    }
     if (swap) {
       let outcome = "shuffled into its owner's library";
       if (swap === 'exile') {
@@ -1728,7 +1752,9 @@ export class Zones extends GameState {
       look(each.exile);
     }
     look(this.players[player].hand);
-    for (const permanent of this.battlefield) seen.add(this.nameOf(permanent));
+    for (const permanent of this.battlefield) {
+      seen.add(this.nameOf(permanent));
+    }
     const examples = [...seen].filter(name => CARDS[name] && ok(CARDS[name])).sort();
     // With nothing in sight that fits, one loaded name that does, so there is always an example to send.
     if (!examples.length) {

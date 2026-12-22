@@ -131,7 +131,9 @@ function finishCards() {
   const mill = (game: G, playerIndex: number, n: number): any[] => {
     const player = game.players[playerIndex];
     const cards = player.library.splice(0, n);
-    for (const gone of cards) game.bury(gone);
+    for (const gone of cards) {
+      game.bury(gone);
+    }
     game.bump(playerIndex, 'milled', cards.length);
     if (cards.length) {
       game.event(`${player.name} mills ${names(cards)}.`);
@@ -224,7 +226,9 @@ function finishCards() {
     pay: (game, permanent, playerIndex, paid, next) => {
       const exclude = permanent.id ? [permanent.id] : [];
       let most = 0;
-      while (game.plan(playerIndex, { generic: most + 1, pips: [] }, 0, exclude)) most += 1;
+      while (game.plan(playerIndex, { generic: most + 1, pips: [] }, 0, exclude)) {
+        most += 1;
+      }
       const done = () => (then ? then.pay(game, permanent, playerIndex, paid, next) : next());
       game.choose(
         playerIndex,
@@ -628,7 +632,9 @@ function finishCards() {
               3,
               3,
               (chosen: any[]) => {
-                for (const other of chosen) game.tap(other);
+                for (const other of chosen) {
+                  game.tap(other);
+                }
                 next();
               },
             ),
@@ -1611,7 +1617,9 @@ function finishCards() {
         rest(text),
         [],
         fn((game, ctx) => {
-          for (const other of mine(game, ctx.ctrl, permanent => body(game, permanent))) eot(other, { kws: ['haste'] });
+          for (const other of mine(game, ctx.ctrl, permanent => body(game, permanent))) {
+            eot(other, { kws: ['haste'] });
+          }
         }),
       ),
       { only: needMax },
@@ -1665,7 +1673,9 @@ function finishCards() {
               eot(permanent, { kws: ['haste'] });
             }
           };
-          for (const permanent of mine(game, ctx.ctrl, () => true)) rev(permanent);
+          for (const permanent of mine(game, ctx.ctrl, () => true)) {
+            rev(permanent);
+          }
           const back: any[] = [];
           // afterEntering, since a card may ask a question as it enters (Skyseer's Chariot names a card).
           const wrecks = game.players[ctx.ctrl].graveyard.filter((held: any) =>
@@ -1800,7 +1810,9 @@ function finishCards() {
             0,
             1,
             (taken: any[]) => {
-              for (const seen of taken) game.event(`${player.name} reveals ${seen.name}.`);
+              for (const seen of taken) {
+                game.event(`${player.name} reveals ${seen.name}.`);
+              }
               player.hand.push(...taken);
               // ponytail: the rest keep the order they were in; ask for an order if that ever matters.
               player.library.push(...top.filter((seen: any) => !taken.includes(seen)));
@@ -2283,7 +2295,9 @@ function finishCards() {
         [other(false), other(true)],
         fn((game, ctx) => {
           const chosen = distinct(game, ctx);
-          for (const target of chosen) game.putCounters(target, '+1/+1', chosen.length === 1 ? 2 : 1);
+          for (const target of chosen) {
+            game.putCounters(target, '+1/+1', chosen.length === 1 ? 2 : 1);
+          }
         }),
       ),
     );
@@ -2491,7 +2505,9 @@ function finishCards() {
           { ...rideSpec(true), group: 'ride' },
         ],
         fn((game, ctx) => {
-          for (const target of distinct(game, ctx)) game.putCounters(target, '+1/+1', 1);
+          for (const target of distinct(game, ctx)) {
+            game.putCounters(target, '+1/+1', 1);
+          }
         }),
       ),
       { when: saddledNow },
@@ -2632,7 +2648,9 @@ function finishCards() {
         rest(line('untap each creature you control')),
         [],
         fn((game, ctx) => {
-          for (const creature of creatures(game, ctx.ctrl)) game.untap(creature);
+          for (const creature of creatures(game, ctx.ctrl)) {
+            game.untap(creature);
+          }
         }),
       ),
     );
@@ -3027,7 +3045,9 @@ function finishCards() {
         [],
         fn(game => {
           const wrecks = game.battlefield.filter((permanent: any) => body(game, permanent));
-          for (const wreck of wrecks) eot(wreck, { lose: ['indestructible'] });
+          for (const wreck of wrecks) {
+            eot(wreck, { lose: ['indestructible'] });
+          }
           game.destroyAll(wrecks.filter((wreck: any) => game.here(wreck)));
         }),
       ),
@@ -3232,7 +3252,9 @@ function finishCards() {
             0,
             1,
             (picked: any[]) => {
-              for (const held of picked) game.move(held, 'hand');
+              for (const held of picked) {
+                game.move(held, 'hand');
+              }
             },
           );
         }),
@@ -3705,7 +3727,9 @@ function finishCards() {
         0,
         Math.min(x, creatureCards.length),
         (cards: any[]) => {
-          for (const each of cards) game.move(each, 'exile');
+          for (const each of cards) {
+            game.move(each, 'exile');
+          }
           // Each as the object it became in exile (CardRef), so a card that leaves exile is no longer one of them.
           const exiled = cards.map((each: any) => game.ref(each)).filter(Boolean);
           enter({

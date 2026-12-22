@@ -434,9 +434,15 @@ export class Actions extends Effects {
         cost.generic = Math.max(0, cost.generic - 1);
       }
     };
-    for (const change of changes) for (const color of change?.removePips ?? []) remove(color);
+    for (const change of changes) {
+      for (const color of change?.removePips ?? []) {
+        remove(color);
+      }
+    }
     for (const source of this.holders('h:discount')) {
-      for (const color of this.defOf(source).h?.discount?.(this, source, playerIndex, cardDef) ?? []) remove(color);
+      for (const color of this.defOf(source).h?.discount?.(this, source, playerIndex, cardDef) ?? []) {
+        remove(color);
+      }
     }
     // Mana of any type may be spent: every coloured symbol left may be paid with any mana.
     if (held?.any) {
@@ -466,7 +472,9 @@ export class Actions extends Effects {
   protected cast(playerIndex: number, action: any) {
     // A mechanic may claim the action as its own way of casting, as beam me up does with the "beam" field.
     let route: CastRoute | undefined;
-    for (const mechanic of this.mechanics) route ??= mechanic.route?.(this, playerIndex, action);
+    for (const mechanic of this.mechanics) {
+      route ??= mechanic.route?.(this, playerIndex, action);
+    }
     // A face no mechanic claimed (see faces.ts) is not one this card may be cast as.
     if (action.face !== undefined && !route) {
       const card = this.inHand(playerIndex, action.card);
@@ -575,7 +583,9 @@ export class Actions extends Effects {
     this.pay(playerIndex, plan);
     // Delve exiles the cards that paid (CR 702.66a); the card being cast has already left the graveyard by then.
     const delved = plan.flatMap(unit => (unit.delve ? [unit.delve] : []));
-    for (const each of delved) this.move(each, 'exile');
+    for (const each of delved) {
+      this.move(each, 'exile');
+    }
     if (delved.length) {
       this.event(`${player.name} exiles ${delved.map(each => each.name).join(', ')} to delve.`);
     }
@@ -586,7 +596,9 @@ export class Actions extends Effects {
     } else if (sacs.length) {
       paid = { ...paid, def: this.defOf(sacs[0]), subtypes: this.subtypes(sacs[0]) };
     }
-    for (const sac of sacs) this.sacrifice(sac);
+    for (const sac of sacs) {
+      this.sacrifice(sac);
+    }
     if (resolving) {
       if (!held?.copy) {
         this.take(card);
@@ -643,7 +655,9 @@ export class Actions extends Effects {
         colors: Math.min(plan.length, new Set(plan.flatMap(unit => unit.colors.filter(k => k !== 'C'))).size),
       });
       const item = this.stack.at(-1)!;
-      for (const unit of plan) unit.rider?.(this, item);
+      for (const unit of plan) {
+        unit.rider?.(this, item);
+      }
       if (action.holdPriority) {
         item.hold = true;
       }
@@ -670,7 +684,9 @@ export class Actions extends Effects {
   // keeps a record of it as well (see TurnLog).
   // `x` is the X chosen, which the mana value of the spell on the stack counts (CR 202.3e).
   protected countCast(playerIndex: number, cardDef: CardDef, from?: string, x = 0) {
-    for (const kind of new Set([...cardDef.types, ...cardDef.subtypes])) this.bump(playerIndex, `cast:${kind}`);
+    for (const kind of new Set([...cardDef.types, ...cardDef.subtypes])) {
+      this.bump(playerIndex, `cast:${kind}`);
+    }
     if (from) {
       this.bump(playerIndex, `castFrom:${from}`);
     }
@@ -694,7 +710,9 @@ export class Actions extends Effects {
     const all = this.battlefield;
     const tapped = plan.flatMap(unit => (unit.perm && !unit.sac && !unit.perm.tapped ? [unit.perm] : []));
     const gone = plan.flatMap(unit => (unit.perm && unit.sac ? [unit.perm] : []));
-    for (const permanent of tapped) permanent.tapped = true;
+    for (const permanent of tapped) {
+      permanent.tapped = true;
+    }
     if (gone.length) {
       this.battlefield = all.filter(permanent => !gone.includes(permanent));
     }
@@ -702,7 +720,9 @@ export class Actions extends Effects {
     try {
       return ask();
     } finally {
-      for (const permanent of tapped) permanent.tapped = false;
+      for (const permanent of tapped) {
+        permanent.tapped = false;
+      }
       if (gone.length) {
         this.battlefield = all;
       }
@@ -718,7 +738,9 @@ export class Actions extends Effects {
     }
     this.wardTriggers(item);
     cardDef.h?.onCast?.(this, item);
-    for (const mechanic of this.mechanics) mechanic.cast?.(this, item);
+    for (const mechanic of this.mechanics) {
+      mechanic.cast?.(this, item);
+    }
     // "When you cast this spell": a trigger of the card itself, which resolves before the spell does.
     if (cardDef.castTrig) {
       this.trigQ.push({
@@ -832,7 +854,9 @@ export class Actions extends Effects {
       if (boost.abilities) {
         out.push(...boost.abilities);
       }
-      for (const name of boost.gains ?? []) out.push(...this.printedAbilities(permanent, def(name)));
+      for (const name of boost.gains ?? []) {
+        out.push(...this.printedAbilities(permanent, def(name)));
+      }
     }
     // Then the activated abilities of other cards it has (see the `abilitiesOf` hook), but not their mana abilities,
     // which pay for things as its own do.
@@ -868,7 +892,9 @@ export class Actions extends Effects {
         ],
       });
     }
-    for (const mechanic of this.mechanics) mechanic.abilities?.(this, permanent, cardDef, out);
+    for (const mechanic of this.mechanics) {
+      mechanic.abilities?.(this, permanent, cardDef, out);
+    }
     return out;
   }
 
@@ -1042,7 +1068,9 @@ export class Actions extends Effects {
       return out;
     }
     for (const source of this.holders('h:spellKws')) {
-      for (const keyword of this.defOf(source).h?.spellKws?.(this, source, item) ?? []) out.add(keyword);
+      for (const keyword of this.defOf(source).h?.spellKws?.(this, source, item) ?? []) {
+        out.add(keyword);
+      }
     }
     return out;
   }
@@ -1648,7 +1676,9 @@ export class Actions extends Effects {
         }
       }
     });
-    for (const mechanic of this.mechanics) mechanic.legal?.(this, playerIndex, out);
+    for (const mechanic of this.mechanics) {
+      mechanic.legal?.(this, playerIndex, out);
+    }
     for (const z of this.cardAbilities(playerIndex)) {
       if (this.cardAbilityOk(playerIndex, z)) {
         continue;

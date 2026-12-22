@@ -629,7 +629,9 @@ test('Ancient Vendetta exiles up to four cards with the chosen name from the hid
   assert.equal(game.pending.options.length, 3);
   choose(game, ...game.pending.options.map((option: any) => option.id));
   settle(game);
-  for (const held of cards) assert.equal(game.players[1].exile.includes(held), true);
+  for (const held of cards) {
+    assert.equal(game.players[1].exile.includes(held), true);
+  }
 });
 
 test('Cursecloth Wrappings gives a creature card embalm for its mana cost until end of turn', () => {
@@ -986,7 +988,9 @@ test('Silken Strength untaps the permanent it enchanted even if it left before i
 
 test('Aatchik makes all its Insects in one event', () => {
   const game = newGame();
-  for (const name of ['Camera Launcher', 'Guidelight Matrix']) game.players[0].graveyard.push(makeCard(game, 0, name));
+  for (const name of ['Camera Launcher', 'Guidelight Matrix']) {
+    game.players[0].graveyard.push(makeCard(game, 0, name));
+  }
   arrive(game, 0, 'Aatchik, Emerald Radian');
   settle(game);
   assert.equal(game.battlefield.filter((permanent: any) => permanent.token).length, 2);
@@ -1127,7 +1131,9 @@ test('Lifecraft Engine offers only creature types', () => {
   until(game, x => !!x.pending, 'the creature type');
   const ids = game.pending.options.map((option: any) => option.id);
   assert.ok(ids.includes('Pilot'));
-  for (const wrong of ['artifact', 'enchantment', 'Food', 'Vehicle']) assert.ok(!ids.includes(wrong), wrong);
+  for (const wrong of ['artifact', 'enchantment', 'Food', 'Vehicle']) {
+    assert.ok(!ids.includes(wrong), wrong);
+  }
 });
 
 test('Nimble Thopterist and Nesting Bot make artifact creature tokens named Thopter and Servo', () => {

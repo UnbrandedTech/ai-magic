@@ -580,7 +580,9 @@ function finishCards() {
                 1,
                 ([pile]: string[]) => {
                   player.hand.push(...(pile === 'up' ? faceUp : faceDown));
-                  for (const card of pile === 'up' ? faceDown : faceUp) game.bury(card);
+                  for (const card of pile === 'up' ? faceDown : faceUp) {
+                    game.bury(card);
+                  }
                   game.event(`${player.name} takes the face-${pile} pile.`);
                 },
                 true,
@@ -813,7 +815,9 @@ function finishCards() {
         // The condition is asked again as the ability resolves (CR 603.4).
         fn((game, ctx) => {
           if (threshold(game, ctx.ctrl)) {
-            for (const effect of pump.effects) game.exec(effect, ctx);
+            for (const effect of pump.effects) {
+              game.exec(effect, ctx);
+            }
           }
         }),
       ),
@@ -837,7 +841,9 @@ function finishCards() {
             1,
             (kept: any[]) => {
               player.library.unshift(...kept);
-              for (const card of top.filter((other: any) => !kept.includes(other))) game.bury(card);
+              for (const card of top.filter((other: any) => !kept.includes(other))) {
+                game.bury(card);
+              }
             },
           );
         }),
@@ -887,7 +893,9 @@ function finishCards() {
         shrink,
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, 1 - ctx.ctrl)) eot(permanent, { p: -1, t: -1 });
+          for (const permanent of creatures(game, 1 - ctx.ctrl)) {
+            eot(permanent, { p: -1, t: -1 });
+          }
         }),
       ),
     );
@@ -1394,7 +1402,9 @@ function finishCards() {
         upToTwo('creature or artifact you control'),
         fn((game, ctx) =>
           each(game, ctx, permanent => {
-            for (const [kind, n] of Object.entries(permanent.counters)) game.putCounters(permanent, kind, n);
+            for (const [kind, n] of Object.entries(permanent.counters)) {
+              game.putCounters(permanent, kind, n);
+            }
           }),
         ),
       ),
@@ -1750,7 +1760,9 @@ function finishCards() {
             1,
             1,
             (chosen: any[]) => {
-              for (const permanent of chosen) keep.add(permanent);
+              for (const permanent of chosen) {
+                keep.add(permanent);
+              }
               game.queue.unshift(() => ask(i + 1));
             },
           );
@@ -1873,7 +1885,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const cards = game.players.flatMap((player: any) => player.library.splice(0, 1));
-          for (const card of cards) game.players[card.owner].exile.push(card);
+          for (const card of cards) {
+            game.players[card.owner].exile.push(card);
+          }
           game.event(`${names(cards)} ${cards.length === 1 ? 'is' : 'are'} exiled from the top of each library.`);
           game.castAmong(ctx.ctrl, cards);
         }),
@@ -2099,7 +2113,9 @@ function finishCards() {
         // The condition is asked again as the ability resolves (CR 603.4).
         fn((game, ctx) => {
           if (anotherElf(game, ctx.ctrl, ctx.source)) {
-            for (const effect of elf.effects) game.exec(effect, ctx);
+            for (const effect of elf.effects) {
+              game.exec(effect, ctx);
+            }
           }
         }),
       ),
@@ -2129,7 +2145,9 @@ function finishCards() {
             0,
             fits.length,
             (chosen: any[]) => {
-              for (const card of top.filter((other: any) => !chosen.includes(other))) game.bury(card);
+              for (const card of top.filter((other: any) => !chosen.includes(other))) {
+                game.bury(card);
+              }
               game.enterAll(chosen.map(card => ({ card, ctrl: me })));
               // An Aura with nothing to enchant was not put onto the battlefield, so it goes with the rest.
               game.queue.unshift(() => {
@@ -2221,7 +2239,9 @@ function finishCards() {
         // The condition is asked again as the ability resolves (CR 603.4).
         fn((game, ctx) => {
           if (bigOne(game, ctx.ctrl, game.perm(ctx.source))) {
-            for (const effect of grow.effects) game.exec(effect, ctx);
+            for (const effect of grow.effects) {
+              game.exec(effect, ctx);
+            }
           }
         }),
       ),
@@ -2363,7 +2383,9 @@ function finishCards() {
               10,
               10,
               (elves: any[]) => {
-                for (const each of elves) game.tap(each);
+                for (const each of elves) {
+                  game.tap(each);
+                }
                 next();
               },
             ),
@@ -2381,7 +2403,9 @@ function finishCards() {
     // The name of the card a "casts" log line is about: the longest run of words after "casts" that is a card.
     const castName = (text: string, start: string) => {
       let name = text.slice(start.length).replace(/\.$/, '');
-      while (name && !def(name)) name = name.slice(0, Math.max(0, name.lastIndexOf(' ')));
+      while (name && !def(name)) {
+        name = name.slice(0, Math.max(0, name.lastIndexOf(' ')));
+      }
       return name;
     };
     trig(
@@ -2844,7 +2868,9 @@ function finishCards() {
             0,
             5,
             (lands: any[]) => {
-              for (const land of lands) game.untap(land);
+              for (const land of lands) {
+                game.untap(land);
+              }
             },
           );
         }),
@@ -3148,8 +3174,12 @@ function finishCards() {
         rest(rowOf(cardDef, 'combat damage')),
         [],
         fn(game => {
-          for (const who of [game.active, 1 - game.active]) game.discardCards(who, [...game.players[who].hand]);
-          for (const who of [game.active, 1 - game.active]) game.draw(who, 7);
+          for (const who of [game.active, 1 - game.active]) {
+            game.discardCards(who, [...game.players[who].hand]);
+          }
+          for (const who of [game.active, 1 - game.active]) {
+            game.draw(who, 7);
+          }
         }),
       ),
       { when: (_game, source, event) => event.perm === source },
@@ -3211,7 +3241,9 @@ function finishCards() {
           const kept = held.filter((card: any) => game.same({ card, zc: used[`hoard:${card.id}`], zone: 'exile' }));
           if (kept.length) {
             game.may(ctx.ctrl, `Put ${names(kept)} into its owner's hand?`, () => {
-              for (const card of kept) game.move(card, 'hand');
+              for (const card of kept) {
+                game.move(card, 'hand');
+              }
             });
           }
         }),
@@ -3375,7 +3407,9 @@ function finishCards() {
         fn((game, ctx) => {
           const me = ctx.ctrl;
           let most = 0;
-          while (game.plan(me, { generic: most + 1, pips: [] })) most += 1;
+          while (game.plan(me, { generic: most + 1, pips: [] })) {
+            most += 1;
+          }
           if (!most) {
             return;
           }
@@ -3534,7 +3568,9 @@ function finishCards() {
         fn((game, ctx) => {
           const size = ctx.ev.d.mv + (ctx.ev.item.x ?? 0);
           game.createTokens(ctx.ctrl, [{ name: goblin, n: size }], (made: any[]) => {
-            for (const token of made) eot(token, { kws: ['haste'] });
+            for (const token of made) {
+              eot(token, { kws: ['haste'] });
+            }
           });
         }),
       ),
@@ -3763,7 +3799,9 @@ function finishCards() {
         guard,
         [],
         fn((game, ctx) => {
-          for (const permanent of permanents(game, ctx.ctrl)) eot(permanent, { kws: ['indestructible'] });
+          for (const permanent of permanents(game, ctx.ctrl)) {
+            eot(permanent, { kws: ['indestructible'] });
+          }
         }),
       ),
       makeMode(
@@ -3968,7 +4006,9 @@ function finishCards() {
         rest(rowOf(cardDef, 'enters')),
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, 1 - ctx.ctrl)) eot(permanent, { p: -2, t: -2 });
+          for (const permanent of creatures(game, 1 - ctx.ctrl)) {
+            eot(permanent, { p: -2, t: -2 });
+          }
         }),
       ),
     );
@@ -4459,7 +4499,9 @@ function finishCards() {
         [slot, slot],
         fn((game, ctx) => {
           const cards = ctx.targets.map((id: string | null) => game.gyCard(id)).filter(Boolean);
-          for (const card of cards) game.move(card, 'exile');
+          for (const card of cards) {
+            game.move(card, 'exile');
+          }
           const exiled = cards.filter((card: any) => game.players[card.owner].exile.includes(card));
           if (!exiled.some((card: any) => isCreatureCard(def(card.name)))) {
             return;
@@ -4500,7 +4542,9 @@ function finishCards() {
       fn((game, ctx) => {
         const player = game.players[ctx.ctrl];
         const top = player.library.slice(0, 3);
-        for (const card of top) game.move(card, 'exile');
+        for (const card of top) {
+          game.move(card, 'exile');
+        }
         const exiled = top.filter((card: any) => player.exile.includes(card));
         if (exiled.length) {
           game.event(`${player.name} exiles ${names(exiled)} from the top of their library.`);
@@ -4921,7 +4965,9 @@ function finishCards() {
                 permanent.ctrl === ctx.ctrl &&
                 game.hasType(permanent, 'Nightmare'),
             );
-            for (const other of others) game.leave(other, 'exile');
+            for (const other of others) {
+              game.leave(other, 'exile');
+            }
           });
         }),
       ),
@@ -4993,7 +5039,9 @@ function finishCards() {
         rowOf(cardDef, 'indestructible'),
         [battlefield('creature you control', { optional: true })],
         fn((game, ctx) => {
-          for (const permanent of targetPerms(game, ctx)) eot(permanent, { kws: ['indestructible'] });
+          for (const permanent of targetPerms(game, ctx)) {
+            eot(permanent, { kws: ['indestructible'] });
+          }
         }),
       ),
       slots: 'candidates',

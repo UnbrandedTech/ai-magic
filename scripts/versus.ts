@@ -140,12 +140,22 @@ function game(kit: any, name: string, seed: number): string[] {
     const play = newGame();
     for (const seat of [0, 1]) {
       const player = play.players[seat];
-      for (const land of BASICS) lands(play, seat, land, seat ? 1 : 3);
-      for (const other of bare ? [] : BOARD[seat]) put(play, seat, other);
+      for (const land of BASICS) {
+        lands(play, seat, land, seat ? 1 : 3);
+      }
+      for (const other of bare ? [] : BOARD[seat]) {
+        put(play, seat, other);
+      }
       player.hand.length = 0;
-      for (const other of HAND) hand(play, seat, other);
-      for (const other of PILE) player.graveyard.push(makeCard(play, seat, other));
-      for (const other of PILE) player.library.unshift(makeCard(play, seat, other));
+      for (const other of HAND) {
+        hand(play, seat, other);
+      }
+      for (const other of PILE) {
+        player.graveyard.push(makeCard(play, seat, other));
+      }
+      for (const other of PILE) {
+        player.library.unshift(makeCard(play, seat, other));
+      }
     }
     const spell = CARDS[name].types.some((type: string) => type === 'instant' || type === 'sorcery');
     // Every other game a permanent is cast as well, which is where its costs and its cast triggers are.
@@ -303,9 +313,13 @@ async function worker([root, out, share, shares, seeds, cards]: string[]) {
     if (hash(name) % +shares !== +share) {
       continue;
     }
-    for (let seed = 1; seed <= +seeds; seed += 1) traces[`${name} #${seed}`] = game(kit, name, seed);
+    for (let seed = 1; seed <= +seeds; seed += 1) {
+      traces[`${name} #${seed}`] = game(kit, name, seed);
+    }
     traces[`${name} #pay`] = pays(kit, name);
-    for (const key of Object.keys(traces)) traces[key] = traces[key].map(line => line.replaceAll(root, ''));
+    for (const key of Object.keys(traces)) {
+      traces[key] = traces[key].map(line => line.replaceAll(root, ''));
+    }
   }
   writeFileSync(out, JSON.stringify(traces));
 }
@@ -492,7 +506,9 @@ async function main(args: string[]) {
     console.log(`${added} more were played of cards that only the later version supports.`);
   }
   console.log(`The later version crashes or refuses a play in ${halts.length} of its games.`);
-  for (const halt of halts.slice(0, 40)) console.log(`  ${halt}`);
+  for (const halt of halts.slice(0, 40)) {
+    console.log(`  ${halt}`);
+  }
   process.exitCode = sorted.length ? 1 : 0;
 }
 

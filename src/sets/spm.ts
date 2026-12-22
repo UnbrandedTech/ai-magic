@@ -305,7 +305,9 @@ function finishCards() {
             `${ctx.name}: tap two untapped creatures and/or Treasures you control to draw a card? Otherwise it is sacrificed.`,
             () =>
               game.pickPerms(ctx.ctrl, 'Choose two permanents to tap.', able, 2, 2, (permanents: any[]) => {
-                for (const permanent of permanents) game.tap(permanent);
+                for (const permanent of permanents) {
+                  game.tap(permanent);
+                }
                 game.draw(ctx.ctrl, 1);
               }),
             fail,
@@ -1674,7 +1676,9 @@ function finishCards() {
             ctx.ctrl,
             other => (game.hasType(other, 'artifact') && game.isCreature(other)) || sub(game, other, 'Vehicle'),
           );
-          for (const permanent of each) game.putCounters(permanent, '+1/+1', 1);
+          for (const permanent of each) {
+            game.putCounters(permanent, '+1/+1', 1);
+          }
         }),
       ),
     );
@@ -2411,7 +2415,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           let most = 0;
-          while (game.plan(ctx.ctrl, { generic: most + 1, pips: [] })) most += 1;
+          while (game.plan(ctx.ctrl, { generic: most + 1, pips: [] })) {
+            most += 1;
+          }
           if (!most) {
             return;
           }
@@ -2615,7 +2621,9 @@ function finishCards() {
             1,
             1,
             ([card]: any[]) => {
-              for (const other of seen) game.move(other, other === card ? 'hand' : 'graveyard');
+              for (const other of seen) {
+                game.move(other, other === card ? 'hand' : 'graveyard');
+              }
             },
           );
         }),

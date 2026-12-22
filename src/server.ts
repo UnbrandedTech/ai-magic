@@ -463,11 +463,15 @@ const send = (res: ServerResponse, status: number, body: unknown, type = 'applic
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 };
 // Matches are saved to disk after every change and picked up again here, so a restart does not end them.
-for (const match of await Match.loadAll()) matches.set(match.id, match);
+for (const match of await Match.loadAll()) {
+  matches.set(match.id, match);
+}
 // Sets are read and compiled when a match first needs them, but the download behind that can take minutes, so it
 // is done now, in the background, and no player has to wait for it.
 (async () => {
-  for (const code of DATA_SETS) await ensureData(code);
+  for (const code of DATA_SETS) {
+    await ensureData(code);
+  }
 })().catch(error => console.error('Could not download card data:', (error as Error).message));
 const isAdmin = (key: string | null) =>
   !!key && key.length === ADMIN_KEY.length && timingSafeEqual(Buffer.from(key), Buffer.from(ADMIN_KEY));

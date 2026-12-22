@@ -16,7 +16,9 @@ export const station: Mechanic = {
 
   keywords(_game, permanent, cardDef, out) {
     if (charged(permanent, cardDef)) {
-      for (const keyword of cardDef.station!.kws) out.add(keyword);
+      for (const keyword of cardDef.station!.kws) {
+        out.add(keyword);
+      }
     }
   },
 

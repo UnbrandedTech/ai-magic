@@ -382,7 +382,9 @@ export class Combat extends Actions {
       att.blockers = (blockersOf[att.id] ?? []).map(blocker => blocker.id);
       att.blocked = att.blockers.length > 0;
     }
-    for (const blocker of new Set(Object.values(blockersOf).flat())) this.emit('blocks', { perm: blocker });
+    for (const blocker of new Set(Object.values(blockersOf).flat())) {
+      this.emit('blocks', { perm: blocker });
+    }
     // "Whenever this creature becomes blocked": once for each attacker, naming the creatures blocking it.
     for (const [id, blockers] of Object.entries(blockersOf)) {
       this.emit('becameBlocked', { perm: this.perm(id), blockers, player: this.perm(id)!.ctrl });

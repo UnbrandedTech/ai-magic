@@ -141,10 +141,14 @@ function finishCards() {
     const types = new Set<string>();
     for (const found of [...Object.values(CARDS), ...Object.values(TOKENS)]) {
       if (found.types.includes('creature') && !found.subtypes.includes('//')) {
-        for (const type of found.subtypes) types.add(type);
+        for (const type of found.subtypes) {
+          types.add(type);
+        }
       }
     }
-    for (const type of other.split(' ')) types.delete(type);
+    for (const type of other.split(' ')) {
+      types.delete(type);
+    }
     return [...types].sort();
   };
   // CR 701.22: scry. The player sends cards to the bottom, then orders what stays on top and what went down.
@@ -220,7 +224,9 @@ function finishCards() {
   const mill = (game: G, who: number, n: number): any[] => {
     const player = game.players[who];
     const cards = player.library.splice(0, n);
-    for (const gone of cards) game.bury(gone);
+    for (const gone of cards) {
+      game.bury(gone);
+    }
     game.bump(who, 'milled', cards.length);
     game.event(`${player.name} mills ${names(cards)}.`);
     return cards;
@@ -364,7 +370,9 @@ function finishCards() {
           } else if (times === 2) {
             game.draw(ctx.ctrl, 1);
           } else if (times === 3) {
-            for (const each of creatures(game, ctx.ctrl)) game.putCounters(each, '+1/+1', 1);
+            for (const each of creatures(game, ctx.ctrl)) {
+              game.putCounters(each, '+1/+1', 1);
+            }
           }
         }),
       ),
@@ -1038,7 +1046,9 @@ function finishCards() {
               1,
               ([id]: string[]) => {
                 player.hand.push(...(id === 'up' ? shown : down));
-                for (const gone of id === 'up' ? down : shown) game.bury(gone);
+                for (const gone of id === 'up' ? down : shown) {
+                  game.bury(gone);
+                }
                 game.event(`${player.name} takes the face-${id} pile.`);
               },
             );
@@ -1293,7 +1303,9 @@ function finishCards() {
           if (!ctx.targets[0]) {
             return;
           }
-          for (const each of creatures(game, +ctx.targets[0][1])) eot(each, { p: -1, t: -1 });
+          for (const each of creatures(game, +ctx.targets[0][1])) {
+            eot(each, { p: -1, t: -1 });
+          }
         }),
       ),
     );
@@ -2138,7 +2150,9 @@ function finishCards() {
         if (self) {
           eot(self, { p: 1 });
         }
-        for (const each of creatures(game, ctx.ctrl)) eot(each, { kws: ['trample'] });
+        for (const each of creatures(game, ctx.ctrl)) {
+          eot(each, { kws: ['trample'] });
+        }
       }),
     ),
   );
@@ -2146,7 +2160,9 @@ function finishCards() {
     ferocious(
       cardDef,
       fn((game, ctx) => {
-        for (const each of creatures(game, ctx.ctrl)) game.putCounters(each, '+1/+1', 1);
+        for (const each of creatures(game, ctx.ctrl)) {
+          game.putCounters(each, '+1/+1', 1);
+        }
       }),
     ),
   );
@@ -2339,7 +2355,9 @@ function finishCards() {
       rest(row(cardDef, 'Whenever')),
       [],
       fn((game, ctx) => {
-        for (const gear of mine(game, ctx.ctrl, each => sub(game, each, 'Equipment'))) hone(game, gear, 1);
+        for (const gear of mine(game, ctx.ctrl, each => sub(game, each, 'Equipment'))) {
+          hone(game, gear, 1);
+        }
       }),
     );
     trig(cardDef, 'etb', mode);
@@ -2494,7 +2512,9 @@ function finishCards() {
             0,
             2,
             (cards: any[]) => {
-              for (const card of cards) game.move(card, 'hand');
+              for (const card of cards) {
+                game.move(card, 'hand');
+              }
             },
           ),
         ),
@@ -2793,7 +2813,9 @@ function finishCards() {
   // for a card that queues its own instances of an ability.
   const trigTimes = (game: G, self: any, on: string) => {
     let times = 1;
-    for (const source of game.holders('h:trigX')) times += game.defOf(source).h?.trigX?.(game, source, self, on) ?? 0;
+    for (const source of game.holders('h:trigX')) {
+      times += game.defOf(source).h?.trigX?.(game, source, self, on) ?? 0;
+    }
     return times;
   };
   // "Until the end of your next turn": over once that player's next turn has reached its cleanup step.
@@ -2971,7 +2993,9 @@ function finishCards() {
         const opp = 1 - ctx.ctrl;
         // The last time each card was put into that graveyard this turn, for the cards still there.
         const last = new Map<any, any>();
-        for (const record of game.putIntoGraveyard(opp)) last.set(record.card, record);
+        for (const record of game.putIntoGraveyard(opp)) {
+          last.set(record.card, record);
+        }
         const cards = [...last.values()]
           .filter(
             record =>
@@ -3006,7 +3030,9 @@ function finishCards() {
         rest(row(cardDef, 'total power')),
         [],
         fn(game => {
-          for (const permanent of attackers(game)) game.untap(permanent);
+          for (const permanent of attackers(game)) {
+            game.untap(permanent);
+          }
           game.addSteps([...COMBAT_STEPS]);
         }),
       ),
@@ -3051,7 +3077,9 @@ function finishCards() {
           game.exileFaceDown(cards, [ctx.ctrl]);
           const wizard = (inner: G, playerIndex: number) =>
             mine(inner, playerIndex, each => inner.hasType(each, 'Wizard')).length > 0;
-          for (const card of cards) game.grant(card, { by: ctx.ctrl, zone: 'exile', while: wizard });
+          for (const card of cards) {
+            game.grant(card, { by: ctx.ctrl, zone: 'exile', while: wizard });
+          }
         }),
       ),
     ),

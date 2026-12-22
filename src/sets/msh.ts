@@ -146,7 +146,9 @@ function finishCards() {
       0,
       top.length,
       (cards: any[]) => {
-        for (const card of cards) game.move(card, 'bottom');
+        for (const card of cards) {
+          game.move(card, 'bottom');
+        }
       },
     );
   };
@@ -865,7 +867,9 @@ function finishCards() {
         fn((game, ctx) => {
           sacSelf(game, ctx);
           game.draw(ctx.ctrl, 1);
-          for (const permanent of creatures(game, ctx.ctrl)) game.putCounters(permanent, '+1/+1', 1);
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            game.putCounters(permanent, '+1/+1', 1);
+          }
         }),
       ),
     );
@@ -992,7 +996,9 @@ function finishCards() {
         bullet(cardDef, 1),
         [nonland, upTo(nonland)],
         fn((game, ctx) => {
-          for (const id of new Set(ctx.targets.filter(Boolean))) game.leave(game.perm(id), 'hand');
+          for (const id of new Set(ctx.targets.filter(Boolean))) {
+            game.leave(game.perm(id), 'hand');
+          }
         }),
       ),
     );
@@ -2310,7 +2316,9 @@ function finishCards() {
         player.exile.push(...cards);
         game.event(`${player.name} exiles ${names(cards)} from their hand.`);
         game.draw(me, cards.length);
-        for (const card of cards) game.grant(card, { by: me, zone: 'exile', until: nextTurnOf(game, me) });
+        for (const card of cards) {
+          game.grant(card, { by: me, zone: 'exile', until: nextTurnOf(game, me) });
+        }
       }),
     ),
   );
@@ -2769,7 +2777,9 @@ function finishCards() {
           0,
           ctx.kicked ? top.length : 1,
           (cards: any[]) => {
-            for (const gone of top.filter((card: any) => !cards.includes(card))) game.bury(gone);
+            for (const gone of top.filter((card: any) => !cards.includes(card))) {
+              game.bury(gone);
+            }
             game.enterAll(cards.map((card: any) => ({ card, ctrl: me })));
           },
         );
@@ -3079,7 +3089,9 @@ function finishCards() {
             0,
             1,
             (chosen: any[]) => {
-              for (const card of chosen) game.move(card, 'hand');
+              for (const card of chosen) {
+                game.move(card, 'hand');
+              }
             },
           );
         }),
@@ -3280,7 +3292,9 @@ function finishCards() {
           bullet(cardDef, 1),
           [],
           fn((game, ctx) => {
-            for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { p: 1, t: 1 });
+            for (const permanent of creatures(game, ctx.ctrl)) {
+              eot(permanent, { p: 1, t: 1 });
+            }
           }),
         ),
       ],
@@ -3935,7 +3949,9 @@ function finishCards() {
                     return;
                   }
                   const others = top.filter((each: any) => library.includes(each));
-                  for (const each of others) library.splice(library.indexOf(each), 1);
+                  for (const each of others) {
+                    library.splice(library.indexOf(each), 1);
+                  }
                   game.bottomRandom(me, others);
                 });
               },
@@ -4760,7 +4776,9 @@ function finishCards() {
   // Puts cards on the bottom of a library in the order their owner lists them, the first one uppermost.
   const bottomInOrder = (game: G, me: number, cards: any[]) => {
     const down = (ordered: any[]) => {
-      for (const card of ordered) game.move(card, 'bottom');
+      for (const card of ordered) {
+        game.move(card, 'bottom');
+      }
     };
     if (cards.length < 2) {
       down(cards);
@@ -4928,7 +4946,9 @@ function finishCards() {
         chapterRow(cardDef, 'II'),
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { p: 1, t: 1, kws: ['vigilance'] });
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            eot(permanent, { p: 1, t: 1, kws: ['vigilance'] });
+          }
         }),
       ),
     );

@@ -282,7 +282,9 @@ test("a Case is solved at its controller's end step once its condition holds", (
   const game = newGame();
   const heard = hear(game, 'solved');
   const falcon = put(game, 0, FALCON);
-  for (let i = 0; i < 2; i += 1) put(game, 0, 'Treasure', { token: true });
+  for (let i = 0; i < 2; i += 1) {
+    put(game, 0, 'Treasure', { token: true });
+  }
   until(game, x => x.turn === 2, 'the second turn');
   assert.equal(falcon.face, undefined, 'two artifacts are not enough');
   put(game, 0, 'Treasure', { token: true });
@@ -339,5 +341,7 @@ test('random games with the new layouts do not crash, and replay exactly from th
       }
     }
   }
-  for (const [what, count] of Object.entries(seen)) assert.equal(count > 0, true, `${what} happened in some game`);
+  for (const [what, count] of Object.entries(seen)) {
+    assert.equal(count > 0, true, `${what} happened in some game`);
+  }
 });

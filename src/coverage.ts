@@ -32,7 +32,9 @@ const tree = Object.keys(TREE_FORM);
 const differ = tree.filter(n => TREE_FORM[n] !== REGEX_FORM[n]);
 console.log(`abilities from the parse tree: ${tree.length} cards, ${differ.length} where the regex compiler disagrees`);
 if (process.argv.includes('-v')) {
-  for (const n of differ) console.log(`  DIFFERENT ${n}\n    regex ${REGEX_FORM[n]}\n    tree  ${TREE_FORM[n]}`);
+  for (const n of differ) {
+    console.log(`  DIFFERENT ${n}\n    regex ${REGEX_FORM[n]}\n    tree  ${TREE_FORM[n]}`);
+  }
   const lacks = tally(Object.values(TREE_GAPS).flatMap(group => group.map(gap => gap.replace(/ ".*/, ''))));
   const top = Object.entries(lacks).sort((left, right) => right[1] - left[1]);
   console.log(

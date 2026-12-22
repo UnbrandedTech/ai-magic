@@ -220,7 +220,9 @@ test('The Notary Hobbits copy themselves and tap for a mana for each Halfling', 
   settle(game);
   const hobbits = named(game, 'The Notary Hobbits');
   assert.equal(hobbits.length, 3, 'the copies are not legendary and make no copies of their own');
-  for (const each of hobbits) each.sick = false;
+  for (const each of hobbits) {
+    each.sick = false;
+  }
   assert.equal(
     forests.every((forest: any) => forest.tapped),
     true,
@@ -466,7 +468,9 @@ test('Dáin makes creatures pay {1} each to attack his controller once there is 
   const bear = put(game, 0, goblin);
   until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
   assert.equal(game.pending.data.attackCosts, undefined, 'no story yet');
-  for (let i = 0; i < 3; i += 1) token(game, 1, 'Treasure');
+  for (let i = 0; i < 3; i += 1) {
+    token(game, 1, 'Treasure');
+  }
   ok(game, 0, { type: 'declare_attackers', attackers: [] });
   until(game, x => x.turn === 3 && x.pending?.kind === 'attackers', 'the next attack');
   assert.deepEqual(game.pending.data.attackCosts, { [bear.id]: 1 });
@@ -478,7 +482,9 @@ test('Along the Crooked Way amasses once for each creature card that leaves its 
   const cards = ['Old Thrush', 'Old Thrush', 'Swamp'].map(name => makeCard(game, 0, name));
   game.players[0].graveyard.push(...cards);
   step(game);
-  for (const card of cards) game.move(card, 'hand');
+  for (const card of cards) {
+    game.move(card, 'hand');
+  }
   step(game);
   settle(game);
   const [army] = game.battlefield.filter((x: any) => game.subtypes(x).includes('Army'));
@@ -558,7 +564,9 @@ test('Bombur untaps only with an enduring story', () => {
   const bombur = put(game, 0, 'Bombur, Gentle Dreamer', { tapped: true });
   until(game, x => x.turn === 3 && x.step === 'main1', 'my next turn');
   assert.equal(bombur.tapped, true);
-  for (let i = 0; i < 3; i += 1) token(game, 0, 'Treasure');
+  for (let i = 0; i < 3; i += 1) {
+    token(game, 0, 'Treasure');
+  }
   until(game, x => x.turn === 5 && x.step === 'main1', 'the turn after');
   assert.equal(bombur.tapped, false);
 });
@@ -1033,7 +1041,9 @@ test("Last Light of Durin's Day and The Misty Mountains Cold sacrifice themselve
   assert.equal(onBf(game, light), false);
   assert.equal(game.players[0].stats.sacrificed, 1);
   lands(game, 0, 'Mountain', 3);
-  for (let i = 0; i < 3; i += 1) token(game, 0, 'Treasure');
+  for (let i = 0; i < 3; i += 1) {
+    token(game, 0, 'Treasure');
+  }
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'The Misty Mountains Cold').id });
   settle(game);
   assert.equal(named(game, 'The Misty Mountains Cold').length, 0);

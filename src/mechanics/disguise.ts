@@ -119,7 +119,9 @@ export function manifestDread(
       (permanent as any).manifested = true;
     }
     const buried = top.filter(card => card !== chosen);
-    for (const card of buried) game.move(card, 'graveyard');
+    for (const card of buried) {
+      game.move(card, 'graveyard');
+    }
     game.event(
       `${game.pname(playerIndex)} manifests dread${buried.length ? ` and puts ${buried.map(card => card.name).join(', ')} into their graveyard` : ''}.`,
     );

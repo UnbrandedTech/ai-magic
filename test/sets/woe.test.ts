@@ -554,7 +554,9 @@ test('Graceful Takedown has every enchanted creature and up to one other deal da
   const game = newGame('Forest');
   lands(game, 0, 'Forest', 2);
   const enchanted = [put(game, 0, 'Bear Cub'), put(game, 0, 'Savannah Lions')];
-  for (const creature of enchanted) put(game, 0, 'Chorale of the Void', { attachTo: creature.id });
+  for (const creature of enchanted) {
+    put(game, 0, 'Chorale of the Void', { attachTo: creature.id });
+  }
   const plain = put(game, 0, 'Bear Cub');
   const big = put(game, 1, 'Bear Cub');
   big.counters['+1/+1'] = 3; // a 5/5
@@ -606,7 +608,9 @@ test('tapping an opponent’s creature counts only when you tap it, and Sharae d
   assert.equal(game.players[0].hand.length, drawn + 1, 'Sharae draws once for both');
   assert.equal(sharae.counters['+1/+1'] ?? 0, 2, 'the Sanctuary puts a counter for each, on the first creature');
   assert.deepEqual(stats(game, sentry), [2 + 4, 3 + 2]);
-  for (const each of theirs) each.tapped = false;
+  for (const each of theirs) {
+    each.tapped = false;
+  }
   game.queue.push(() =>
     game.exec({ op: 'tap', t: 0 }, { ctrl: 0, targets: [theirs[0].id], name: 'test', kws: new Set() }),
   );
@@ -636,7 +640,9 @@ test('Asinine Antics makes all its Cursed Roles in one token event', () => {
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Asinine Antics').id });
   settle(game);
   assert.equal(named(game, 'Cursed Role').length, 2);
-  for (const bear of bears) assert.deepEqual(stats(game, bear), [1, 1]);
+  for (const bear of bears) {
+    assert.deepEqual(stats(game, bear), [1, 1]);
+  }
   assert.equal(game.players[0].stats.tokenEvents, 1);
 });
 
@@ -851,7 +857,9 @@ test('Song of Totentanz makes its Rats in one token event and they get haste too
   const made = game.battlefield.filter((permanent: any) => permanent.token && permanent.ctrl === 0);
   assert.equal(made.length, 3);
   assert.equal(game.players[0].stats.tokenEvents, 1);
-  for (const creature of [bear, ...made]) assert.equal(game.kws(creature).has('haste'), true);
+  for (const creature of [bear, ...made]) {
+    assert.equal(game.kws(creature).has('haste'), true);
+  }
 });
 
 test('Twisted Fealty untaps through the engine, so a creature that cannot untap stays tapped', () => {
@@ -1093,7 +1101,9 @@ test('Become Brutes makes both Monster Roles in one token event', () => {
   const bears = [put(game, 0, 'Bear Cub'), put(game, 0, 'Bear Cub')];
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Become Brutes').id, targets: bears.map(bear => bear.id) });
   settle(game);
-  for (const bear of bears) assert.deepEqual(stats(game, bear), [3, 3]);
+  for (const bear of bears) {
+    assert.deepEqual(stats(game, bear), [3, 3]);
+  }
   assert.equal(game.players[0].stats.tokenEvents, 1);
 });
 
@@ -1150,7 +1160,9 @@ test('Free the Fae mills through game.mill, so a mill replacement changes how ma
   const game = newGame('Island');
   lands(game, 0, 'Island', 2);
   put(game, 1, 'The Water Crystal');
-  for (let i = 0; i < 10; i += 1) game.players[0].library.unshift(makeCard(game, 0, 'Bear Cub'));
+  for (let i = 0; i < 10; i += 1) {
+    game.players[0].library.unshift(makeCard(game, 0, 'Bear Cub'));
+  }
   const graveyard = game.players[0].graveyard.length;
   ok(game, 0, {
     type: 'cast',

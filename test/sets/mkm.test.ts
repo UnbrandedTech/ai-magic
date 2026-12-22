@@ -26,7 +26,9 @@ const settle = (game: any) => until(game, x => !x.stack.length && !x.trigQ.lengt
 const named = (game: any, name: string) =>
   game.battlefield.filter((permanent: any) => game.defOf(permanent).name === name);
 const bury = (game: any, playerIndex: number, name: string, n = 1) => {
-  for (let i = 0; i < n; i += 1) game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  for (let i = 0; i < n; i += 1) {
+    game.players[playerIndex].graveyard.push(makeCard(game, playerIndex, name));
+  }
 };
 const abilityAt = (game: any, permanent: any, has: string) =>
   game.abilities(permanent).findIndex((action: any) => action.text.includes(has));
@@ -150,7 +152,9 @@ test('Wrench gives its ability to the creature it equips', () => {
 test('a Case is solved once its condition holds at the end step', () => {
   const game = newGame('Island');
   const falcon = put(game, 0, 'Case of the Filched Falcon');
-  for (let i = 0; i < 3; i += 1) put(game, 0, 'Treasure', { token: true });
+  for (let i = 0; i < 3; i += 1) {
+    put(game, 0, 'Treasure', { token: true });
+  }
   until(game, x => x.turn === 2, 'the second turn');
   assert.equal(falcon.face, CARDS['Case of the Filched Falcon'].solved);
   lands(game, 0, 'Island', 3);
@@ -362,7 +366,9 @@ test('Leyline of the Guildpact makes your permanents all colours and your lands 
 test('Niv-Mizzet, Guildpact counts each different pair of exactly two colours once', () => {
   const game = newGame('Island');
   const niv = put(game, 0, 'Niv-Mizzet, Guildpact');
-  for (const name of ['Etrata, Deadly Fugitive', 'Faerie Snoop', 'Dog Walker']) put(game, 0, name);
+  for (const name of ['Etrata, Deadly Fugitive', 'Faerie Snoop', 'Dog Walker']) {
+    put(game, 0, name);
+  }
   const handBefore = game.players[0].hand.length;
   until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
   ok(game, 0, { type: 'declare_attackers', attackers: [niv.id] });
@@ -503,7 +509,9 @@ test("Case of the Gorgon's Kiss targets only a damaged creature and is solved by
   assert.equal(onBf(game, hurt), false);
   assert.equal(onBf(game, fresh), true);
   const [kiss] = named(game, "Case of the Gorgon's Kiss");
-  for (const name of ['Dog Walker', 'Faerie Snoop']) game.destroy(put(game, 1, name));
+  for (const name of ['Dog Walker', 'Faerie Snoop']) {
+    game.destroy(put(game, 1, name));
+  }
   until(game, x => x.step === 'end' && !x.stack.length && !x.trigQ.length, 'the end step');
   assert.equal(game.isCreature(kiss), true, 'three creature cards went to graveyards this turn');
   assert.deepEqual([game.power(kiss), game.toughness(kiss)], [4, 4]);
@@ -679,7 +687,9 @@ test('Lost in the Maze taps X targets and stuns only the ones you do not control
 test('The Pride of Hull Clade costs less by total toughness, and its ability draws cards equal to toughness', () => {
   const game = newGame('Forest');
   lands(game, 0, 'Forest', 1);
-  for (let i = 0; i < 3; i += 1) put(game, 0, 'Sanctuary Wall');
+  for (let i = 0; i < 3; i += 1) {
+    put(game, 0, 'Sanctuary Wall');
+  }
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'The Pride of Hull Clade').id });
   settle(game);
   const [pride] = named(game, 'The Pride of Hull Clade');
@@ -736,7 +746,9 @@ test('Treacherous Greed needs a creature that dealt damage this turn to sacrific
 test('Insidious Roots lets creature tokens tap for any colour', () => {
   const game = newGame('Forest');
   put(game, 0, 'Insidious Roots');
-  for (let i = 0; i < 2; i += 1) put(game, 0, 'Kraul Whipcracker', { token: true });
+  for (let i = 0; i < 2; i += 1) {
+    put(game, 0, 'Kraul Whipcracker', { token: true });
+  }
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Deduce').id });
 });
 
@@ -965,7 +977,9 @@ test("Aurelia's Vindicator: X is paid once to turn it face up, and that many tar
   ok(game, 0, { type: 'cast', card: card.id, face: FACE_DOWN });
   settle(game);
   const [vindicator] = named(game, FACE_DOWN);
-  for (const permanent of game.battlefield) permanent.tapped = false;
+  for (const permanent of game.battlefield) {
+    permanent.tapped = false;
+  }
   lands(game, 0, 'Plains', 3);
   const foe = put(game, 1, 'Savannah Lions');
   bury(game, 1, 'Savannah Lions');
@@ -1415,7 +1429,9 @@ test('A Killer Among Us makes its three tokens in one event, and reveals only a 
   const [killer] = named(game, 'A Killer Among Us');
   const unchosen = put(game, 0, 'A Killer Among Us');
   const reveal = abilityAt(game, killer, 'Reveal');
-  for (const token of tokens) token.sick = false;
+  for (const token of tokens) {
+    token.sick = false;
+  }
   until(game, x => x.pending?.kind === 'attackers', 'declare attackers');
   ok(game, 0, { type: 'declare_attackers', attackers: [tokens[0].id] });
   until(game, x => x.step === 'declareBlockers' && !x.pending && x.prio === 0, 'priority after blocks');

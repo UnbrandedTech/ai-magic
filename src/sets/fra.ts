@@ -429,7 +429,9 @@ function finishCards() {
                 if (four.length < 4) {
                   return;
                 }
-                for (const card of four) game.move(card, 'exile');
+                for (const card of four) {
+                  game.move(card, 'exile');
+                }
                 ctx.item.exileAfter = true;
                 search(
                   game,
@@ -560,7 +562,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const all = game.battlefield.filter((permanent: any) => game.isCreature(permanent));
-          for (const permanent of all) game.leave(permanent, 'exile');
+          for (const permanent of all) {
+            game.leave(permanent, 'exile');
+          }
           game.empower(ctx.ctrl, all.length);
         }),
       ),
@@ -661,7 +665,9 @@ function finishCards() {
         fn((game, ctx) => {
           const before = mine(game, ctx.ctrl, permanent => permanent.token && sub(game, permanent, 'Wizard'));
           make(game, ctx, CADET);
-          for (const permanent of before) game.putCounters(permanent, '+1/+1', 1);
+          for (const permanent of before) {
+            game.putCounters(permanent, '+1/+1', 1);
+          }
         }),
       ),
     );
@@ -688,7 +694,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const n = mine(game, ctx.ctrl, permanent => game.hasType(permanent, 'artifact')).length;
-          for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { p: n, kws: ['trample'] });
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            eot(permanent, { p: n, kws: ['trample'] });
+          }
         }),
       ),
     ),
@@ -1490,7 +1498,9 @@ function finishCards() {
         fn((game, ctx) => {
           const me = game.players[ctx.ctrl];
           const milled = me.library.splice(0, 4);
-          for (const gone of milled) game.bury(gone);
+          for (const gone of milled) {
+            game.bury(gone);
+          }
           game.bump(ctx.ctrl, 'milled', milled.length);
           game.event(`${me.name} mills ${names(milled)}.`);
           // ponytail: the land is chosen as this resolves; the printed card targets it with a second trigger.
@@ -1592,7 +1602,9 @@ function finishCards() {
             game.destroy(permanent);
           }
           if (targetPlayer !== undefined) {
-            for (const creature of creatures(game, targetPlayer)) game.putCounters(creature, '+1/+1', 1);
+            for (const creature of creatures(game, targetPlayer)) {
+              game.putCounters(creature, '+1/+1', 1);
+            }
           }
         }),
       ),
@@ -2302,7 +2314,9 @@ function finishCards() {
               0,
               3,
               (ids: string[]) => {
-                for (const id of ids) permanent.counters[id.split('#')[0]] -= 1;
+                for (const id of ids) {
+                  permanent.counters[id.split('#')[0]] -= 1;
+                }
               },
             );
           }
@@ -2336,7 +2350,9 @@ function finishCards() {
       1,
       [],
       fn((game, ctx) => {
-        for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { p: 1, kws: ['haste'] });
+        for (const permanent of creatures(game, ctx.ctrl)) {
+          eot(permanent, { p: 1, kws: ['haste'] });
+        }
       }),
     );
     loyal(
@@ -2593,7 +2609,9 @@ function finishCards() {
         lineWith(cardDef, 'end step'),
         [],
         fn((game, ctx) => {
-          for (const permanent of mine(game, ctx.ctrl, x => x.token)) game.untap(permanent);
+          for (const permanent of mine(game, ctx.ctrl, x => x.token)) {
+            game.untap(permanent);
+          }
         }),
       ),
     );
@@ -2908,7 +2926,9 @@ function finishCards() {
           if (!cards.length) {
             return;
           }
-          for (const card of cards) game.move(card, 'exile');
+          for (const card of cards) {
+            game.move(card, 'exile');
+          }
           game.event(`${names(cards)} ${cards.length > 1 ? 'are' : 'is'} exiled from the graveyard and copied.`);
           game.castAmong(ctx.ctrl, cards, { total: 6, copy: true });
         }),

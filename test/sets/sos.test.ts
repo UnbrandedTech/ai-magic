@@ -429,7 +429,9 @@ test('End of the Hunt takes the permanent with the greatest mana value', () => {
 test('Together as One counts the colours of mana spent on it', () => {
   for (const basics of [Array(6).fill('Mountain'), ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Forest']]) {
     const game = newGame();
-    for (const basic of basics) put(game, 0, basic);
+    for (const basic of basics) {
+      put(game, 0, basic);
+    }
     const colours = new Set(basics).size;
     const before = game.players[0].hand.length;
     cast(game, 'Together as One', { targets: ['P0', 'P1'] });
@@ -536,7 +538,9 @@ test('Great Hall of the Biblioplex pays life for spell mana and becomes a Wizard
 });
 
 const rainbow = (game: any, playerIndex: number) => {
-  for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) lands(game, playerIndex, land, 1);
+  for (const land of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) {
+    lands(game, playerIndex, land, 1);
+  }
 };
 
 test('opus does more when five or more mana was spent on the spell, and Muse Seeker discards only below five', () => {
@@ -789,7 +793,9 @@ test('Resonating Lute gives your lands two mana of one colour for spells, and dr
   ok(game, 0, { type: 'choose', ids: ['R'] });
   assert.deepEqual(game.players[0].pool, [['R'], ['R']]);
   const draw = game.abilities(lute).length - 1;
-  while (game.players[0].hand.length > 6) game.players[0].hand.pop();
+  while (game.players[0].hand.length > 6) {
+    game.players[0].hand.pop();
+  }
   rejected(game, 0, { type: 'activate', permanent: lute.id, ability: draw });
   hand(game, 0, 'Forest');
   ok(game, 0, { type: 'activate', permanent: lute.id, ability: draw });
@@ -991,7 +997,9 @@ test('Emeritus of Truce counts creatures only after its Inkling has entered', ()
     const host = put(game, 0, 'Summoned Dromedary');
     // Moonlit Meditation asks whether to copy instead, so the Inkling waits for that answer.
     put(game, 0, 'Moonlit Meditation', { attachTo: host.id });
-    for (let i = 0; i < theirs; i += 1) put(game, 1, 'Summoned Dromedary');
+    for (let i = 0; i < theirs; i += 1) {
+      put(game, 1, 'Summoned Dromedary');
+    }
     cast(game, 'Emeritus of Truce // Swords to Plowshares');
     until(game, x => x.pending?.kind === 'targets', 'the enters trigger');
     ok(game, 0, { type: 'choose_targets', mode: 0, targets: ['P0'] });

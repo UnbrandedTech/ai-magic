@@ -183,7 +183,9 @@ function finishCards() {
   const mill = (game: G, playerIndex: number, n: number) => {
     const player = game.players[playerIndex];
     const milled = player.library.splice(0, n);
-    for (const gone of milled) game.bury(gone);
+    for (const gone of milled) {
+      game.bury(gone);
+    }
     game.bump(playerIndex, 'milled', milled.length);
     game.event(`${player.name} mills ${names(milled)}.`);
     return milled;
@@ -393,7 +395,9 @@ function finishCards() {
           if (!permanent) {
             return;
           }
-          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) game.putCounters(permanent, kind, n);
+          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) {
+            game.putCounters(permanent, kind, n);
+          }
         }),
       ),
     ),
@@ -512,7 +516,9 @@ function finishCards() {
           // They are exiled together (CR 610.3), and come back together.
           game.leaveAll(small.map((perm: any) => ({ perm, to: 'exile' })));
           const cards = small.filter((permanent: any) => !permanent.token).map((permanent: any) => permanent.card);
-          for (const each of cards) game.hold(source, each);
+          for (const each of cards) {
+            game.hold(source, each);
+          }
           (source.onLeave ??= []).push(() => {
             const back = cards.filter((each: any) => game.stillHeld(source, each) && game.take(each));
             game.enterAll(back.map((each: any) => ({ card: each, ctrl: each.owner })));
@@ -735,7 +741,9 @@ function finishCards() {
         row(cardDef, 'enters'),
         [any, any],
         fn((game, ctx) => {
-          for (const permanent of chosen(game, ctx)) game.putCounters(permanent, '+1/+1', 1);
+          for (const permanent of chosen(game, ctx)) {
+            game.putCounters(permanent, '+1/+1', 1);
+          }
         }),
       ),
     );
@@ -801,7 +809,9 @@ function finishCards() {
             1,
             1,
             ([kept]: any[]) => {
-              for (const seen of top) game.move(seen, seen === kept ? 'hand' : 'graveyard');
+              for (const seen of top) {
+                game.move(seen, seen === kept ? 'hand' : 'graveyard');
+              }
             },
           );
         }),
@@ -2236,7 +2246,9 @@ function finishCards() {
           if (!permanent) {
             return;
           }
-          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) game.putCounters(permanent, kind, n);
+          for (const [kind, n] of Object.entries(ctx.ev.perm.counters)) {
+            game.putCounters(permanent, kind, n);
+          }
         }),
       ),
       (_game, self, event) => event.perm === self,
@@ -2272,7 +2284,9 @@ function finishCards() {
         row(cardDef, 'dies'),
         [],
         fn(game => {
-          for (const i of [0, 1]) createNamed(game, i, LANDER);
+          for (const i of [0, 1]) {
+            createNamed(game, i, LANDER);
+          }
         }),
       ),
     ),
@@ -2853,7 +2867,9 @@ function finishCards() {
               0,
               ready.length,
               (ids: string[]) => {
-                for (const id of ids) game.tap(game.perm(id));
+                for (const id of ids) {
+                  game.tap(game.perm(id));
+                }
                 Object.assign(paid, { x: ids.length });
                 next();
               },
@@ -3115,7 +3131,9 @@ function finishCards() {
           return;
         }
         game.createTokens(ctx.ctrl, [{ copyOf: original, n: ctx.x ?? 0 }], (made: any[]) => {
-          for (const token of made) eot(token, { kws: ['haste'] });
+          for (const token of made) {
+            eot(token, { kws: ['haste'] });
+          }
           if (!made.length) {
             return;
           }
@@ -3263,7 +3281,9 @@ function finishCards() {
           }
           game.may(ctx.ctrl, 'Remove a +1/+1 counter from each of two creatures you control?', () =>
             game.pickPerms(ctx.ctrl, 'Choose two creatures you control.', ready, 2, 2, (picked: any[]) => {
-              for (const permanent of picked) permanent.counters['+1/+1'] -= 1;
+              for (const permanent of picked) {
+                permanent.counters['+1/+1'] -= 1;
+              }
               game.draw(ctx.ctrl, 1);
               game.exec(robot, ctx);
             }),
@@ -3302,7 +3322,9 @@ function finishCards() {
   });
   card('The Endstone', cardDef => {
     const line = row(cardDef, 'play a land');
-    for (const on of ['landPlayed', 'cast']) trig(cardDef, on, makeMode(line, [], { op: 'draw', n: 1 }));
+    for (const on of ['landPlayed', 'cast']) {
+      trig(cardDef, on, makeMode(line, [], { op: 'draw', n: 1 }));
+    }
     trig(
       cardDef,
       'endStep',

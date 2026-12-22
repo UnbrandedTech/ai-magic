@@ -555,7 +555,9 @@ export function parseFilter(rawText: string): Filter | null {
   for (let again = true; again; ) {
     again = false;
     if (/ (you|an opponent) controls?$/.test(text)) {
-      for (const k of Object.keys(filter)) outer.add(k);
+      for (const k of Object.keys(filter)) {
+        outer.add(k);
+      }
     }
     if (/ you control$/.test(text)) {
       filter.ctrl = 'you';
@@ -664,7 +666,9 @@ export function parseFilter(rawText: string): Filter | null {
   }
   filter.types = types;
   if (/, or /.test(text) && Object.keys(tail).length) {
-    for (const k of Object.keys(tail)) delete filter[k as keyof Filter];
+    for (const k of Object.keys(tail)) {
+      delete filter[k as keyof Filter];
+    }
     filter.or = types.map((type, i) => ({ types: [type], ...(i === types.length - 1 && tail) }));
   }
   return filter;
@@ -2671,7 +2675,9 @@ function compileSplit(raw: any): CardDef {
       }))
     : raw.card_faces;
   const halves: CardDef[] = sides.map((face: any) => faceDef(raw, face));
-  for (const half of halves) TOKENS[half.name] = half;
+  for (const half of halves) {
+    TOKENS[half.name] = half;
+  }
   const main: CardDef = {
     ...blank(raw.name),
     manaCost: raw.mana_cost,
@@ -2703,7 +2709,9 @@ function compileSplit(raw: any): CardDef {
   open.text = main.text;
   const doors = [left.name, right.name, `${raw.name} (unlocked)`];
   TOKENS[doors[2]] = open;
-  for (const cardDef of [main, ...halves, open]) cardDef.doors = doors;
+  for (const cardDef of [main, ...halves, open]) {
+    cardDef.doors = doors;
+  }
   return allOf(main, ...halves, open);
 }
 
@@ -2900,10 +2908,18 @@ export function addCards(file: string, data: { cards: any[]; tokens: Record<stri
       TOKEN_DATA[name] = token;
     }
   }
-  for (const token of Object.values(TOKENS)) token.image = TOKEN_IMAGES[token.name] ?? token.image;
+  for (const token of Object.values(TOKENS)) {
+    token.image = TOKEN_IMAGES[token.name] ?? token.image;
+  }
   const typeLines = [...data.cards.flatMap(raw => [raw, ...(raw.card_faces ?? [])]), ...Object.values(TOKEN_DATA)];
-  for (const each of typeLines) for (const sub of each.type_line?.split(' — ')[1]?.split(' ') ?? []) SUBTYPES.add(sub);
-  for (const raw of data.cards) addCard(file, raw);
+  for (const each of typeLines) {
+    for (const sub of each.type_line?.split(' — ')[1]?.split(' ') ?? []) {
+      SUBTYPES.add(sub);
+    }
+  }
+  for (const raw of data.cards) {
+    addCard(file, raw);
+  }
   changelings();
 }
 export function coverage(set: string) {
@@ -2915,6 +2931,8 @@ export const BASIC_LANDS = Object.keys(BASICS);
 // Counts how many times each string appears.
 export function tally(keys: string[]) {
   const counts: Record<string, number> = {};
-  for (const k of keys) counts[k] = (counts[k] ?? 0) + 1;
+  for (const k of keys) {
+    counts[k] = (counts[k] ?? 0) + 1;
+  }
   return counts;
 }

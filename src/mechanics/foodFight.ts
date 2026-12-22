@@ -43,6 +43,8 @@ export const foodFight: Mechanic = {
       return;
     }
     // Each Food Fight gives its own copy of the ability.
-    for (let i = game.has(permanent.ctrl, FLAG); i > 0; i -= 1) out.push(granted);
+    for (let i = game.has(permanent.ctrl, FLAG); i > 0; i -= 1) {
+      out.push(granted);
+    }
   },
 };

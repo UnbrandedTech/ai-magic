@@ -195,11 +195,15 @@ export class Effects extends Zones {
         )) {
           this.damagePerm(candidate, n, ctx.kws, me, dealer);
         }
-        for (const i of effect.opp ? [opp] : [me, opp]) this.damagePlayer(i, n, ctx.kws, me, dealer);
+        for (const i of effect.opp ? [opp] : [me, opp]) {
+          this.damagePlayer(i, n, ctx.kws, me, dealer);
+        }
         break;
       case 'damage':
         if (effect.each) {
-          for (const i of each) this.damagePlayer(i, n, ctx.kws, me, dealer);
+          for (const i of each) {
+            this.damagePlayer(i, n, ctx.kws, me, dealer);
+          }
         } else if (tpl !== undefined) {
           this.damagePlayer(tpl, n, ctx.kws, me, dealer);
         } else if (permanent) {
@@ -223,7 +227,9 @@ export class Effects extends Zones {
         // Worked out once as it resolves, so a pump that counts the board does not grow as it goes (CR 608.2h).
         const power = this.amt(effect.p, ctx);
         const toughness = this.amt(effect.tt, ctx);
-        for (const candidate of who) candidate.mods.push({ p: power, t: toughness, kws: effect.kws });
+        for (const candidate of who) {
+          candidate.mods.push({ p: power, t: toughness, kws: effect.kws });
+        }
         break;
       }
       case 'counters': {
@@ -234,11 +240,15 @@ export class Effects extends Zones {
         } else if (effect.team) {
           group = this.battlefield.filter(candidate => candidate.ctrl === me && this.isCreature(candidate));
         }
-        for (const candidate of group) this.putCounters(candidate, kind, n, false, me);
+        for (const candidate of group) {
+          this.putCounters(candidate, kind, n, false, me);
+        }
         break;
       }
       case 'draw':
-        for (const i of effect.each ? each : [tpl ?? me]) this.draw(i, n);
+        for (const i of effect.each ? each : [tpl ?? me]) {
+          this.draw(i, n);
+        }
         break;
       case 'discard':
         this.queue.unshift(...each.map(i => () => this.discard(i, n, me)));
@@ -268,7 +278,9 @@ export class Effects extends Zones {
         }
         break;
       case 'life':
-        for (const i of each) this.life(i, n);
+        for (const i of each) {
+          this.life(i, n);
+        }
         break;
       case 'exileUntil': {
         if (!permanent || !src) {
@@ -328,7 +340,9 @@ export class Effects extends Zones {
         break;
       }
       case 'poison':
-        for (const i of each) this.poison(i, n, me);
+        for (const i of each) {
+          this.poison(i, n, me);
+        }
         break;
       case 'token':
         ctx.made = this.createTokens(effect.theirs ? (ctx.lastCtrl ?? me) : me, [
@@ -424,7 +438,9 @@ export class Effects extends Zones {
           0,
           top.length,
           cards => {
-            for (const card of cards) this.move(card, 'bottom');
+            for (const card of cards) {
+              this.move(card, 'bottom');
+            }
           },
         );
         break;
@@ -1238,7 +1254,9 @@ export class Effects extends Zones {
     const base = def(name);
     const { also = {}, ...over } = except;
     const made: CardDef = { ...base, ...over };
-    for (const list of LISTS) (made as any)[list] = [...(over[list] ?? base[list]), ...(also[list] ?? [])];
+    for (const list of LISTS) {
+      (made as any)[list] = [...(over[list] ?? base[list]), ...(also[list] ?? [])];
+    }
     if (over.types || over.subtypes || over.legendary !== undefined || also.types || also.subtypes) {
       const kinds = `${made.legendary ? 'Legendary ' : ''}${made.types.map(capital).join(' ')}`;
       made.typeLine = made.subtypes.length ? `${kinds} — ${made.subtypes.join(' ')}` : kinds;
@@ -1667,7 +1685,9 @@ export class Effects extends Zones {
         mine.length,
         mine.length,
         ids => {
-          for (const x of mine) x.ordered = true;
+          for (const x of mine) {
+            x.ordered = true;
+          }
           this.trigQ = [...ids.map(id => mine.find(x => x.id === id)!), ...this.trigQ.filter(x => x.ctrl !== who)];
         },
       );

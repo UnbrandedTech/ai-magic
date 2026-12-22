@@ -780,7 +780,9 @@ function finishCards() {
       ([id]: string[]) => game.leave(permanent, id),
     );
   const exileFromGraveyard = (game: G, me: number, cards: any[]) => {
-    for (const card of cards) game.move(card, 'exile');
+    for (const card of cards) {
+      game.move(card, 'exile');
+    }
     if (cards.length) {
       game.event(`${game.pname(me)} exiles ${names(cards)} from their graveyard.`);
     }
@@ -837,7 +839,9 @@ function finishCards() {
         [],
         { op: 'draw', n: 3 },
         fn((game, ctx) => {
-          for (const permanent of creatures(game, 1 - ctx.ctrl)) eot(permanent, { p: -3 });
+          for (const permanent of creatures(game, 1 - ctx.ctrl)) {
+            eot(permanent, { p: -3 });
+          }
         }),
       ),
     ),
@@ -1092,7 +1096,9 @@ function finishCards() {
             1,
             (cards: any[]) => {
               player.hand.push(...cards);
-              for (const gone of top.filter((card: any) => !cards.includes(card))) game.bury(gone);
+              for (const gone of top.filter((card: any) => !cards.includes(card))) {
+                game.bury(gone);
+              }
             },
           );
         }),
@@ -1165,7 +1171,9 @@ function finishCards() {
             n,
             (ids: string[]) => {
               const cards = ids.map(id => player.graveyard.find((card: any) => card.id === id));
-              for (const card of cards) game.take(card);
+              for (const card of cards) {
+                game.take(card);
+              }
               player.library.unshift(...cards);
               game.event(`${player.name} puts ${n} card(s) from their graveyard on top of their library.`);
             },
@@ -1434,7 +1442,9 @@ function finishCards() {
             1,
             1,
             (gone: any[]) => {
-              for (const permanent of gone) game.leave(permanent, 'exile');
+              for (const permanent of gone) {
+                game.leave(permanent, 'exile');
+              }
               graveyard();
             },
           );
@@ -1481,7 +1491,9 @@ function finishCards() {
         shrink,
         [{ zone: 'opp' }],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, +ctx.targets[0]!.slice(1))) eot(permanent, { p: -1, t: -1 });
+          for (const permanent of creatures(game, +ctx.targets[0]!.slice(1))) {
+            eot(permanent, { p: -1, t: -1 });
+          }
         }),
       ),
       makeMode(raise, [dead(), dead()], { op: 'raise', t: 0 }, { op: 'raise', t: 1 }),
@@ -1723,7 +1735,9 @@ function finishCards() {
         rowOf(cardDef, 'Storm'),
         [],
         fn((game, ctx) => {
-          for (let i = 0; i < (ctx.ev.item.storm ?? 0); i += 1) game.copySpell(ctx.ev.item, ctx.ctrl);
+          for (let i = 0; i < (ctx.ev.item.storm ?? 0); i += 1) {
+            game.copySpell(ctx.ev.item, ctx.ctrl);
+          }
         }),
       ),
     ];
@@ -1780,7 +1794,9 @@ function finishCards() {
         // Each target is dealt at least 1 damage, so two targets split the 2 evenly and one target takes it all.
         fn((game, ctx) => {
           const share = 2 / aimedAt(ctx);
-          for (const id of chosen(ctx)) game.exec({ op: 'damage', n: share, t: ctx.targets.indexOf(id) }, ctx);
+          for (const id of chosen(ctx)) {
+            game.exec({ op: 'damage', n: share, t: ctx.targets.indexOf(id) }, ctx);
+          }
         }),
       ),
     );
@@ -1855,7 +1871,9 @@ function finishCards() {
     if (!group.length) {
       return;
     }
-    for (const permanent of group) game.putCounters(permanent, '+1/+1', 1);
+    for (const permanent of group) {
+      game.putCounters(permanent, '+1/+1', 1);
+    }
     const spare = (left: number) => {
       if (left <= 0) {
         return;
@@ -1970,7 +1988,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const team = creatures(game, ctx.ctrl);
-          for (const permanent of team) eot(permanent, { p: team.length, t: team.length, kws: ['trample'] });
+          for (const permanent of team) {
+            eot(permanent, { p: team.length, t: team.length, kws: ['trample'] });
+          }
         }),
       ),
     ),
@@ -2142,7 +2162,9 @@ function finishCards() {
             .slice(3)
             .map((id: string | null) => player.graveyard.find((card: any) => card.id === id))
             .filter(Boolean);
-          for (const card of cards) game.move(card, 'bottom');
+          for (const card of cards) {
+            game.move(card, 'bottom');
+          }
           game.shuffle(player.library);
           game.event(`${player.name} shuffles ${names(cards)} from their graveyard into their library.`);
         }),
@@ -2416,7 +2438,9 @@ function finishCards() {
             game.draw(ctx.ctrl, 1);
           }
           if (total(game, ctx.ctrl) >= 20) {
-            for (const permanent of creatures(game, ctx.ctrl)) game.untap(permanent);
+            for (const permanent of creatures(game, ctx.ctrl)) {
+              game.untap(permanent);
+            }
           }
           if (total(game, ctx.ctrl) >= 40) {
             const opp = game.players[1 - ctx.ctrl];
@@ -2751,7 +2775,9 @@ function finishCards() {
             1,
             (cards: any[]) => {
               player.library.unshift(...cards);
-              for (const gone of top.filter((card: any) => !cards.includes(card))) game.bury(gone);
+              for (const gone of top.filter((card: any) => !cards.includes(card))) {
+                game.bury(gone);
+              }
             },
           );
         }),
@@ -3129,7 +3155,9 @@ function finishCards() {
             2,
             (cards: any[]) => {
               player.hand.push(...cards);
-              for (const gone of top.filter((card: any) => !cards.includes(card))) game.bury(gone);
+              for (const gone of top.filter((card: any) => !cards.includes(card))) {
+                game.bury(gone);
+              }
             },
           );
         }),
@@ -3247,7 +3275,9 @@ function finishCards() {
         chapterRow(cardDef, 'III'),
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, ctx.ctrl)) double(game, permanent);
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            double(game, permanent);
+          }
         }),
       ),
       { chapters: [3] },
@@ -3859,7 +3889,9 @@ function finishCards() {
           const cards = chosen(ctx)
             .map(id => game.gyCard(id))
             .filter(Boolean);
-          for (const card of cards) game.move(card, 'exile');
+          for (const card of cards) {
+            game.move(card, 'exile');
+          }
           if (cards.length) {
             game.event(`${names(cards)} exiled.`);
           }
@@ -3936,7 +3968,9 @@ function finishCards() {
             name: cardDef.name,
             text: sentence(row, 'next attack'),
             fn: () => {
-              for (const permanent of creatures(game, ctx.ctrl)) game.untap(permanent);
+              for (const permanent of creatures(game, ctx.ctrl)) {
+                game.untap(permanent);
+              }
             },
           });
         }),
@@ -4141,7 +4175,9 @@ function finishCards() {
           after(row).replace(' Activate only as a sorcery.', ''),
           [battlefield('creature')],
           fn((game, ctx) => {
-            for (const permanent of targetPerms(game, ctx)) game.putCounters(permanent, 'decayed', 1);
+            for (const permanent of targetPerms(game, ctx)) {
+              game.putCounters(permanent, 'decayed', 1);
+            }
           }),
         ),
         ...xSlots,
@@ -4174,7 +4210,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const team = new Set(creatures(game, ctx.ctrl));
-          for (const permanent of team) game.putCounters(permanent, '+1/+1', 1, false, ctx.ctrl);
+          for (const permanent of team) {
+            game.putCounters(permanent, '+1/+1', 1, false, ctx.ctrl);
+          }
           const until = untilStep(game, 'untap', ctx.ctrl);
           game.lasting.push({
             until,

@@ -42,7 +42,9 @@ const FORMATS = ['standard', 'pioneer', 'modern', 'legacy', 'pauper', 'vintage',
 export async function fetchTokens(set: string, cards: any[]) {
   const tokens: Record<string, any> = {};
   const counts: Record<string, number> = {};
-  for (const card of cards) counts[card.set] = (counts[card.set] ?? 0) + 1;
+  for (const card of cards) {
+    counts[card.set] = (counts[card.set] ?? 0) + 1;
+  }
   // The full sets come first, so that the art of a token they print is theirs.
   const sheets =
     set === 'standard'

@@ -66,7 +66,9 @@ const playableUntil = (next: any, playEffect: any): 'next' | 'turn' => {
 };
 const sentencesOf = (body: any) => {
   const out: any[] = [];
-  for (let sentence = body?.sentences?.[0]; sentence && sentence !== '~'; sentence = sentence.next) out.push(sentence);
+  for (let sentence = body?.sentences?.[0]; sentence && sentence !== '~'; sentence = sentence.next) {
+    out.push(sentence);
+  }
   return out;
 };
 

@@ -94,7 +94,9 @@ test('Emrakul: exiled from hand, it gives a land two colourless mana until it is
   ok(game, 0, { type: 'activate', permanent: card.id, targets: [forests[0].id] });
   assert.equal(game.players[0].exile.includes(card), true, 'exiling the card is part of the cost');
   settle(game);
-  for (const permanent of forests) permanent.tapped = false;
+  for (const permanent of forests) {
+    permanent.tapped = false;
+  }
   assert.equal(
     game.sources(0, []).filter((event: any) => event.perm === forests[0]).length,
     3,
@@ -140,7 +142,9 @@ test('Extrapolate the Impossible fetches one of two sideboard cards, chosen by t
   const game: any = new Game('side', ['A', 'B'], [land, land], 1, 0, [['Unsummon', 'Combadge', 'Unsummon'], []]);
   game.fullControl = true;
   game.hasActions = () => true;
-  while (game.pending) game.act(game.pending.player, { type: 'choose', ids: ['keep'] });
+  while (game.pending) {
+    game.act(game.pending.player, { type: 'choose', ids: ['keep'] });
+  }
   assert.deepEqual(game.view(0).players[0].sideboard, ['Combadge', 'Unsummon', 'Unsummon']);
   assert.equal(game.view(1).players[0].sideboard, undefined, 'a sideboard is hidden from the opponent');
   lands(game, 0, 'Swamp', 2);

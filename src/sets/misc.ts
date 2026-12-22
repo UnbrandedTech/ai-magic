@@ -724,7 +724,9 @@ function finishCards() {
         fn((game, ctx) => {
           const opponent = game.players[1 - ctx.ctrl];
           const cards = [...opponent.graveyard];
-          for (const card of cards) game.move(card, 'exile');
+          for (const card of cards) {
+            game.move(card, 'exile');
+          }
           game.event(`${opponent.name}'s graveyard is exiled (${cards.length} card(s)).`);
         }),
       ),
@@ -848,7 +850,9 @@ function finishCards() {
       0,
       1,
       (list: any[]) => {
-        for (const card of list) game.move(card, 'hand');
+        for (const card of list) {
+          game.move(card, 'hand');
+        }
       },
     );
   };
@@ -972,7 +976,9 @@ function finishCards() {
             creature('creature', { optional: true, group: 'puff' }),
           ],
           fn((game, ctx) => {
-            for (const permanent of chosen(game, ctx)) game.putCounters(permanent, '+1/+1', 1);
+            for (const permanent of chosen(game, ctx)) {
+              game.putCounters(permanent, '+1/+1', 1);
+            }
           }),
         ),
         name: puff.name,
@@ -1182,7 +1188,9 @@ function finishCards() {
           patrol.text,
           [creature(), creature('creature', { optional: true })],
           fn((game, ctx) => {
-            for (const permanent of chosen(game, ctx)) eot(permanent, { p: 1, kws: ['first strike'] });
+            for (const permanent of chosen(game, ctx)) {
+              eot(permanent, { p: 1, kws: ['first strike'] });
+            }
           }),
         ),
         name: patrol.name,
@@ -1278,7 +1286,9 @@ function finishCards() {
         ],
         fn((game, ctx) => {
           const team = chosen(game, ctx, 0, 2);
-          for (const permanent of team) eot(permanent, { p: 1 });
+          for (const permanent of team) {
+            eot(permanent, { p: 1 });
+          }
           const victim = game.perm(ctx.targets[2]);
           if (!victim) {
             return;
@@ -1417,7 +1427,9 @@ function finishCards() {
         [],
         fn((game, ctx) => {
           const team = creatures(game, ctx.ctrl);
-          for (const permanent of team) eot(permanent, { p: team.length, t: team.length, kws: ['flying'] });
+          for (const permanent of team) {
+            eot(permanent, { p: team.length, t: team.length, kws: ['flying'] });
+          }
         }),
       ),
     ),
@@ -1654,7 +1666,9 @@ function finishCards() {
         after(line),
         [],
         fn((game, ctx) => {
-          for (const permanent of mine(game, ctx.ctrl, other => sub(game, other, 'Dragon'))) eot(permanent, { p: 1 });
+          for (const permanent of mine(game, ctx.ctrl, other => sub(game, other, 'Dragon'))) {
+            eot(permanent, { p: 1 });
+          }
         }),
       ),
     );
@@ -1729,7 +1743,9 @@ function finishCards() {
         fn((game, ctx) => {
           const team = creatures(game, ctx.ctrl).filter((permanent: any) => permanent.counters['+1/+1'] > 0);
           game.draw(ctx.ctrl, team.length);
-          for (const permanent of team) eot(permanent, { kws: ['indestructible'] });
+          for (const permanent of team) {
+            eot(permanent, { kws: ['indestructible'] });
+          }
         }),
       ),
     ),
@@ -1889,7 +1905,9 @@ function finishCards() {
           const opponent = game.players[1 - ctx.ctrl];
           const stop = opponent.library.findIndex((card: any) => isLand(def(card.name)));
           const cards = opponent.library.splice(0, stop < 0 ? opponent.library.length : stop + 1);
-          for (const gone of cards) game.bury(gone);
+          for (const gone of cards) {
+            game.bury(gone);
+          }
           game.event(`${opponent.name} reveals ${names(cards)} and puts them into their graveyard.`);
         }),
       ),

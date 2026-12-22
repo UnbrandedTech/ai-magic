@@ -48,6 +48,8 @@ export const castCounters: Mechanic = {
     if (permanent.cast?.by === undefined) {
       return;
     }
-    for (const [kind, n] of Object.entries(marked.counters)) game.putCounters(permanent, kind, n);
+    for (const [kind, n] of Object.entries(marked.counters)) {
+      game.putCounters(permanent, kind, n);
+    }
   },
 };

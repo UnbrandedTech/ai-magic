@@ -86,7 +86,9 @@ function finishCards() {
           );
         }
         if (options.rest === 'graveyard') {
-          for (const gone of top) game.bury(gone);
+          for (const gone of top) {
+            game.bury(gone);
+          }
         } else {
           game.bottomRandom(playerIndex, top);
         }
@@ -172,7 +174,9 @@ function finishCards() {
         cardDef.text,
         [],
         fn((game, ctx) => {
-          for (const permanent of creatures(game, ctx.ctrl)) eot(permanent, { kws: ['hexproof', 'indestructible'] });
+          for (const permanent of creatures(game, ctx.ctrl)) {
+            eot(permanent, { kws: ['hexproof', 'indestructible'] });
+          }
           game.players[ctx.ctrl].stats.hexproof = 1;
           game.players[ctx.ctrl].stats.prevent = 1;
           ctx.item.exileAfter = true;
@@ -191,7 +195,9 @@ function finishCards() {
           if (permanents.length === 1) {
             game.putCounters(permanents[0], '+1/+1', 2);
           } else {
-            for (const permanent of permanents) game.putCounters(permanent, '+1/+1', 1);
+            for (const permanent of permanents) {
+              game.putCounters(permanent, '+1/+1', 1);
+            }
           }
         }),
       ),
@@ -472,7 +478,9 @@ function finishCards() {
           const exile = (from: number, exiler: number, n: number) => {
             const cards = game.players[from].library.splice(0, n);
             game.players[from].exile.push(...cards);
-            for (const card of cards) game.grant(card, { by: exiler, zone: 'exile', any: true });
+            for (const card of cards) {
+              game.grant(card, { by: exiler, zone: 'exile', any: true });
+            }
             game.event(
               `${game.pname(exiler)} exiles ${names(cards)} from the top of ${game.pname(from)}'s library and may play ${cards.length === 1 ? 'it' : 'them'}.`,
             );
@@ -768,7 +776,9 @@ function finishCards() {
                 0,
                 1,
                 (cards: any[]) => {
-                  for (const card of cards) game.castFree(me, card);
+                  for (const card of cards) {
+                    game.castFree(me, card);
+                  }
                 },
               ),
           );
@@ -1042,7 +1052,9 @@ function finishCards() {
         [battlefield(cardDef.text.slice(118, 147), { optional: true }), { ...OPP, optional: true }],
         fn((game, ctx) => {
           const from = ctx.kicked ? creatures(game, 1 - ctx.ctrl) : [game.perm(ctx.targets[0])].filter(Boolean);
-          for (const permanent of from) game.copyToken(permanent, ctx.ctrl, { kws: ['menace'] });
+          for (const permanent of from) {
+            game.copyToken(permanent, ctx.ctrl, { kws: ['menace'] });
+          }
         }),
       ),
     );
@@ -1096,7 +1108,9 @@ function finishCards() {
   };
   const exileTopPlayable = (game: G, me: number, cards: any[], until: number, extra: any = {}) => {
     game.players[me].exile.push(...cards);
-    for (const card of cards) game.grant(card, { by: me, zone: 'exile', until, ...extra });
+    for (const card of cards) {
+      game.grant(card, { by: me, zone: 'exile', until, ...extra });
+    }
   };
 
   // ------------------------------------------------------------------ white
@@ -2704,7 +2718,9 @@ function finishCards() {
         [battlefield('creature')],
         { op: 'counters', kind: '+1/+1', n: 1, t: 0 },
         fn((game, ctx) => {
-          for (const permanent of creatures(game, ctx.ctrl).filter(hasCounter)) game.putCounters(permanent, '+1/+1', 1);
+          for (const permanent of creatures(game, ctx.ctrl).filter(hasCounter)) {
+            game.putCounters(permanent, '+1/+1', 1);
+          }
         }),
       ),
     ),
@@ -2894,7 +2910,9 @@ function finishCards() {
             game.draw(ctx.ctrl, n);
           }
           if (n >= 3) {
-            for (const permanent of creatures(game, ctx.ctrl)) game.putCounters(permanent, '+1/+1', 2);
+            for (const permanent of creatures(game, ctx.ctrl)) {
+              game.putCounters(permanent, '+1/+1', 2);
+            }
           }
         }),
       ),

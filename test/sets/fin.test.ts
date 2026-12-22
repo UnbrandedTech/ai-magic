@@ -148,7 +148,9 @@ test("G'raha Tia draws once a turn when other creatures or artifacts of yours di
   put(game, 0, "G'raha Tia");
   const before = game.players[0].hand.length;
   const doomed = [put(game, 0, 'Coeurl'), put(game, 0, 'Cargo Ship'), put(game, 1, 'Coeurl')];
-  for (const permanent of doomed) game.destroy(permanent);
+  for (const permanent of doomed) {
+    game.destroy(permanent);
+  }
   settle(game);
   assert.equal(game.players[0].hand.length, before + 1);
 });
@@ -464,7 +466,9 @@ test("Traveling Chocobo makes a land's entering trigger an ability one more time
 test('Sidequest: Raise a Chocobo transforms at the first main phase once there are four Birds', () => {
   const game = newGame('Forest');
   const quest = put(game, 0, 'Sidequest: Raise a Chocobo // Black Chocobo');
-  for (let i = 0; i < 3; i += 1) put(game, 0, 'Bird 2/2 landfall', { token: true });
+  for (let i = 0; i < 3; i += 1) {
+    put(game, 0, 'Bird 2/2 landfall', { token: true });
+  }
   game.emit('main1', { player: 0 });
   assert.equal(game.trigQ.length, 0, 'three Birds are not enough');
   put(game, 0, 'Bird 2/2 landfall', { token: true });
@@ -553,7 +557,9 @@ test('Kefka, Court Mage draws a card for each card type among the discarded card
 test('Golbez returns a creature card at four artifacts and drains its power at eight', () => {
   const game = newGame('Swamp');
   put(game, 0, 'Golbez, Crystal Collector');
-  for (let i = 0; i < 8; i += 1) put(game, 0, 'Treasure', { token: true });
+  for (let i = 0; i < 8; i += 1) {
+    put(game, 0, 'Treasure', { token: true });
+  }
   const cat = makeCard(game, 0, 'Coeurl');
   game.players[0].graveyard = [cat];
   game.emit('endStep', { player: 0 });
@@ -1186,7 +1192,9 @@ test("Stuck in Summoner's Sanctum taps the enchanted permanent, keeps it tapped 
   settle(game);
   assert.ok(elves.tapped);
   elves.tapped = false;
-  for (const land of game.lands(1)) game.leave(land, 'graveyard');
+  for (const land of game.lands(1)) {
+    game.leave(land, 'graveyard');
+  }
   const spell = hand(game, 1, 'Llanowar Elves');
   assert.equal(game.plan(1, { generic: 0, pips: ['G'] }, 0, [], 'hand spell creature'), null, 'the Elves cannot pay');
   rejected(game, 1, { type: 'cast', card: spell.id });
@@ -1206,7 +1214,9 @@ test('The Gold Saucer makes a Treasure on a won flip and draws by sacrificing tw
   assert.ok(treasure, 'the won flip made a Treasure');
   saucer.tapped = false;
   const ships = [put(game, 0, 'Cargo Ship'), put(game, 0, 'Cargo Ship')];
-  for (const land of game.lands(0)) land.tapped = false;
+  for (const land of game.lands(0)) {
+    land.tapped = false;
+  }
   const draw = abilityAt(game, saucer, 'Draw');
   game.leave(ships[1], 'graveyard');
   rejected(game, 0, { type: 'activate', permanent: saucer.id, ability: draw }, 'cannot_pay');
@@ -1510,12 +1520,16 @@ test('Retrieve the Esper and Circle of Power reach their tokens after a question
   settle(game);
   const robots = game.battlefield.filter((permanent: any) => game.subtypes(permanent).includes('Robot'));
   assert.equal(robots.length, 2);
-  for (const robot of robots) assert.ok(robot.counters['+1/+1'] > 0, 'flashback put counters on each Robot');
+  for (const robot of robots) {
+    assert.ok(robot.counters['+1/+1'] > 0, 'flashback put counters on each Robot');
+  }
   ok(game, 0, { type: 'cast', card: hand(game, 0, 'Circle of Power').id });
   settle(game);
   const wizards = game.battlefield.filter((permanent: any) => game.subtypes(permanent).includes('Wizard'));
   assert.equal(wizards.length, 2);
-  for (const wizard of wizards) assert.equal(game.power(wizard), 1);
+  for (const wizard of wizards) {
+    assert.equal(game.power(wizard), 1);
+  }
 });
 
 test('Cornered by Black Mages has the opponent sacrifice the creature', () => {
@@ -1596,7 +1610,9 @@ test('Summon: Anima, Reno and Rude and The Fire Crystal sacrifice what they get 
   });
   settle(game);
   assert.equal(named(game, 'Coeurl').length, 2);
-  for (const delayed of game.delayed) delayed.fn();
+  for (const delayed of game.delayed) {
+    delayed.fn();
+  }
   assert.equal(named(game, 'Coeurl').length, 1);
   assert.equal(game.players[0].stats.sacrificed, 3);
 });
@@ -1718,7 +1734,9 @@ test('Ancient Adamantoise makes its ten Treasures in one token event', () => {
 test('Sidequest: Raise a Chocobo does not transform back if it transformed while its trigger waited', () => {
   const game = newGame('Forest');
   const quest = put(game, 0, 'Sidequest: Raise a Chocobo // Black Chocobo');
-  for (let i = 0; i < 4; i += 1) put(game, 0, 'Bird 2/2 landfall', { token: true });
+  for (let i = 0; i < 4; i += 1) {
+    put(game, 0, 'Bird 2/2 landfall', { token: true });
+  }
   game.emit('main1', { player: 0 });
   until(game, x => x.stack.length > 0, 'the trigger on the stack');
   game.transform(quest);
