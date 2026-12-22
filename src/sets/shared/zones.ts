@@ -176,3 +176,7 @@ export const descendCount = (game: G, playerIndex: number) =>
   game.putIntoGraveyard(playerIndex).filter((record: any) => isPermanent(def(record.card.name))).length;
 
 export const descended = (game: G, playerIndex: number) => descendCount(game, playerIndex) > 0;
+
+// Casts the card without paying its mana cost, and exiles it in place of anywhere else it would go.
+export const castThenExile = (game: G, playerIndex: number, card: any) =>
+  game.castFree(playerIndex, card, { exileAfter: true });

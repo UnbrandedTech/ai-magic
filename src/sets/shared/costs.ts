@@ -136,3 +136,12 @@ export const exertCost = {
     next();
   },
 };
+
+// Cost: remove n counters of a kind from the permanent whose ability this is.
+export const removeCounters = (kind: string, n: number) => ({
+  can: (_game: G, permanent: any) => (permanent.counters[kind] ?? 0) >= n,
+  pay: (_game: G, permanent: any, _playerIndex: number, _paid: any, next: () => void) => {
+    permanent.counters[kind] -= n;
+    next();
+  },
+});

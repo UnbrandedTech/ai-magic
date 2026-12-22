@@ -13,14 +13,18 @@ import {
   ability,
   after,
   anyNumber,
+  basicLand,
   battlefield,
   blankWhile,
   boost,
   both,
+  bullets,
   type Ctx,
+  clean,
   createNamed,
   creatures,
   defineCard,
+  distinct,
   divided,
   enterRestBottom,
   eot,
@@ -29,8 +33,10 @@ import {
   type G,
   hasCounter,
   hooks,
+  isCreatureCard,
   isLand,
   isPermanent,
+  isSpellCard,
   lifeX,
   makeMode,
   mine,
@@ -38,14 +44,18 @@ import {
   namedToken,
   names,
   pickOf,
+  rest,
+  row as rowOf,
   scripted,
   search,
   searchRevealed,
   spell,
+  sub,
   tapN,
   targetPerms,
   trig,
   untilStep,
+  WUBRG,
   xSlots,
   yours,
   zoneAb,
@@ -54,33 +64,6 @@ import {
 function finishCards() {
   // ------------------------------------------------------------------ reading a card's own wording
 
-  // The card's text the way the compiler reads it: no reminder text, and "~" where the card names itself.
-  const tidy = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(
-        /\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell|planeswalker)\b/gi,
-        '~',
-      );
-  const rowOf = (cardDef: CardDef, has: string) => {
-    const found = tidy(cardDef)
-      .split('\n')
-      .find(row => row.includes(has));
-    if (found === undefined) {
-      throw new Error(`hand-written card: ${cardDef.name} has no line with "${has}"`);
-    }
-    return found;
-  };
-  // What a triggered ability does: its line without the condition in front of the first comma.
-  const rest = (row: string) => row.slice(row.indexOf(', ') + 2);
-  // The options of a "choose one —" card, without their bullets.
-  const bullets = (cardDef: CardDef) =>
-    tidy(cardDef)
-      .split('\n')
-      .filter(row => row.startsWith('•'))
-      .map(row => row.slice(1).trim());
   // One sentence of a line, found by a few of its words.
   const sentence = (row: string, has: string) => {
     const found = row.match(/[^.]+\./g)?.find(part => part.includes(has));
@@ -92,16 +75,11 @@ function finishCards() {
 
   // ------------------------------------------------------------------ questions about the game
 
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
   const isDragon = (game: G, permanent: any) => sub(game, permanent, 'Dragon');
   // Whether a card has a creature type, which a creature card with changeling has whatever is printed on it.
   const cardSub = (cardDef: CardDef, type: string) =>
     cardDef.subtypes.includes(type) || (cardDef.types.includes('creature') && cardDef.keywords.includes('changeling'));
   const dragonCard = (cardDef: CardDef) => cardSub(cardDef, 'Dragon');
-  const isSpellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
-  const isCreatureCard = (cardDef: CardDef) => cardDef.types.includes('creature');
-  const basicLand = (cardDef: CardDef) => cardDef.basic && isLand(cardDef);
   const spellsCast = (game: G, me: number): number => game.players[me].stats.spells ?? 0;
   const attackers = (game: G, me?: number): any[] =>
     (game.combat?.attackers ?? [])
@@ -139,17 +117,6 @@ function finishCards() {
   // How many different targets were chosen as the spell or ability was put on the stack, legal now or not. A division
   // is announced then (CR 601.2d), so a target that has become illegal keeps its share and the others get no more.
   const aimedAt = (ctx: Ctx) => new Set((ctx.item?.targets ?? ctx.targets).filter(Boolean)).size;
-  // A spell whose targets must all be different.
-  const distinct = (cardDef: CardDef) => {
-    const prev = hooks(cardDef).check;
-    hooks(cardDef).check = (game, playerIndex, choice) => {
-      const picked = choice.targets.filter(Boolean);
-      if (new Set(picked).size !== picked.length) {
-        return 'Each target must be different.';
-      }
-      return prev?.(game, playerIndex, choice) ?? null;
-    };
-  };
 
   // ------------------------------------------------------------------ shared effects
 
@@ -712,7 +679,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
@@ -835,7 +802,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         { op: 'draw', n: 3 },
         fn((game, ctx) => {
@@ -1263,7 +1230,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [{ zone: 'opp' }, battlefield('creature you control', { optional: true })],
         { op: 'handPick', t: 0, exile: true },
         counters('+1/+1', 1, 1),
@@ -1301,11 +1268,11 @@ function finishCards() {
     ),
   );
   defineCard('Desperate Measures', cardDef => {
-    const then = sentence(tidy(cardDef), 'When it dies');
+    const then = sentence(clean(cardDef), 'When it dies');
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [creature()],
         { op: 'pump', t: 0, p: 1, tt: -1, kws: [] },
         fn((game, ctx) => {
@@ -1369,7 +1336,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [creature()],
         { op: 'destroy', t: 0 },
         fn((game, ctx) => fleetingWarriors(game, ctx, 2, ['haste'], true)),
@@ -1383,7 +1350,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           const n = ctx.x ?? 0;
@@ -1425,7 +1392,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [{ zone: 'opp' }],
         fn((game, ctx) => {
           const them = +ctx.targets[0]!.slice(1);
@@ -1608,7 +1575,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [creature()],
         { op: 'damage', n: 5, t: 0 },
         {
@@ -1789,7 +1756,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [{ zone: 'any' }, { zone: 'any', optional: true }],
         // Each target is dealt at least 1 damage, so two targets split the 2 evenly and one target takes it all.
         fn((game, ctx) => {
@@ -1860,7 +1827,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ green
 
-  const ANY_COLOR = ['W', 'U', 'B', 'R', 'G'];
   const yourCreature = (optional = false) => battlefield('creature you control', { optional });
   // "Distribute N +1/+1 counters among one, two, or three target creatures you control": one counter each, and
   // the player places whatever is left over when fewer targets were chosen.
@@ -1943,7 +1909,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
@@ -2020,7 +1986,7 @@ function finishCards() {
     dragonstorm(cardDef);
   });
   defineCard('Herd Heirloom', cardDef => {
-    cardDef.mana = [{ colors: ANY_COLOR, only: 'creature' }];
+    cardDef.mana = [{ colors: WUBRG, only: 'creature' }];
     const row = rowOf(cardDef, 'Until end of turn');
     const given = row.split('"')[1];
     ability(
@@ -2063,7 +2029,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [yourCreature(), battlefield('creature an opponent controls')],
         counters('+1/+1', 1, 0),
         fn((game, ctx) => {
@@ -2146,7 +2112,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [own(), own(), { zone: 'player' }, theirs(), theirs(), theirs(), theirs()],
         { op: 'raise', t: 0 },
         { op: 'raise', t: 1 },
@@ -2324,7 +2290,7 @@ function finishCards() {
   const playerOf = (ref: string | null | undefined) => +(ref ?? 'P0').slice(1);
   // A Saga's chapter line, and what the chapter does.
   const chapterRow = (cardDef: CardDef, label: string) => {
-    const found = tidy(cardDef)
+    const found = clean(cardDef)
       .split('\n')
       .find(row => row.startsWith(`${label} — `));
     if (found === undefined) {
@@ -2424,7 +2390,7 @@ function finishCards() {
     ),
   );
   defineCard('Auroral Procession', cardDef =>
-    spell(cardDef, makeMode(tidy(cardDef), [buried('a card in your graveyard', () => true)], { op: 'raise', t: 0 })),
+    spell(cardDef, makeMode(clean(cardDef), [buried('a card in your graveyard', () => true)], { op: 'raise', t: 0 })),
   );
   defineCard('Betor, Kin to All', cardDef =>
     trig(
@@ -2471,7 +2437,7 @@ function finishCards() {
         fn((game, ctx) => {
           const got = new Set<any>();
           const next = (i: number) => {
-            if (i === ANY_COLOR.length) {
+            if (i === WUBRG.length) {
               if (got.size >= 5) {
                 game.win(ctx.ctrl, `${ctx.name.replace(/ trigger$/, '')} put +1/+1 counters on five Dragons.`);
               }
@@ -2480,11 +2446,11 @@ function finishCards() {
             const dragons = mine(
               game,
               ctx.ctrl,
-              permanent => isDragon(game, permanent) && game.colorsOf(permanent).includes(ANY_COLOR[i]),
+              permanent => isDragon(game, permanent) && game.colorsOf(permanent).includes(WUBRG[i]),
             );
             game.pickPerms(
               ctx.ctrl,
-              `Choose a ${colorNames[ANY_COLOR[i]]} Dragon you control to put a +1/+1 counter on.`,
+              `Choose a ${colorNames[WUBRG[i]]} Dragon you control to put a +1/+1 counter on.`,
               dragons,
               1,
               1,
@@ -2512,7 +2478,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           const doomed = game.battlefield.filter(
@@ -2528,7 +2494,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [
           pickOf(
             'a creature with power 3 or less',
@@ -2561,7 +2527,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [yourCreature(), battlefield('creature an opponent controls', { optional: true })],
         fn((game, ctx) => {
           const [fighter, other] = ctx.targets.map((id: string | null) => game.perm(id));
@@ -2863,11 +2829,11 @@ function finishCards() {
     );
   });
   defineCard('Jeskai Revelation', cardDef => {
-    const monks = scripted(sentence(tidy(cardDef), 'Monk'));
+    const monks = scripted(sentence(clean(cardDef), 'Monk'));
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [
           {
             zone: 'bf',
@@ -2968,7 +2934,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [buried('a creature card in your graveyard', (_game, _card, found) => isCreatureCard(found)), creature()],
         fn((game, ctx) => {
           // CR 608.2b: a card that has become an illegal target still tells the spell its power.
@@ -3109,7 +3075,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [buried('a permanent card in your graveyard', (_game, _card, found) => isPermanent(found))],
         fn((game, ctx) => {
           const card = game.gyCard(ctx.targets[0]);
@@ -3142,7 +3108,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
@@ -3238,7 +3204,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef).replace('\n', ' '),
+        clean(cardDef).replace('\n', ' '),
         [creature()],
         { op: 'stun', t: 0, n: 3 },
         fn((game, ctx) => {
@@ -3447,7 +3413,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [
           pickOf(
             'a creature without flying',
@@ -4050,7 +4016,7 @@ function finishCards() {
     );
   });
   defineCard('New Way Forward', cardDef => {
-    const text = tidy(cardDef);
+    const text = clean(cardDef);
     const payback = sentence(text, 'When damage is prevented');
     spell(
       cardDef,

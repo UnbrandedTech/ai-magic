@@ -4,6 +4,7 @@
 
 import type { Activated, CardDef, Effect, Mode, TargetSpec, Trigger } from '../../cards.ts';
 import { def, parseCost, script } from '../../cards.ts';
+import { clean } from './text.ts';
 
 // For cards with more than one face: a Case's "to solve" ability and a craft ability, built from a test or a type.
 export { craft, solving } from '../../cards.ts';
@@ -118,3 +119,40 @@ export const boost = (cardDef: CardDef, apply: (game: G, source: any, permanent:
 };
 
 export const after = (row: string) => row.slice(row.indexOf(': ') + 2);
+
+export const whole = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
+  spell(cardDef, makeMode(clean(cardDef).replaceAll('\n', ' '), targets, ...effects));
+
+export const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
+  trig(cardDef, on, mode, { when: test, once });
+
+// A trigger's `when` for a permanent entering under your control that passes the test.
+export const youEnter =
+  (test: (game: G, self: any, entering: any) => boolean): NonNullable<Trigger['when']> =>
+  (game, self, event) =>
+    event.perm.ctrl === self.ctrl && test(game, self, event.perm);
+
+// A trigger's `when` for an event about the permanent itself.
+export const itself = (_game: G, self: any, event: any) => event.perm === self;
+
+// Whether a trigger of this permanent for that event is waiting to be put on the stack.
+export const waiting = (game: G, self: any, on: string) =>
+  game.trigQ.some((queued: any) => queued.source === self.id && queued.trig.on === on);
+
+// Finishes a Class card at each of its levels, which are cards of their own to the compiler.
+export const classCard = (name: string, apply: (cardDef: CardDef, level: number) => void) => {
+  for (const level of [2, 3, 1]) {
+    defineCard(level === 1 ? name : `${name} (level ${level})`, cardDef => apply(cardDef, level));
+  }
+};
+
+// A trigger's `when` for the Class becoming that level.
+export const reaches =
+  (level: number): NonNullable<Trigger['when']> =>
+  (_game, self, event) =>
+    event.perm === self && event.n === level;
+
+// The spell half of a card with a prepared spell.
+export const prepSpell = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) => {
+  cardDef.prep!.modes = [makeMode(cardDef.prep!.text, targets, ...effects)];
+};

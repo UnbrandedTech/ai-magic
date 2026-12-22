@@ -8,10 +8,13 @@ import {
   ability,
   after,
   anyNumber,
+  basicLand,
   battlefield,
   blankAura,
   boost,
+  bullets,
   type Ctx,
+  clean,
   createNamed,
   creatures,
   defineCard,
@@ -26,7 +29,9 @@ import {
   type G,
   graveyardTarget,
   hooks,
+  isCreatureCard,
   isLand,
+  isSpellCard,
   lookAtHand,
   make,
   makeMode,
@@ -37,50 +42,30 @@ import {
   notChosen,
   OPP,
   pickOf,
+  removeCounters,
+  rest,
+  row as rowOf,
   sacOne,
   scripted,
   search,
   searchRevealed,
   show,
   spell,
+  sub,
   targetPerms,
   thisTurn,
   tokenFx,
   topOfLibrary,
   trig,
+  WUBRG,
   yours,
 } from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ reading a card's own wording
 
-  // The card's text the way the compiler reads it: no reminder text, and "~" where the card names itself.
-  const tidy = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(
-        /\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell|planeswalker)\b/gi,
-        '~',
-      );
-  const rowOf = (cardDef: CardDef, has: string) => {
-    const found = tidy(cardDef)
-      .split('\n')
-      .find(row => row.includes(has));
-    if (found === undefined) {
-      throw new Error(`hand-written card: ${cardDef.name} has no line with "${has}"`);
-    }
-    return found;
-  };
-  // What a triggered ability does: its line without the condition in front of the first comma.
-  const rest = (row: string) => row.slice(row.indexOf(', ') + 2);
-
   // ------------------------------------------------------------------ questions about the game
 
-  const sub = (game: G, permanent: any, type: string) => game.subtypes(permanent).includes(type);
-  const isSpellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
-  const isCreatureCard = (cardDef: CardDef) => cardDef.types.includes('creature');
   // ponytail: the engine keeps no per-turn record of attacks or of single life gains, so these two read this
   // turn's log lines, which the engine writes for every attack declaration and every change of life total.
   const logged = (game: G, test: (text: string) => boolean) => {
@@ -212,12 +197,6 @@ function finishCards() {
     game.copyToken(game.perm(ctx.source) ?? cardDef.name, ctx.ctrl);
 
   const from = (row: string, marker: string) => row.slice(row.indexOf(marker) + marker.length);
-  // The options of a "choose one —" card, without their bullets.
-  const bullets = (cardDef: CardDef) =>
-    tidy(cardDef)
-      .split('\n')
-      .filter(row => row.startsWith('•'))
-      .map(row => row.slice(1).trim());
   const raidEnd = (cardDef: CardDef, mode: Mode) =>
     trig(cardDef, 'endStep', mode, {
       when: (game, source, event) => yours(game, source, event) && attacked(game, source.ctrl),
@@ -259,8 +238,6 @@ function finishCards() {
     game.damagePerm(second, firstPower, firstKws, first.ctrl, first);
     game.damagePerm(first, secondPower, secondKws, second.ctrl, second);
   };
-
-  const ANY_COLOR = ['W', 'U', 'B', 'R', 'G'];
   const playerOrWalker: TargetSpec = {
     zone: 'any',
     desc: 'a player (P0 or P1) or a planeswalker',
@@ -276,7 +253,6 @@ function finishCards() {
   const playerOf = (ref: string | null) => +(ref ?? 'P0').slice(1);
   const countSpells = (game: G, me: number) =>
     game.players[me].graveyard.filter((card: any) => isSpellCard(def(card.name))).length;
-  const basicLand = (cardDef: CardDef) => cardDef.basic && isLand(cardDef);
   // CR 701.22: scry. The player sends cards to the bottom, then orders what stays on top and what went down.
   const scry = (game: G, me: number, n: number) => {
     const player = game.players[me];
@@ -357,14 +333,6 @@ function finishCards() {
         },
       ),
   });
-  // Cost: remove n counters of a kind from the permanent itself.
-  const removeCounters = (kind: string, n: number) => ({
-    can: (_game: G, permanent: any) => (permanent.counters[kind] ?? 0) >= n,
-    pay: (_game: G, permanent: any, _playerIndex: number, _paid: any, next: () => void) => {
-      permanent.counters[kind] -= n;
-      next();
-    },
-  });
   // "Until end of turn, target creature gains 'When this creature dies, return it to the battlefield ...'"
   const diesThisTurn = (game: G, permanent: any, text: string, apply: (event: any) => void) =>
     game.turnTrigs.push({
@@ -388,7 +356,7 @@ function finishCards() {
     game.choose(
       ctrl,
       'Choose a color.',
-      ANY_COLOR.map(code => ({ id: code, label: code })),
+      WUBRG.map(code => ({ id: code, label: code })),
       1,
       1,
       ([code]: string[]) => enter({ note: code }),
@@ -498,7 +466,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           const small = game.players[ctx.ctrl].graveyard.filter(
@@ -513,7 +481,7 @@ function finishCards() {
     self(cardDef, (_game, source) => source.counters['+1/+1'] >= 3 && { kws: ['flying'], add: ['Knight'] }),
   );
   defineCard('Squad Rallier', cardDef => {
-    const row = tidy(cardDef);
+    const row = clean(cardDef);
     ability(
       cardDef,
       row,
@@ -626,14 +594,14 @@ function finishCards() {
       scripted(after(row)),
     );
   });
-  defineCard('Erudite Wizard', cardDef => secondDraw(cardDef, scripted(rest(tidy(cardDef)))));
+  defineCard('Erudite Wizard', cardDef => secondDraw(cardDef, scripted(rest(clean(cardDef)))));
   defineCard('Faebloom Trick', cardDef => {
-    const [first, second] = tidy(cardDef).split('. ');
+    const [first, second] = clean(cardDef).split('. ');
     const tap = scripted(rest(second));
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           // The reflexive trigger waits for the tokens, which a question about token replacements can hold up.
@@ -651,7 +619,7 @@ function finishCards() {
     secondDraw(
       cardDef,
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => copyOf(game, ctx, cardDef)),
       ),
@@ -736,7 +704,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) =>
           game.draw(
@@ -773,7 +741,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef).replace('\n', ' '),
+        clean(cardDef).replace('\n', ' '),
         [battlefield('creature')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -905,7 +873,7 @@ function finishCards() {
       cardDef,
       'etb',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [battlefield('creature an opponent controls')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -918,7 +886,7 @@ function finishCards() {
     ),
   );
   defineCard('Vampire Gourmand', cardDef => {
-    const row = tidy(cardDef);
+    const row = clean(cardDef);
     trig(
       cardDef,
       'attacks',
@@ -943,7 +911,7 @@ function finishCards() {
     );
   });
   defineCard('Vengeful Bloodwitch', cardDef =>
-    trig(cardDef, 'creatureDies', scripted(rest(tidy(cardDef))), {
+    trig(cardDef, 'creatureDies', scripted(rest(clean(cardDef))), {
       when: (_game, source, event) => event.perm.ctrl === source.ctrl,
     }),
   );
@@ -974,7 +942,7 @@ function finishCards() {
   // ------------------------------------------------------------------ red
 
   defineCard('Battlesong Berserker', cardDef =>
-    trig(cardDef, 'attackAny', scripted(rest(tidy(cardDef))), { when: yours }),
+    trig(cardDef, 'attackAny', scripted(rest(clean(cardDef))), { when: yours }),
   );
   defineCard('Bulk Up', cardDef =>
     spell(
@@ -992,7 +960,7 @@ function finishCards() {
     ),
   );
   defineCard('Courageous Goblin', cardDef =>
-    trig(cardDef, 'attacks', scripted(from(tidy(cardDef), 'greater, ')), {
+    trig(cardDef, 'attacks', scripted(from(clean(cardDef), 'greater, ')), {
       when: (game, source, event) => event.perm === source && bigOne(game, source.ctrl),
     }),
   );
@@ -1009,7 +977,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield('creature'), gear],
         { op: 'damage', n: 5, t: 0 },
         fn((game, ctx) => {
@@ -1040,7 +1008,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield('creature')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -1055,9 +1023,9 @@ function finishCards() {
       ),
     );
   });
-  defineCard('Gorehorn Raider', cardDef => raidEtb(cardDef, scripted(from(tidy(cardDef), 'this turn, '))));
+  defineCard('Gorehorn Raider', cardDef => raidEtb(cardDef, scripted(from(clean(cardDef), 'this turn, '))));
   defineCard('Kellan, Planar Trailblazer', cardDef => {
-    const [first, second] = tidy(cardDef).split('\n');
+    const [first, second] = clean(cardDef).split('\n');
     const types = (source: any, ...subs: string[]) => {
       source.perma = [...(source.perma ?? []), { p: 0, t: 0, kws: [], subs }];
     };
@@ -1099,7 +1067,7 @@ function finishCards() {
       ),
     );
   });
-  defineCard('Searslicer Goblin', cardDef => raidEnd(cardDef, scripted(from(tidy(cardDef), 'this turn, '))));
+  defineCard('Searslicer Goblin', cardDef => raidEnd(cardDef, scripted(from(clean(cardDef), 'this turn, '))));
   defineCard('Slumbering Cerberus', cardDef => {
     flag(cardDef, 'noUntap');
     trig(cardDef, 'eachEnd', scripted(from(rowOf(cardDef, 'Morbid'), 'this turn, ')), { when: died });
@@ -1108,7 +1076,7 @@ function finishCards() {
     raidEtb(
       cardDef,
       makeMode(
-        from(tidy(cardDef), 'this turn, '),
+        from(clean(cardDef), 'this turn, '),
         [],
         fn((game, ctx) => {
           const me = ctx.ctrl;
@@ -1144,7 +1112,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield('creature you control'), battlefield('creature an opponent controls')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -1194,12 +1162,12 @@ function finishCards() {
     ),
   );
   defineCard('Needletooth Pack', cardDef =>
-    trig(cardDef, 'endStep', scripted(from(tidy(cardDef), 'this turn, ')), {
+    trig(cardDef, 'endStep', scripted(from(clean(cardDef), 'this turn, ')), {
       when: (game, source, event) => yours(game, source, event) && died(game),
     }),
   );
   defineCard('Preposterous Proportions', cardDef =>
-    spell(cardDef, makeMode(tidy(cardDef), [], teamPump(10, 10, 'vigilance'))),
+    spell(cardDef, makeMode(clean(cardDef), [], teamPump(10, 10, 'vigilance'))),
   );
   defineCard('Spinner of Souls', cardDef =>
     trig(
@@ -1329,7 +1297,7 @@ function finishCards() {
     raidEnd(
       cardDef,
       makeMode(
-        from(tidy(cardDef), 'this turn, '),
+        from(clean(cardDef), 'this turn, '),
         [],
         fn((game, ctx) => {
           const opp = 1 - ctx.ctrl;
@@ -1448,7 +1416,7 @@ function finishCards() {
     ),
   );
   defineCard('Ravenous Amulet', cardDef => {
-    const [feed, drain] = tidy(cardDef).split('\n');
+    const [feed, drain] = clean(cardDef).split('\n');
     ability(
       cardDef,
       feed,
@@ -1555,7 +1523,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn(game => game.destroyAll(game.battlefield.filter((permanent: any) => game.isCreature(permanent)))),
       ),
@@ -1574,7 +1542,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn(game =>
           game.leaveAll(
@@ -1597,7 +1565,7 @@ function finishCards() {
       cardDef,
       'upkeep',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [battlefield('other nonland permanent you control')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -1613,7 +1581,7 @@ function finishCards() {
       cardDef,
       'etb',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) =>
           searchRevealed(
@@ -1631,7 +1599,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [{ zone: 'stack', filter: { not: ['creature'] } }],
         fn((game, ctx) => {
           const item = game.stack.find((entry: any) => entry.id === ctx.targets[0]);
@@ -1670,7 +1638,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           // With one opponent; what changes the life loss changes the life gained too.
@@ -1686,7 +1654,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield('creature')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -1699,7 +1667,7 @@ function finishCards() {
             test: (event: any) => event.perm === permanent,
             ctrl: permanent.ctrl,
             name: game.defOf(permanent).name,
-            text: tidy(cardDef).split('"')[1],
+            text: clean(cardDef).split('"')[1],
             fn: (event: any) => {
               comeBack(game, permanent.card, { tapped: true });
               createNamed(game, event.perm.ctrl, 'Treasure');
@@ -1781,7 +1749,7 @@ function finishCards() {
     };
     spell(
       cardDef,
-      makeMode(tidy(cardDef), [corpse, corpse], { op: 'raise', t: 0 }, { op: 'raise', t: 1 }, { op: 'discard', n: 1 }),
+      makeMode(clean(cardDef), [corpse, corpse], { op: 'raise', t: 0 }, { op: 'raise', t: 1 }, { op: 'discard', n: 1 }),
     );
   });
   defineCard('Painful Quandary', cardDef =>
@@ -1789,7 +1757,7 @@ function finishCards() {
       cardDef,
       'cast',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => {
           const who = ctx.ev.player;
@@ -1817,7 +1785,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           const dead = game.players.flatMap((player: any) => [...player.graveyard]);
@@ -1847,7 +1815,7 @@ function finishCards() {
     ),
   );
   defineCard('Stromkirk Bloodthief', cardDef =>
-    trig(cardDef, 'endStep', scripted(from(tidy(cardDef), 'this turn, ')), {
+    trig(cardDef, 'endStep', scripted(from(clean(cardDef), 'this turn, ')), {
       when: (game, source, event) =>
         yours(game, source, event) && (game.players[1 - source.ctrl].stats.lifeLost ?? 0) > 0,
     }),
@@ -1859,7 +1827,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => make(game, ctx, { op: 'token', token: 'Treasure' }, game.lands(ctx.ctrl).length)),
       ),
@@ -1881,7 +1849,7 @@ function finishCards() {
       cardDef,
       'attacks',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => {
           const cards = game.players.flatMap((player: any) => player.library.splice(0, 1));
@@ -1928,7 +1896,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [{ zone: 'player' }],
         fn((game, ctx) => {
           const who = +ctx.targets[0].slice(1);
@@ -1943,7 +1911,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield('creature')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -1962,10 +1930,10 @@ function finishCards() {
     const goblin = tokenFx('Create a 1/1 red Goblin creature token.');
     ability(
       cardDef,
-      tidy(cardDef),
+      clean(cardDef),
       { tap: true },
       makeMode(
-        after(tidy(cardDef)),
+        after(clean(cardDef)),
         [],
         fn((game, ctx) =>
           make(game, ctx, goblin, mine(game, ctx.ctrl, permanent => sub(game, permanent, 'Goblin')).length),
@@ -1977,7 +1945,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           for (const permanent of [...game.battlefield]) {
@@ -2033,7 +2001,7 @@ function finishCards() {
       cardDef,
       'etb',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [battlefield('creature an opponent controls')],
         fn((game, ctx) => {
           const source = game.perm(ctx.source);
@@ -2052,7 +2020,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield('creature you control'), battlefield('creature or planeswalker an opponent controls')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -2103,7 +2071,7 @@ function finishCards() {
   defineCard("Dwynen's Elite", cardDef => {
     const anotherElf = (game: G, me: number, itself?: string) =>
       mine(game, me, permanent => permanent.id !== itself && sub(game, permanent, 'Elf')).length > 0;
-    const elf = scripted(from(tidy(cardDef), 'Elf, '));
+    const elf = scripted(from(clean(cardDef), 'Elf, '));
     trig(
       cardDef,
       'etb',
@@ -2126,7 +2094,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           const me = ctx.ctrl;
@@ -2199,7 +2167,7 @@ function finishCards() {
     );
   });
   defineCard('Mild-Mannered Librarian', cardDef => {
-    const row = tidy(cardDef);
+    const row = clean(cardDef);
     ability(
       cardDef,
       row,
@@ -2229,7 +2197,7 @@ function finishCards() {
     );
   });
   defineCard('Nessian Hornbeetle', cardDef => {
-    const grow = scripted(from(tidy(cardDef), 'greater, '));
+    const grow = scripted(from(clean(cardDef), 'greater, '));
     trig(
       cardDef,
       'combat',
@@ -2248,19 +2216,19 @@ function finishCards() {
       { when: (game, source, event) => yours(game, source, event) && bigOne(game, source.ctrl, source) },
     );
   });
-  defineCard('Overrun', cardDef => spell(cardDef, makeMode(tidy(cardDef), [], teamPump(3, 3, 'trample'))));
+  defineCard('Overrun', cardDef => spell(cardDef, makeMode(clean(cardDef), [], teamPump(3, 3, 'trample'))));
   defineCard('Reclamation Sage', cardDef =>
     trig(
       cardDef,
       'etb',
-      makeMode(rest(tidy(cardDef)), [{ ...battlefield('artifact or enchantment'), optional: true }], {
+      makeMode(rest(clean(cardDef)), [{ ...battlefield('artifact or enchantment'), optional: true }], {
         op: 'destroy',
         t: 0,
       }),
     ),
   );
   defineCard('Scavenging Ooze', cardDef => {
-    const row = tidy(cardDef);
+    const row = clean(cardDef);
     ability(
       cardDef,
       row,
@@ -2343,7 +2311,7 @@ function finishCards() {
       cardDef,
       'creatureEnters',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => game.here(ctx.ev.perm) && game.putCounters(ctx.ev.perm, '+1/+1', 1)),
       ),
@@ -2351,7 +2319,7 @@ function finishCards() {
     ),
   );
   defineCard('Heroic Reinforcements', cardDef =>
-    spell(cardDef, makeMode(tidy(cardDef), [], tokenFx(`${tidy(cardDef).split('. ')[0]}.`), teamPump(1, 1, 'haste'))),
+    spell(cardDef, makeMode(clean(cardDef), [], tokenFx(`${clean(cardDef).split('. ')[0]}.`), teamPump(1, 1, 'haste'))),
   );
   defineCard('Lathril, Blade of the Elves', cardDef => {
     const elf = tokenFx('Create a 1/1 green Elf Warrior creature token.');
@@ -2412,7 +2380,7 @@ function finishCards() {
       cardDef,
       'cast',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => {
           // A spell that has left the stack is still copied, as it last existed there (CR 608.2h).
@@ -2457,7 +2425,7 @@ function finishCards() {
     ),
   );
   defineCard('Burnished Hart', cardDef => {
-    const row = tidy(cardDef);
+    const row = clean(cardDef);
     ability(
       cardDef,
       row,
@@ -2483,7 +2451,7 @@ function finishCards() {
       cardDef,
       'etb',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => {
           const found: any[] = [];
@@ -2579,12 +2547,12 @@ function finishCards() {
       ),
     );
   });
-  defineCard('Storm Fleet Spy', cardDef => raidEtb(cardDef, scripted(from(tidy(cardDef), 'this turn, '))));
+  defineCard('Storm Fleet Spy', cardDef => raidEtb(cardDef, scripted(from(clean(cardDef), 'this turn, '))));
   defineCard('Cemetery Recruitment', cardDef =>
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [{ zone: 'gy', yours: true, filter: { types: ['creature'] } }],
         fn((game, ctx) => {
           const card = game.gyCard(ctx.targets[0]);
@@ -2636,14 +2604,14 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield('creature')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
           if (!permanent) {
             return;
           }
-          diesThisTurn(game, permanent, tidy(cardDef).split('"')[1], () =>
+          diesThisTurn(game, permanent, clean(cardDef).split('"')[1], () =>
             comeBack(game, permanent.card, { tapped: true, counters: { '+1/+1': 1 } }),
           );
         }),
@@ -2654,7 +2622,7 @@ function finishCards() {
     trig(
       cardDef,
       'combat',
-      makeMode(rest(tidy(cardDef)), [{ ...battlefield('creature'), optional: true }], {
+      makeMode(rest(clean(cardDef)), [{ ...battlefield('creature'), optional: true }], {
         op: 'pump',
         t: 0,
         p: 2,
@@ -2700,17 +2668,17 @@ function finishCards() {
     );
   });
   defineCard('Scorching Dragonfire', cardDef =>
-    spell(cardDef, makeMode(tidy(cardDef), [battlefield('creature or planeswalker')], ...exileInstead(3))),
+    spell(cardDef, makeMode(clean(cardDef), [battlefield('creature or planeswalker')], ...exileInstead(3))),
   );
   defineCard('Obliterating Bolt', cardDef =>
-    spell(cardDef, makeMode(tidy(cardDef), [battlefield('creature or planeswalker')], ...exileInstead(4))),
+    spell(cardDef, makeMode(clean(cardDef), [battlefield('creature or planeswalker')], ...exileInstead(4))),
   );
   defineCard('Volley Veteran', cardDef =>
     trig(
       cardDef,
       'etb',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [battlefield('creature an opponent controls')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -2725,7 +2693,7 @@ function finishCards() {
   defineCard('New Horizons', cardDef => {
     // A static ability of the Aura, so the land has it while the Aura is attached; both mana are one colour.
     hooks(cardDef).mana = (_game, aura, permanent) =>
-      permanent.id === aura.attached && [{ colors: ANY_COLOR, oneColor: true, amount: () => 2 }];
+      permanent.id === aura.attached && [{ colors: WUBRG, oneColor: true, amount: () => 2 }];
   });
   defineCard("Pirate's Cutlass", cardDef =>
     trig(
@@ -2785,14 +2753,16 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield("creature or planeswalker that's black or red")],
         { op: 'exile', t: 0 },
         fn((game, ctx) => scry(game, ctx.ctrl, 1)),
       ),
     ),
   );
-  defineCard('Felidar Cub', cardDef => ability(cardDef, tidy(cardDef), { sac: true }, scripted(after(tidy(cardDef)))));
+  defineCard('Felidar Cub', cardDef =>
+    ability(cardDef, clean(cardDef), { sac: true }, scripted(after(clean(cardDef)))),
+  );
   defineCard('Felidar Retreat', cardDef => {
     const [cat, grow] = bullets(cardDef);
     trig(cardDef, 'landfall', [
@@ -2822,7 +2792,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         { op: 'draw', n: 2 },
         fn((game, ctx) => !attacked(game, ctx.ctrl) && game.discard(ctx.ctrl, 1, ctx.ctrl)),
@@ -2845,7 +2815,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef).replace('\n', ' '),
+        clean(cardDef).replace('\n', ' '),
         [],
         fn((game, ctx) => {
           const me = ctx.ctrl;
@@ -2935,7 +2905,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [{ zone: 'player' }],
         fn((game, ctx) => {
           // They all leave at once.
@@ -2982,7 +2952,7 @@ function finishCards() {
       cardDef,
       'eachCombat',
       makeMode(
-        rest(tidy(cardDef).split('\n').at(-1)!),
+        rest(clean(cardDef).split('\n').at(-1)!),
         [],
         fn((game, ctx) => {
           const opp = 1 - ctx.ctrl;
@@ -3015,7 +2985,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           const milled = [ctx.ctrl, 1 - ctx.ctrl].flatMap(who => millCards(game, who, ctx.x ?? 0));
@@ -3030,7 +3000,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [OPP],
         fn((game, ctx) => {
           const opp = playerOf(ctx.targets[0]);
@@ -3063,7 +3033,7 @@ function finishCards() {
       cardDef,
       'creatureDies',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => {
           game.damagePlayer(ctx.ctrl, 1, ctx.kws, ctx.ctrl, dealer(game, ctx));
@@ -3113,7 +3083,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [OPP],
         fn((game, ctx) => {
           const opp = playerOf(ctx.targets[0]);
@@ -3192,7 +3162,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [OPP, battlefield('permanent you control')],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[1]);
@@ -3272,7 +3242,7 @@ function finishCards() {
       cardDef,
       'upkeep',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => game.damagePlayer(ctx.ctrl, 1, ctx.kws, ctx.ctrl, dealer(game, ctx))),
       ),
@@ -3283,13 +3253,13 @@ function finishCards() {
     trig(cardDef, 'etb', makeMode(rest(rowOf(cardDef, 'enters')), [], { op: 'token', n: 2, token: rat }));
   });
   defineCard('Viashino Pyromancer', cardDef =>
-    trig(cardDef, 'etb', makeMode(rest(tidy(cardDef)), [playerOrWalker], { op: 'damage', n: 2, t: 0 })),
+    trig(cardDef, 'etb', makeMode(rest(clean(cardDef)), [playerOrWalker], { op: 'damage', n: 2, t: 0 })),
   );
   defineCard('Circuitous Route', cardDef =>
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) =>
           search(
@@ -3309,7 +3279,7 @@ function finishCards() {
       cardDef,
       'etb',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) =>
           searchRevealed(
@@ -3352,7 +3322,7 @@ function finishCards() {
       cardDef,
       'cast',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => {
           const source = game.perm(ctx.source);
@@ -3376,7 +3346,7 @@ function finishCards() {
       cardDef,
       'creatureEnters',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => {
           // The count is kept by the ability's source id for this turn, so it goes on even once the source has left.
@@ -3453,7 +3423,7 @@ function finishCards() {
   // ------------------------------------------------------------------ the last stretch of the list
 
   defineCard('Ayli, Eternal Pilgrim', cardDef => {
-    const [feed, banish] = tidy(cardDef)
+    const [feed, banish] = clean(cardDef)
       .split('\n')
       .filter(row => row.includes(': '));
     ability(
@@ -3490,7 +3460,7 @@ function finishCards() {
       cardDef,
       'creatureDies',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) =>
           ctx.ev.wasAttacking
@@ -3608,7 +3578,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [],
         fn((game, ctx) => {
           let waiting = true;
@@ -3623,7 +3593,7 @@ function finishCards() {
             },
             ctrl: ctx.ctrl,
             name: cardDef.name,
-            text: rest(tidy(cardDef)),
+            text: rest(clean(cardDef)),
             // A spell that has left the stack is still copied, as it last existed there (CR 608.2h).
             fn: (event: any) => game.copySpell(event.item, ctx.ctrl),
           });
@@ -3646,7 +3616,7 @@ function finishCards() {
   defineCard("Feldon's Cane", cardDef =>
     ability(
       cardDef,
-      tidy(cardDef),
+      clean(cardDef),
       {
         tap: true,
         extra: {
@@ -3658,7 +3628,7 @@ function finishCards() {
         },
       },
       makeMode(
-        after(tidy(cardDef)),
+        after(clean(cardDef)),
         [],
         fn((game, ctx) => {
           const player = game.players[ctx.ctrl];
@@ -3670,7 +3640,7 @@ function finishCards() {
     ),
   );
   defineCard('Mazemind Tome', cardDef => {
-    const [peek, read, full] = tidy(cardDef).split('\n');
+    const [peek, read, full] = clean(cardDef).split('\n');
     const page = {
       can: () => true,
       pay: (game: G, permanent: any, _playerIndex: number, _paid: any, next: () => void) => {
@@ -3770,7 +3740,7 @@ function finishCards() {
       ),
     );
   }
-  defineCard('Make a Stand', cardDef => spell(cardDef, makeMode(tidy(cardDef), [], teamPump(1, 0, 'indestructible'))));
+  defineCard('Make a Stand', cardDef => spell(cardDef, makeMode(clean(cardDef), [], teamPump(1, 0, 'indestructible'))));
   defineCard('Confiscate', cardDef => {
     // ponytail: control is handed over when the Aura arrives and handed back when it leaves; a later change of
     // the Aura's own controller is not followed.
@@ -3835,10 +3805,10 @@ function finishCards() {
   defineCard('Expedition Map', cardDef =>
     ability(
       cardDef,
-      tidy(cardDef),
+      clean(cardDef),
       { mana: '{2}', tap: true, sac: true },
       makeMode(
-        after(tidy(cardDef)),
+        after(clean(cardDef)),
         [],
         fn((game, ctx) =>
           searchRevealed(game, ctx.ctrl, 'a land card', isLand, card => game.players[ctx.ctrl].hand.push(card)),
@@ -3975,7 +3945,7 @@ function finishCards() {
       cardDef,
       'creatureDies',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [{ zone: 'player' }],
         fn((game, ctx) => {
           if (!game.plan(ctx.ctrl, price)) {
@@ -4031,7 +4001,7 @@ function finishCards() {
       cardDef,
       'attacks',
       makeMode(
-        rest(tidy(cardDef).split('\n').at(-1)!),
+        rest(clean(cardDef).split('\n').at(-1)!),
         [first, extra, extra],
         { op: 'damage', n: 4, t: 0 },
         { op: 'damage', n: 3, t: 1 },
@@ -4065,7 +4035,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield('creature you control'), { ...battlefield('creature an opponent controls'), optional: true }],
         fn((game, ctx) => {
           const permanent = game.perm(ctx.targets[0]);
@@ -4086,7 +4056,7 @@ function finishCards() {
       cardDef,
       'etb',
       makeMode(
-        rest(tidy(cardDef)),
+        rest(clean(cardDef)),
         [],
         fn((game, ctx) => {
           const lands = mine(game, ctx.ctrl, permanent => game.hasType(permanent, 'land'));
@@ -4122,7 +4092,7 @@ function finishCards() {
       cardDef,
       'combat',
       makeMode(
-        from(tidy(cardDef), 'greater, '),
+        from(clean(cardDef), 'greater, '),
         [battlefield('creature you control')],
         // The condition is asked again as the ability resolves (CR 603.4).
         fn((game, ctx) => {
@@ -4169,7 +4139,7 @@ function finishCards() {
     spell(
       cardDef,
       makeMode(
-        tidy(cardDef),
+        clean(cardDef),
         [battlefield('creature')],
         { op: 'counters', t: 0, n: 1 },
         { op: 'pump', t: 0, p: 0, tt: 0, kws: ['flying'] },
@@ -4276,9 +4246,9 @@ function finishCards() {
     hooks(cardDef).noCounter = (game, source, item) =>
       item.kind === 'spell' && item.ctrl === source.ctrl && isSpellCard(game.spellDef(item));
   });
-  defineCard('Time Stop', cardDef => spell(cardDef, makeMode(tidy(cardDef), [], { op: 'endTurn' })));
+  defineCard('Time Stop', cardDef => spell(cardDef, makeMode(clean(cardDef), [], { op: 'endTurn' })));
   defineCard('Joraga Invocation', cardDef =>
-    spell(cardDef, makeMode(tidy(cardDef), [], teamPump(3, 3, 'must be blocked'))),
+    spell(cardDef, makeMode(clean(cardDef), [], teamPump(3, 3, 'must be blocked'))),
   );
   defineCard('Leyline Axe', cardDef => flag(cardDef, 'opening'));
   defineCard("Cultivator's Caravan", cardDef => withCrew(cardDef, 3));
@@ -4475,7 +4445,7 @@ function finishCards() {
   defineCard('Biogenic Upgrade', cardDef => {
     const slot = { ...battlefield('creature'), group: 'upgrade' };
     spell(cardDef, {
-      text: tidy(cardDef),
+      text: clean(cardDef),
       targets: [slot, { ...slot, optional: true }, { ...slot, optional: true }],
       divide: 3,
       effects: [

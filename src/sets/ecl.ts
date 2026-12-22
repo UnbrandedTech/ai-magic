@@ -16,12 +16,15 @@ import {
   battlefield,
   blankWhile,
   boost,
+  bullets,
   type Ctx,
+  clean,
   copiesInstead,
   copyFx,
   createNamed,
   creatures,
   defineCard,
+  distinct,
   eot,
   evoke,
   exileUntilEnd,
@@ -32,6 +35,7 @@ import {
   hasCounter,
   hit,
   hooks,
+  isCreatureCard,
   isLand,
   isPermanent,
   loseAll,
@@ -45,14 +49,18 @@ import {
   OPP,
   onStack,
   pairs,
+  rest,
+  row,
   scripted,
   search,
   searchRevealed,
   spell,
   spentOf,
+  sub,
   tapN,
   trig,
   untilStep,
+  when,
 } from './shared/index.ts';
 
 // Counts the Merfolk each player attacked with this turn. An attacker is counted at the first check of state-based
@@ -136,29 +144,7 @@ const notedType = (game: G, id?: string): string | undefined => game.perm(id)?.n
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(/\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell|card)\b/gi, '~');
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition or its cost.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
   const unsorcery = (line: string) => line.replace(/ Activate only as a sorcery\.$/, '');
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
-  const isCreatureCard = (cardDef: CardDef) => cardDef.types.includes('creature');
   // The subtypes a creature card can have that are not creature types, the same ones the compiler in cards.ts
   // leaves out of a changeling's types.
   const NOT_CREATURE_TYPES = new Set([
@@ -213,8 +199,6 @@ function finishCards() {
     const stand = { card, ctrl: card.owner, counters: {}, mods: [], used: {}, id: '' };
     return cardDef.h?.base?.(game, stand) ?? [cardDef.power ?? 0, cardDef.toughness ?? 0];
   };
-  const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
-    trig(cardDef, on, mode, { when: test, once });
   // A second ability that triggers from the first one's resolution and takes its own targets then.
   const reflex = (game: G, ctx: Ctx, mode: Mode) => {
     // It is an ability of the same permanent, so whatever makes that permanent's abilities trigger again counts.
@@ -235,17 +219,6 @@ function finishCards() {
         trig: { on: 'fn', modes: [mode] },
       });
     }
-  };
-  // A spell or ability with several targets never takes the same one twice.
-  const distinct = (cardDef: CardDef) => {
-    const prev = hooks(cardDef).check;
-    hooks(cardDef).check = (game, playerIndex, choice) => {
-      const chosen = choice.targets.filter(Boolean);
-      if (new Set(chosen).size !== chosen.length) {
-        return 'Each target must be different.';
-      }
-      return prev?.(game, playerIndex, choice) ?? null;
-    };
   };
   const addCheck = (cardDef: CardDef, test: NonNullable<NonNullable<CardDef['h']>['check']>) => {
     const prev = hooks(cardDef).check;
@@ -1831,10 +1804,7 @@ function finishCards() {
     ),
   );
   defineCard('Perfect Intimidation', cardDef => {
-    const [first, second] = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
+    const [first, second] = bullets(cardDef);
     const exileTwo = (slot: number) =>
       fn((game, ctx) => {
         const target = ctx.targets[slot];
@@ -1933,10 +1903,7 @@ function finishCards() {
     ),
   );
   defineCard('Unbury', cardDef => {
-    const [first, second] = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
+    const [first, second] = bullets(cardDef);
     const card = graveyardTarget('a creature card in your graveyard', isCreatureCard);
     spell(
       cardDef,
@@ -1958,11 +1925,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ red
 
-  const bullets = (cardDef: CardDef) =>
-    clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
   // A creature deals damage equal to its power to another permanent.
   const bite = (game: G, biter: any, bitten: any) => {
     if (biter && bitten) {

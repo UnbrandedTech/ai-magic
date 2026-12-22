@@ -1,5 +1,5 @@
 // The hand-written cards of this set and the plugin that describes it. The pieces that more than one set uses are in shared/.
-import type { CardDef, Effect, Mode, TargetSpec, Trigger } from '../cards.ts';
+import type { CardDef, Effect, Mode, TargetSpec } from '../cards.ts';
 import { CARDS, def, parseCost, TOKENS } from '../cards.ts';
 import { COMBAT_STEPS } from '../engine/types.ts';
 import { castCounters, castWithCounters, withCastCounters } from '../mechanics/castCounters.ts';
@@ -16,7 +16,10 @@ import {
   blankWhile,
   boost,
   both,
+  bullets,
   type Ctx,
+  classCard,
+  clean,
   createNamed,
   creatures,
   defineCard,
@@ -31,7 +34,9 @@ import {
   hasCounter,
   hit,
   hooks,
+  isCreatureCard,
   isLand,
+  itself,
   makeMode,
   manaSpent,
   mine,
@@ -41,51 +46,30 @@ import {
   OPP,
   oneColorMana,
   pickOf,
+  reaches,
+  removeCounters,
+  rest,
+  row,
   sacOne,
   scripted,
   search,
   searchRevealed,
   spell,
   spellMv,
+  sub,
   trig,
+  WUBRG,
   zoneAb,
 } from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(
-        /\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell|Class|Vehicle)\b/gi,
-        '~',
-      );
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition or its cost, and what it says after a marker.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
   const tail = (line: string, marker: string) => line.slice(line.indexOf(marker) + marker.length);
   const sentences = (text: string) => text.split(/(?<=\.) /);
   const NUMBER: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
   const attacking = (game: G, permanent: any) =>
     !!game.combat?.attackers.some((attack: any) => attack.id === permanent.id);
-
-  // Trigger conditions.
-  const itself = (_game: G, self: any, event: any) => event.perm === self;
   const another = (_game: G, self: any, event: any) => event.perm !== self && event.perm.ctrl === self.ctrl;
 
   // Scry (CR 701.22a): the player looks at the top cards, chooses which go to the bottom, and puts the rest back on
@@ -1637,10 +1621,7 @@ function finishCards() {
     trig(cardDef, 'blocks', mode, { when: itself });
   });
   defineCard('Brilliance Unleashed', cardDef => {
-    const [burn, raise] = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('•'))
-      .map(line => line.slice(2));
+    const [burn, raise] = bullets(cardDef);
     const [power, toughness] = raise
       .match(/(\d+)\/(\d+)/)!
       .slice(1)
@@ -1696,10 +1677,7 @@ function finishCards() {
     ),
   );
   defineCard('Go Ninja Go', cardDef => {
-    const [flicker, punch] = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('•'))
-      .map(line => line.slice(2));
+    const [flicker, punch] = bullets(cardDef);
     const blink = makeMode(
       flicker,
       [{ zone: 'bf', filter: { types: ['creature'], ctrl: 'you' } }],
@@ -2173,20 +2151,8 @@ function finishCards() {
   );
   // ------------------------------------------------------------------ fourth pass: shared pieces
 
-  // A Class is three definitions, one for each level, and a level has every ability of the levels below it. The
-  // card itself is level 1 and is finished last.
-  const classCard = (name: string, apply: (cardDef: CardDef, level: number) => void) => {
-    for (const level of [2, 3, 1]) {
-      defineCard(level === 1 ? name : `${name} (level ${level})`, cardDef => apply(cardDef, level));
-    }
-  };
-  const reaches =
-    (level: number): NonNullable<Trigger['when']> =>
-    (_game, self, event) =>
-      event.perm === self && event.n === level;
   // A chapter of a Saga: the text after its numeral.
   const chapter = (cardDef: CardDef, numerals: string) => tail(row(cardDef, new RegExp(`^${numerals} — `)), '— ');
-  const creatureCard = (found: CardDef) => found.types.includes('creature');
   const stillExiled = (game: G, cards: any[] = []) =>
     cards.filter((card: any) => game.players[card.owner].exile.includes(card));
   // The power and toughness of a card that is not on the battlefield, where an ability may define them.
@@ -2408,7 +2374,7 @@ function finishCards() {
       'chapter',
       makeMode(
         first,
-        [graveyardTarget('a creature card in your graveyard', creatureCard)],
+        [graveyardTarget('a creature card in your graveyard', isCreatureCard)],
         fn((game, ctx) => {
           const card = game.gyCard(ctx.targets[0]);
           if (!card) {
@@ -2517,7 +2483,7 @@ function finishCards() {
         return [];
       }
       return graveyard
-        .filter((card: any) => creatureCard(def(card.name)) && Math.min(...cardPT(game, card)) <= most)
+        .filter((card: any) => isCreatureCard(def(card.name)) && Math.min(...cardPT(game, card)) <= most)
         .map((card: any) => ({ c: card, zone: graveyard, finality: true, spellOnly: true }));
     };
   });
@@ -2630,7 +2596,7 @@ function finishCards() {
       },
       makeMode(
         tail(line, ': '),
-        [graveyardTarget('a creature card in your graveyard', creatureCard)],
+        [graveyardTarget('a creature card in your graveyard', isCreatureCard)],
         fn((game, ctx) => {
           const card = game.gyCard(ctx.targets[0]);
           if (!card) {
@@ -2867,7 +2833,7 @@ function finishCards() {
     withCastCounters(cardDef);
     trig(cardDef, 'cast', [], {
       when: (game: G, self: any, event: any) => {
-        if (event.player === self.ctrl && event.item.from === 'library' && creatureCard(event.d) && fits(event.d)) {
+        if (event.player === self.ctrl && event.item.from === 'library' && isCreatureCard(event.d) && fits(event.d)) {
           castWithCounters(game, event.item, { '+1/+1': 1 });
         }
         return false;
@@ -3017,7 +2983,7 @@ function finishCards() {
           game.pickCards(
             ctx.ctrl,
             'Choose a creature card exiled with the land to return to the battlefield under your control.',
-            cards.filter((card: any) => creatureCard(def(card.name))),
+            cards.filter((card: any) => isCreatureCard(def(card.name))),
             1,
             1,
             ([chosen]: any[]) => {
@@ -3088,20 +3054,11 @@ function finishCards() {
 
   // ------------------------------------------------------------------ sixth pass
 
-  const WUBRG = ['W', 'U', 'B', 'R', 'G'];
   // "Up to n target creatures": optional slots, none of which may share a target.
   const upTo = (n: number) => anyNumber(battlefield('creature'), n);
   const onEach = (n: number, effect: Effect): Effect[] =>
     Array.from({ length: n }, (_, slot) => ({ ...effect, t: slot }));
   const blanked = (game: G, permanent: any) => game.blanked(permanent);
-  // Removes n counters of a kind from the permanent whose ability this is, as a cost.
-  const removeCounters = (kind: string, n: number) => ({
-    can: (_game: G, permanent: any) => (permanent.counters[kind] ?? 0) >= n,
-    pay: (_game: G, permanent: any, _playerIndex: number, _paid: any, next: () => void) => {
-      permanent.counters[kind] -= n;
-      next();
-    },
-  });
   // A static ability of an Aura or Equipment that applies to the permanent it is attached to.
   const onHost = (cardDef: CardDef, give: (game: G, source: any, permanent: any) => any) =>
     boost(cardDef, (game, source, permanent) => permanent.id === source.attached && give(game, source, permanent));
@@ -3137,10 +3094,7 @@ function finishCards() {
     });
   });
   defineCard('Lita, Little Orphan Amphibian', cardDef => {
-    const [grow, food, look] = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('•'))
-      .map(line => line.slice(2));
+    const [grow, food, look] = bullets(cardDef);
     const modes = [scripted(grow), scripted(food), makeMode(look, [], scryFx(firstNumber(look)))];
     trig(
       cardDef,

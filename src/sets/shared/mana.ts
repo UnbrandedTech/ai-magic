@@ -53,3 +53,15 @@ export const colorsSpent = (spent?: string[]) => new Set((spent ?? []).filter(co
 // How many mana of one colour were spent: "if {U}{U} was spent to cast it" is `spentOf(permanent.cast?.spent, 'U') >= 2`.
 export const spentOf = (spent: string[] | undefined, color: string) =>
   (spent ?? []).filter(paid => paid === color).length;
+
+// The five colours, for mana of any colour.
+export const WUBRG = ['W', 'U', 'B', 'R', 'G'];
+
+// The five colours as the options of a choice.
+export const COLORS = [
+  { id: 'W', label: 'White' },
+  { id: 'U', label: 'Blue' },
+  { id: 'B', label: 'Black' },
+  { id: 'R', label: 'Red' },
+  { id: 'G', label: 'Green' },
+];

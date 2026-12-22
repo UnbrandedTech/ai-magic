@@ -35,3 +35,12 @@ export const lostControl = (game: G, permanent: any) => {
     return over;
   };
 };
+
+// An `until` for "until the end of your next turn".
+export const endOfNextTurn = (game: G, playerIndex: number) => {
+  const next = (game.players[playerIndex].turns ?? 0) + 1;
+  return (inner: G) => {
+    const turns = inner.players[playerIndex].turns ?? 0;
+    return turns > next || (turns === next && (inner.active !== playerIndex || inner.step === 'cleanup'));
+  };
+};

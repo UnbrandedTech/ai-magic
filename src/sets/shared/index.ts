@@ -9,5 +9,6 @@ export * from './keywords.ts';
 export * from './mana.ts';
 export * from './modes.ts';
 export * from './targets.ts';
+export * from './text.ts';
 export * from './tokens.ts';
 export * from './zones.ts';

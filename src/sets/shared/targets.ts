@@ -3,7 +3,7 @@
 import type { CardDef, Effect, Filter, Mode, TargetSpec } from '../../cards.ts';
 import { def, parseFilter } from '../../cards.ts';
 import type { Ctx, G } from './define.ts';
-import { fn } from './define.ts';
+import { fn, hooks } from './define.ts';
 
 export const filterOf = (text: string): Filter => {
   const filter = parseFilter(text);
@@ -110,3 +110,15 @@ export const xSlots: Pick<Mode, 'slots' | 'slotsFromX'> = {
 // The different permanents among a resolving spell's or ability's targets.
 export const targetPerms = (game: G, ctx: Ctx): any[] =>
   [...new Set<string>(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
+
+// The targets of the card's spell or ability must all be different.
+export const distinct = (cardDef: CardDef) => {
+  const prev = hooks(cardDef).check;
+  hooks(cardDef).check = (game, playerIndex, choice) => {
+    const chosen = choice.targets.filter(Boolean);
+    if (new Set(chosen).size !== chosen.length) {
+      return 'Each target must be different.';
+    }
+    return prev?.(game, playerIndex, choice) ?? null;
+  };
+};

@@ -26,7 +26,9 @@ import {
   battlefield,
   boost,
   both,
+  bullets,
   type Ctx,
+  clean,
   createNamed,
   creatures,
   defineCard,
@@ -45,6 +47,7 @@ import {
   hooks,
   isLand,
   isPermanent,
+  isSpellCard,
   make,
   makeMode,
   mine,
@@ -53,6 +56,8 @@ import {
   OPP,
   pickOf,
   plusToken,
+  rest,
+  row,
   sacOne,
   scripted,
   search,
@@ -63,6 +68,8 @@ import {
   targetPerms,
   tokenFx,
   trig,
+  WUBRG,
+  waiting,
   xSlots,
   yours,
   zoneAb,
@@ -71,25 +78,6 @@ import {
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(/\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell|Case)\b/gi, '~');
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition or its cost.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
   const itself = (_game: any, self: any, event: any) => event.perm === self;
   // "When this creature is turned face up": the disguise mechanic emits the event with the permanent.
   const faceUp = (cardDef: CardDef, mode: Mode) => trig(cardDef, 'turnedUp', mode, { when: itself });
@@ -2114,9 +2102,6 @@ function finishCards() {
       },
       game.perm(ctx.source),
     );
-  // True when this ability of the permanent is already waiting to go on the stack, for "one or more" triggers.
-  const waiting = (game: G, self: any, on: string) =>
-    game.trigQ.some((queued: any) => queued.source === self.id && queued.trig.on === on);
   const anyCreature = (optional = false) => battlefield('creature', { optional });
   // Cost: sacrifice permanents you control that pass the test.
   const sacSome = (n: number, what: string, test: (game: G, permanent: any) => boolean) => ({
@@ -3522,9 +3507,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ cards finished in a later pass
 
-  const ANY_COLOR = ['W', 'U', 'B', 'R', 'G'];
-  const isSpellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
-
   defineCard('Hedge Whisperer', cardDef => {
     flag(cardDef, 'mayStayTapped');
     const line = row(cardDef, 'Collect evidence');
@@ -3641,12 +3623,12 @@ function finishCards() {
     boost(
       cardDef,
       (game, source, permanent) =>
-        permanent.ctrl === source.ctrl && !game.hasType(permanent, 'land') && { colors: ANY_COLOR },
+        permanent.ctrl === source.ctrl && !game.hasType(permanent, 'land') && { colors: WUBRG },
     );
     hooks(cardDef).types = (game, source, permanent) =>
       yourLand(game, source, permanent) && { add: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] };
     // The basic land types bring their mana abilities with them: one tap for one mana of any of their colours.
-    hooks(cardDef).mana = (game, source, permanent) => yourLand(game, source, permanent) && [{ colors: ANY_COLOR }];
+    hooks(cardDef).mana = (game, source, permanent) => yourLand(game, source, permanent) && [{ colors: WUBRG }];
   });
   defineCard('Niv-Mizzet, Guildpact', cardDef =>
     trig(
@@ -3678,7 +3660,7 @@ function finishCards() {
       makeMode(
         after(line),
         [],
-        { op: 'mana', out: [ANY_COLOR] },
+        { op: 'mana', out: [WUBRG] },
         fn((game, ctx) => {
           const self = game.perm(ctx.source);
           if (self) {
@@ -3724,7 +3706,7 @@ function finishCards() {
           game.choose(
             ctx.ctrl,
             'Choose the color of the two mana to add.',
-            ANY_COLOR.map(color => ({ id: color, label: `{${color}}{${color}}` })),
+            WUBRG.map(color => ({ id: color, label: `{${color}}{${color}}` })),
             1,
             1,
             ([color]: string[]) => game.exec({ op: 'mana', out: [[color], [color]], keep: true }, ctx),
@@ -4046,7 +4028,7 @@ function finishCards() {
 
   defineCard('Insidious Roots', cardDef => {
     hooks(cardDef).mana = (game, source, permanent) =>
-      permanent.ctrl === source.ctrl && permanent.token && game.isCreature(permanent) && [{ colors: ANY_COLOR }];
+      permanent.ctrl === source.ctrl && permanent.token && game.isCreature(permanent) && [{ colors: WUBRG }];
     trig(cardDef, 'leftGraveyard', scripted(rest(row(cardDef, 'leave your graveyard'))), { when: creatureCardsLeft });
   });
   defineCard('Tenth District Hero', cardDef => {
@@ -4193,7 +4175,7 @@ function finishCards() {
         ),
       ],
     });
-    hooks(cardDef).manaMade = (_game, source, event) => (event.perm.id === source.attached ? [ANY_COLOR] : undefined);
+    hooks(cardDef).manaMade = (_game, source, event) => (event.perm.id === source.attached ? [WUBRG] : undefined);
   });
   defineCard('Treacherous Greed', cardDef => {
     cardDef.addCost = sacOne(
@@ -4338,10 +4320,7 @@ function finishCards() {
     );
   });
   defineCard('Judith, Carnage Connoisseur', cardDef => {
-    const [first, second] = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
+    const [first, second] = bullets(cardDef);
     const [, quoted] = second.match(/"([^"]+)"/)!;
     const imp = namedToken('Imp 2/2 (Judith)', {
       name: 'Imp',

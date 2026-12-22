@@ -16,7 +16,10 @@ import {
   battlefield,
   blankWhile,
   boost,
+  bullets,
+  COLORS,
   type Ctx,
+  clean,
   combos,
   copyFx,
   createNamed,
@@ -47,7 +50,9 @@ import {
   onStack,
   pickOf,
   plusToken,
+  rest,
   retargetFx,
+  row,
   sacOne,
   scripted,
   search,
@@ -55,48 +60,26 @@ import {
   show,
   singleTarget,
   spell,
+  sub,
   thisTurn,
   tokenFx,
   trig,
   untilStep,
+  WUBRG,
+  waiting,
   zoneAb,
 } from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ reading a card's own wording
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(/\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell|Vehicle)\b/gi, '~');
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition.
-  const rest = (line: string) => line.slice(line.indexOf(', ') + 2);
-
   // ------------------------------------------------------------------ shared pieces
 
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
   const controls = (game: G, playerIndex: number, ...types: string[]) =>
     mine(game, playerIndex, permanent => sub(game, permanent, ...types)).length > 0;
   const PLAYER: TargetSpec = { zone: 'player' };
   // The player a "target player" slot holds.
   const playerAt = (ctx: Ctx, slot = 0) => Number(ctx.targets[slot]?.slice(1));
-  // True when the same ability of this permanent is already waiting to go on the stack, for "one or more" triggers.
-  const waiting = (game: G, self: any, on: string) =>
-    game.trigQ.some((queued: any) => queued.source === self.id && queued.trig.on === on);
   // Asks the player to put cards in an order, one card at a time, and hands them back first to last.
   const inOrder = (game: G, playerIndex: number, cards: any[], what: string, then: (ordered: any[]) => void) => {
     const ordered: any[] = [];
@@ -2827,13 +2810,6 @@ function finishCards() {
       ],
     );
   });
-  const COLORS = [
-    { id: 'W', label: 'White' },
-    { id: 'U', label: 'Blue' },
-    { id: 'B', label: 'Black' },
-    { id: 'R', label: 'Red' },
-    { id: 'G', label: 'Green' },
-  ];
   defineCard('Mirage Mesa', cardDef => {
     // CR 614.12: the colour is chosen before it enters, however it enters.
     noteAsEnters(cardDef, 'Choose a color.', () => COLORS.map(color => color.id));
@@ -3047,12 +3023,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ The Big Score and Breaking News, continued
 
-  // The lines of a card that start with a bullet, without the bullet: the modes of a "choose one" ability.
-  const bullets = (cardDef: CardDef) =>
-    clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
   // The words a card puts in quotation marks, as printed: the ability it gives a token or another permanent.
   const quoted = (cardDef: CardDef) => cardDef.text.match(/"([^"]+)"/)![1];
   const equipped = (game: G, ctx: Ctx) => game.perm((game.perm(ctx.source) ?? game.lki(ctx.source))?.attached);
@@ -4440,7 +4410,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ mana worked out as it is made
 
-  const WUBRG = ['W', 'U', 'B', 'R', 'G'];
   // A mana ability with one mode for each colour, for "choose a color" or "of any one color": `units` says how many
   // mana of that colour it adds. The engine's automatic payment does not use these, so a player activates them while
   // they have priority and spends the mana from their pool. That is exact only for mana that can be spent on spells
@@ -4827,10 +4796,7 @@ function finishCards() {
     // The number of times a mode was chosen for a spell: a spree spell keeps its modes in the spree mechanic, and every
     // other modal spell on its stack item (CR 700.2).
     const times = (item: any) => (item ? chosenModes(item.mode).length || (item.chosen?.length ?? 0) : 0);
-    const [first, second, third] = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
+    const [first, second, third] = bullets(cardDef);
     const bird = tokenName('Bird', 1, 1, ['U'], ['Bird'], false, ['flying']);
     const modes = [
       makeMode(

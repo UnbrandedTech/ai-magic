@@ -13,7 +13,9 @@ import {
   battlefield,
   boost,
   both,
+  bullets,
   type Ctx,
+  clean,
   copyFx,
   createNamed,
   creatures,
@@ -26,6 +28,7 @@ import {
   hooks,
   isLand,
   isPermanent,
+  isSpellCard,
   make,
   makeMode,
   mine,
@@ -36,49 +39,30 @@ import {
   onStack,
   pairs,
   pickOf,
+  rest,
+  row,
   sacOne,
   scripted,
   searchRevealed,
   spell,
+  sub,
   thisTurn,
   trig,
   untilStep,
+  when,
 } from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(/\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell)\b/gi, '~');
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition or its cost.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
   // A spell's text without its keyword lines.
   const body = (cardDef: CardDef) =>
     clean(cardDef)
       .split('\n')
       .filter(line => !/^(Bargain|Flash|Enchant \w+)$/.test(line) && !line.startsWith('// '))
       .join(' ');
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
   const whole = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
     spell(cardDef, makeMode(body(cardDef), targets, ...effects));
-  const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
-    trig(cardDef, on, mode, { when: test, once });
   // A second ability that triggers from the first one's resolution and takes its own targets then.
   const reflex = (game: G, ctx: Ctx, mode: Mode) =>
     game.queueTrigger(
@@ -634,7 +618,6 @@ function finishCards() {
     (game, self, event) =>
       event.player === self.ctrl && test(event.d, event, game, self);
   const spellMv = (event: any) => event.d.mv + (event.item?.x ?? 0);
-  const isSpellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
   const controlsFaerie = (game: G, playerIndex: number, except?: any) =>
     mine(game, playerIndex, permanent => permanent !== except && sub(game, permanent, 'Faerie')).length > 0;
   // "When this creature enters, if it was bargained, ...".
@@ -1685,10 +1668,7 @@ function finishCards() {
     );
   });
   defineCard('Charming Scoundrel', cardDef => {
-    const lines = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
+    const lines = bullets(cardDef);
     trig(cardDef, 'etb', [
       scripted(lines[0]),
       scripted(lines[1]),
@@ -2422,10 +2402,7 @@ function finishCards() {
     ),
   );
   defineCard('Sentinel of Lost Lore', cardDef => {
-    const lines = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
+    const lines = bullets(cardDef);
     const exiled = (desc: string, whose: (ctrl: number) => number): TargetSpec => ({
       zone: 'gy',
       desc,
@@ -3181,11 +3158,11 @@ function finishCards() {
   });
   defineCard('Three Bowls of Porridge', cardDef => {
     const lines = clean(cardDef).split('\n');
-    const bullets = lines.filter(line => line.startsWith('• ')).map(line => line.slice(2));
+    const points = lines.filter(line => line.startsWith('• ')).map(line => line.slice(2));
     ability(cardDef, lines.join(' '), { mana: '{2}', tap: true }, [
-      makeMode(bullets[0], [battlefield('creature')], { op: 'damage', n: 2, t: 0 }),
-      makeMode(bullets[1], [battlefield('creature')], { op: 'tap', t: 0 }),
-      makeMode(bullets[2], [], { op: 'sacSelf' }, { op: 'life', n: 3 }),
+      makeMode(points[0], [battlefield('creature')], { op: 'damage', n: 2, t: 0 }),
+      makeMode(points[1], [battlefield('creature')], { op: 'tap', t: 0 }),
+      makeMode(points[2], [], { op: 'sacSelf' }, { op: 'life', n: 3 }),
     ]);
     withModeOnce(cardDef);
   });

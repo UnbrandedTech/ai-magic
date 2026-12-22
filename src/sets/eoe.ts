@@ -14,10 +14,12 @@ import {
   boost,
   both,
   type Ctx,
+  clean,
   copiesInstead,
   createNamed,
   creatures,
   defineCard,
+  distinct,
   eot,
   filterOf,
   flag,
@@ -36,45 +38,27 @@ import {
   names,
   OPP,
   pickOf,
+  rest,
+  row,
   sacOne,
   scripted,
   search,
   searchRevealed,
   spell,
   spellMv,
+  sub,
   tapN,
   tokenFx,
   topOfLibrary,
   trig,
+  waiting,
+  when,
+  whole,
 } from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(
-        /\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell|Spacecraft|Planet)\b/gi,
-        '~',
-      );
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition or its cost.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
   const isType = (game: G, permanent: any, ...types: string[]) => types.some(type => game.hasType(permanent, type));
   // Finishes a card, and gives it warp when its text has a warp cost.
   const card = (name: string, apply: (cardDef: CardDef) => void = () => {}) => {
@@ -84,10 +68,6 @@ function finishCards() {
       withWarp(def(name), cost);
     }
   };
-  const whole = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
-    spell(cardDef, makeMode(clean(cardDef).replaceAll('\n', ' '), targets, ...effects));
-  const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
-    trig(cardDef, on, mode, { when: test, once });
   // The targets a resolving effect still has, each one once even if it was chosen for two slots.
   const chosen = (game: G, ctx: Ctx) =>
     [...new Set(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
@@ -1115,9 +1095,6 @@ function finishCards() {
   // "Void — At the beginning of your end step, if <void>, ...".
   const voidEnd = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
     endStepIf(cardDef, game => voidActive(game), targets, ...effects);
-  // True when the same ability of this permanent is already waiting to go on the stack, for "one or more" triggers.
-  const waiting = (game: G, self: any, on: string) =>
-    game.trigQ.some((queued: any) => queued.source === self.id && queued.trig.on === on);
   // A permanent enters tapped and attacking while there is a combat to join. Its controller chooses whether it
   // attacks the defending player or a planeswalker that player controls (CR 508.4).
   const joinAttack = (game: G, permanent: any) => {
@@ -1154,12 +1131,6 @@ function finishCards() {
   };
   const cardIn = (game: G, zone: 'exile' | 'graveyard', id?: string | null) =>
     game.players.flatMap((player: any) => player[zone]).find((held: any) => held.id === id);
-  const distinct = (cardDef: CardDef) => {
-    hooks(cardDef).check = (_game, _playerIndex, choice) => {
-      const ids = choice.targets.filter(Boolean);
-      return new Set(ids).size === ids.length ? null : 'Each target must be different.';
-    };
-  };
 
   card('Alpharael, Stonechosen', cardDef => {
     cardDef.wardAlt = {

@@ -18,7 +18,10 @@ import {
   blankWhile,
   boost,
   both,
+  bullets,
   type Ctx,
+  clean,
+  createNamed,
   creatures,
   defineCard,
   discardCost,
@@ -33,8 +36,10 @@ import {
   type G,
   graveyardTarget,
   hooks,
+  isCreatureCard,
   isLand,
   isPermanent,
+  isSpellCard,
   lifeCost,
   lostControl,
   make,
@@ -48,16 +53,23 @@ import {
   OPP,
   oneColorMana,
   pickOf,
+  rest,
+  row,
+  SHORT_NAMES,
   sacOne,
   scripted,
   search,
   searchRevealed,
   spell,
+  sub,
   thisTurn,
   tokenFx,
   topOfLibrary,
   trig,
   untilStep,
+  waiting,
+  when,
+  whole,
   zoneAb,
 } from './shared/index.ts';
 
@@ -65,42 +77,13 @@ function finishCards() {
   // ------------------------------------------------------------------ reading a card's own wording
 
   // The short name a card's text uses for itself, where that is not the part of its name before a comma.
-  const SHORT: Record<string, string> = {
+  Object.assign(SHORT_NAMES, {
     'Loki Laufeyson': 'Loki',
     'Kang the Conqueror': 'Kang',
     'Namor the Sub-Mariner': 'Namor',
-  };
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(new RegExp(`\\b${SHORT[cardDef.name] ?? '~'}\\b`, 'g'), '~')
-      .replace(
-        /\bthis (creature|artifact|enchantment|land|Equipment|Aura|Vehicle|Saga|token|permanent|spell)\b/gi,
-        '~',
-      );
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition or its cost.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
+  });
   // What an activated ability's line says after its whole cost, which may itself hold ", " ("{1}, {T}: ...").
   const afterCost = (line: string) => line.slice(line.indexOf(': ') + 2);
-  // The n-th bulleted choice of a modal card, with the bullet removed, and the name in front of it if it has one.
-  const bullets = (cardDef: CardDef) =>
-    clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
   const bullet = (cardDef: CardDef, i: number) => bullets(cardDef)[i].replace(/^[^—.]* — /, '');
   const bulletName = (cardDef: CardDef, i: number) => bullets(cardDef)[i].match(/^([^—.]*) — /)?.[1];
   // The chapter text of a Saga: the line that starts with the roman numeral.
@@ -108,9 +91,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ questions about the game
 
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
-  const isCreatureCard = (cardDef: CardDef) => cardDef.types.includes('creature');
   const creatureCards = (game: G, me: number) =>
     game.players[me].graveyard.filter((card: any) => isCreatureCard(def(card.name))).length;
   const playerOf = (id: string | null) => (id?.match(/^P([01])$/) ? +id[1] : undefined);
@@ -123,15 +103,10 @@ function finishCards() {
       const permanent = game.perm(id);
       return permanent && permanent.ctrl === self.ctrl && game.isCreature(permanent);
     });
-  // True when the same ability of this permanent is already waiting to go on the stack, for "one or more" triggers.
-  const waiting = (game: G, self: any, on: string) =>
-    game.trigQ.some((queued: any) => queued.source === self.id && queued.trig.on === on);
   const upTo = (spec: TargetSpec): TargetSpec => ({ ...spec, optional: true });
 
   // ------------------------------------------------------------------ shared effects
 
-  const token = (game: G, playerIndex: number, name: string, extra: any = {}) =>
-    game.createTokens(playerIndex, [{ name, n: 1, opts: extra }])[0];
   // Scry: the player looks at the top cards and chooses which go to the bottom; the others stay on top.
   // ponytail: the cards keep their order on top and on the bottom; ask for an order if that ever matters.
   const scry = (game: G, playerIndex: number, n: number) => {
@@ -196,8 +171,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ shared card shapes
 
-  const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
-    trig(cardDef, on, mode, { when: test, once });
   // "Whenever a creature you control attacks alone": the mode's effects find that creature in ctx.ev.perm.
   const attacksAlone = (cardDef: CardDef, mode: Mode, self = false) =>
     when(
@@ -214,8 +187,6 @@ function finishCards() {
       mode,
       (game, self, event) => event.player === self.ctrl && game.players[event.player].stats.drawn === 2,
     );
-  const whole = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
-    spell(cardDef, makeMode(clean(cardDef).replaceAll('\n', ' '), targets, ...effects));
   // A power-up ability: the cost and the wording come from the card's own line.
   const powerUp = (cardDef: CardDef, mode?: (text: string) => Mode) => {
     const line = row(cardDef, 'Power-up — ');
@@ -477,7 +448,6 @@ function finishCards() {
     const spellDef = game.spellDef(item);
     return spellDef.mv + (spellDef.cost.x ? (item.x ?? 0) : 0);
   };
-  const isSpellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
   const notLand = (cardDef: CardDef) => !isLand(cardDef);
   const TWO = { generic: 2, pips: [] };
   // The permanent becomes a copy of another, with the exceptions that one entered with (CR 707.9b). The function
@@ -845,7 +815,7 @@ function finishCards() {
       fn((game, ctx) => {
         const player = playerOf(ctx.targets[0]);
         if (player !== undefined) {
-          token(game, player, 'Clue');
+          createNamed(game, player, 'Clue');
         }
         const permanent = game.perm(ctx.targets[1]);
         if (!permanent) {
@@ -988,7 +958,7 @@ function finishCards() {
         fn((game, ctx) => {
           const player = playerOf(ctx.targets[0]);
           if (player !== undefined) {
-            token(game, player, leviathan.token);
+            createNamed(game, player, leviathan.token);
           }
         }),
       ),
@@ -1056,7 +1026,7 @@ function finishCards() {
       makeMode(
         text,
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, redwing)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, redwing)),
       ),
     );
   });
@@ -2186,7 +2156,7 @@ function finishCards() {
       makeMode(
         row(cardDef, 'Whenever'),
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, 'Treasure', { tapped: true })),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, 'Treasure', { tapped: true })),
         planCounter,
       ),
     );
@@ -2698,7 +2668,7 @@ function finishCards() {
             ['Food', 'Treasure'].map(id => ({ id, label: id })),
             1,
             1,
-            ([id]: string[]) => token(game, ctx.ctrl, id),
+            ([id]: string[]) => createNamed(game, ctx.ctrl, id),
           ),
         ),
       ),
@@ -2952,7 +2922,7 @@ function finishCards() {
       makeMode(
         text,
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, moloid)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, moloid)),
       ),
     );
   });
@@ -3342,7 +3312,7 @@ function finishCards() {
       makeMode(
         text,
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, galactus)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, galactus)),
       ),
     );
   });
@@ -3748,7 +3718,7 @@ function finishCards() {
         line,
         [],
         fn((game, ctx) => {
-          token(game, ctx.ctrl, shield, {
+          createNamed(game, ctx.ctrl, shield, {
             afterEntering: (made: any) => {
               const self = game.perm(ctx.source);
               if (!self) {
@@ -4239,7 +4209,7 @@ function finishCards() {
         fn((game, ctx) => {
           const opponent = playerOf(ctx.targets[0]);
           if (opponent !== undefined) {
-            token(game, opponent, theVoid);
+            createNamed(game, opponent, theVoid);
           }
         }),
       ),
@@ -4645,7 +4615,7 @@ function finishCards() {
       makeMode(
         line,
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, zabu)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, zabu)),
       ),
     );
   });
@@ -4692,7 +4662,7 @@ function finishCards() {
           if (self) {
             game.putCounters(self, '+1/+1', 1, false, ctx.ctrl);
           }
-          token(game, ctx.ctrl, tiger);
+          createNamed(game, ctx.ctrl, tiger);
         }),
       ),
     );
@@ -4743,7 +4713,7 @@ function finishCards() {
         fn((game, ctx) => {
           const self = game.perm(ctx.source);
           const n = (self ?? game.lki(ctx.source))?.counters.invasion ?? 0;
-          token(game, ctx.ctrl, alien, {
+          createNamed(game, ctx.ctrl, alien, {
             afterEntering: (made: any) => n && game.putCounters(made, '+1/+1', n, false, ctx.ctrl),
           });
           if (self) {

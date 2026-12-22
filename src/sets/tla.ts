@@ -32,7 +32,10 @@ import {
   blankAura,
   boost,
   both,
+  bullets,
   type Ctx,
+  clean,
+  createNamed,
   creatures,
   defineCard,
   eitherCost,
@@ -55,16 +58,20 @@ import {
   names,
   OPP,
   pickOf,
+  rest,
   retargetFx,
+  row,
   scripted,
   search,
   searchRevealed,
   singleTarget,
   spell,
+  sub,
   tapN,
   targetPerms,
   trig,
   untilStep,
+  WUBRG,
   xSlots,
   zoneAb,
 } from './shared/index.ts';
@@ -72,41 +79,12 @@ import {
 function finishCards() {
   // ------------------------------------------------------------------ reading a card's own wording
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(
-        /\bthis (creature|artifact|enchantment|land|Equipment|Aura|Saga|Vehicle|token|permanent|spell)\b/gi,
-        '~',
-      );
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition.
-  const rest = (line: string) => line.slice(line.indexOf(', ') + 2);
-  // The options of a "choose one —" card, without their bullets.
-  const bullets = (cardDef: CardDef) =>
-    clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('•'))
-      .map(line => line.slice(1).trim());
   // A spell whose whole text is one set of instructions. `skip` leaves out leading lines such as a kicker.
   const whole = (cardDef: CardDef, targets: TargetSpec[], effects: Effect[], skip = 0) =>
     spell(cardDef, makeMode(clean(cardDef).split('\n').slice(skip).join(' '), targets, ...effects));
 
   // ------------------------------------------------------------------ questions about the game
 
-  const sub = (game: G, permanent: any, type: string) => game.subtypes(permanent).includes(type);
   const isType = (cardDef: CardDef, ...types: string[]) =>
     types.some(type => cardDef.types.includes(type) || cardDef.subtypes.includes(type));
   const lessons = (game: G, playerIndex: number) =>
@@ -114,9 +92,6 @@ function finishCards() {
   const count = (game: G, playerIndex: number, type: string) =>
     mine(game, playerIndex, permanent => game.hasType(permanent, type)).length;
   const target = (game: G, ctx: Ctx, i = 0) => game.perm(ctx.targets[i]);
-  // The different permanents among an ability's targets, for "up to two target" effects.
-  const targeted = (game: G, ctx: Ctx): any[] =>
-    [...new Set(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
   // A card's power away from the battlefield; an ability that defines it counts there too.
   const cardPower = (game: G, playerIndex: number, found: CardDef) => {
     const stub = {
@@ -150,8 +125,6 @@ function finishCards() {
   const FOOD: Effect = { op: 'token', n: 1, token: 'Food' };
   const ally = tokenName('Ally', 1, 1, ['W'], ['Ally'], false, []);
   const allies = (n = 1): Effect => ({ op: 'token', n, token: ally });
-  const token = (game: G, playerIndex: number, name: string, extra: any = {}) =>
-    game.createTokens(playerIndex, [{ name, n: 1, opts: extra }])[0];
   // Scry: the player looks at the top cards and chooses which go to the bottom; the others stay on top.
   // ponytail: the cards keep their order on top and on the bottom; ask for an order if that ever matters.
   const scry = (game: G, playerIndex: number, n: number) => {
@@ -326,7 +299,7 @@ function finishCards() {
           }
           const { ctrl } = permanent;
           game.leave(permanent, 'exile');
-          token(game, ctrl, 'Clue');
+          createNamed(game, ctrl, 'Clue');
         }),
       ],
     ),
@@ -470,7 +443,7 @@ function finishCards() {
       [battlefield('creature'), battlefield('creature', { optional: true })],
       [
         fn((game, ctx) => {
-          for (const permanent of targeted(game, ctx)) {
+          for (const permanent of targetPerms(game, ctx)) {
             game.untap(permanent);
             eot(permanent, { p: 2, t: 2 });
           }
@@ -1545,7 +1518,7 @@ function finishCards() {
         row(cardDef, 'Whenever you attack'),
         [],
         fn((game, ctx) => {
-          token(game, ctx.ctrl, boulder, {
+          createNamed(game, ctx.ctrl, boulder, {
             tapped: true,
             afterEntering: (made: any) => {
               game.combat?.attackers.push({ id: made.id, blockers: [], blocked: false });
@@ -1724,7 +1697,7 @@ function finishCards() {
         game.move(card, 'exile');
         game.event(`${card.name} is exiled from the graveyard.`);
         if (def(card.name).types.includes('creature')) {
-          token(game, ctx.ctrl, 'Clue');
+          createNamed(game, ctx.ctrl, 'Clue');
         }
       }),
     );
@@ -1773,7 +1746,7 @@ function finishCards() {
           const hurt = game.turnLog.damage.some((hit: any) => hit.perm === permanent.id && hit.n > 0);
           game.leave(permanent, 'exile');
           if (hurt) {
-            token(game, ctx.ctrl, 'Clue');
+            createNamed(game, ctx.ctrl, 'Clue');
           }
         }),
       ],
@@ -1857,7 +1830,6 @@ function finishCards() {
   ) => {
     hooks(cardDef).entering = (game, source) => manaFrom(game, source, permanent => give(game, source, permanent));
   };
-  const ANY = ['W', 'U', 'B', 'R', 'G'];
   const big = (game: G, playerIndex: number) =>
     creatures(game, playerIndex).filter((permanent: any) => game.power(permanent) >= 4);
   const greatest = (game: G, playerIndex: number) =>
@@ -2668,7 +2640,7 @@ function finishCards() {
     manaWhile(
       cardDef,
       (game, source, permanent) =>
-        permanent.ctrl === source.ctrl && (game.hasType(permanent, 'land') || sub(game, permanent, 'Ally')) && [ANY],
+        permanent.ctrl === source.ctrl && (game.hasType(permanent, 'land') || sub(game, permanent, 'Ally')) && [WUBRG],
     ),
   );
   defineCard('Haru, Hidden Talent', cardDef =>
@@ -2720,7 +2692,7 @@ function finishCards() {
           battlefield('creature you control', { optional: true }),
         ]),
         fn((game, ctx) => {
-          for (const permanent of targeted(game, ctx)) {
+          for (const permanent of targetPerms(game, ctx)) {
             game.putCounters(permanent, '+1/+1', 1);
           }
         }),
@@ -2753,7 +2725,7 @@ function finishCards() {
     );
     // One mana ability per colour, so that all of the mana from one tap is a single colour.
     hooks(cardDef).entering = (game, source) => {
-      for (const color of ANY) {
+      for (const color of WUBRG) {
         manaFrom(
           game,
           source,
@@ -2960,7 +2932,7 @@ function finishCards() {
       text,
       apart([battlefield(what, { optional: true }), battlefield(what, { optional: true })]),
       fn((game, ctx) => {
-        for (const permanent of targeted(game, ctx)) {
+        for (const permanent of targetPerms(game, ctx)) {
           game.putCounters(permanent, '+1/+1', 1);
         }
       }),
@@ -3172,7 +3144,7 @@ function finishCards() {
         row(cardDef, 'attacks'),
         [],
         fn((game, ctx) => {
-          token(game, ctx.ctrl, soldier());
+          createNamed(game, ctx.ctrl, soldier());
         }),
       ),
     );
@@ -3438,7 +3410,7 @@ function finishCards() {
       [],
       fn((game, ctx) => {
         const n = mine(game, 1 - ctx.ctrl, permanent => permanent.card.owner === ctx.ctrl).length;
-        token(game, ctx.ctrl, ally, { afterEntering: (made: any) => game.putCounters(made, '+1/+1', n) });
+        createNamed(game, ctx.ctrl, ally, { afterEntering: (made: any) => game.putCounters(made, '+1/+1', n) });
       }),
     );
     whenYou(
@@ -3584,7 +3556,7 @@ function finishCards() {
         row(cardDef, 'attacks'),
         [],
         fn((game, ctx) => {
-          token(game, ctx.ctrl, ally, {
+          createNamed(game, ctx.ctrl, ally, {
             tapped: true,
             afterEntering: (made: any) => game.combat?.attackers.push({ id: made.id, blockers: [], blocked: false }),
           });
@@ -3705,7 +3677,7 @@ function finishCards() {
         row(cardDef, 'enters'),
         [],
         fn((game, ctx) => {
-          token(game, ctx.ctrl, ally, {
+          createNamed(game, ctx.ctrl, ally, {
             afterEntering: (made: any) => {
               const source = game.perm(ctx.source);
               if (source) {
@@ -3814,7 +3786,7 @@ function finishCards() {
     };
     // One mana ability per colour, so that all of the mana from one tap is a single colour.
     hooks(cardDef).entering = (game, source) => {
-      for (const color of ANY) {
+      for (const color of WUBRG) {
         manaFrom(
           game,
           source,
@@ -4128,13 +4100,13 @@ function finishCards() {
       mine(game, source.ctrl, other => game.nameOf(other) === cardDef.name).length >= 8 && { add: ['creature'] };
   });
   defineCard('Hermitic Herbalist', cardDef => {
-    const unit = { colors: ANY, only: spendOn('Lesson') };
+    const unit = { colors: WUBRG, only: spendOn('Lesson') };
     hooks(cardDef).mana = (_game, source, permanent) => permanent === source && [unit, unit];
   });
-  defineCard('White Lotus Hideout', cardDef => cardDef.mana.push({ colors: ANY, only: spendOn('Lesson', 'Shrine') }));
+  defineCard('White Lotus Hideout', cardDef => cardDef.mana.push({ colors: WUBRG, only: spendOn('Lesson', 'Shrine') }));
   defineCard('Jasmine Dragon Tea Shop', cardDef =>
     cardDef.mana.push({
-      colors: ANY,
+      colors: WUBRG,
       only: tags => spendOn('Ally')(tags) || (tags.includes('ability') && tags.includes('source:Ally')),
     }),
   );
@@ -4437,7 +4409,7 @@ function finishCards() {
       ...makeMode(
         row(cardDef, 'enters'),
         [battlefield('other nonland permanent you control', { optional: true })],
-        fn((game, ctx) => airbendAll(game, targeted(game, ctx), ctx.ctrl)),
+        fn((game, ctx) => airbendAll(game, targetPerms(game, ctx), ctx.ctrl)),
       ),
       slots: besides,
     });

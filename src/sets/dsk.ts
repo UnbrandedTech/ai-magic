@@ -13,12 +13,15 @@ import {
   battlefield,
   blankWhile,
   boost,
+  bullets,
   type Ctx,
+  clean,
   combos,
   createNamed,
   creatures,
   defineCard,
   discardCost,
+  distinct,
   effectsOf,
   eot,
   exileFromGraveyard,
@@ -43,52 +46,26 @@ import {
   noteAsEnters,
   onStack,
   pickOf,
+  rest,
   retargetFx,
+  row,
   sacOne,
   scripted,
   search,
   searchRevealed,
   singleTarget,
   spell,
+  sub,
   targetPerms,
   thisTurn,
   trig,
   untilStep,
+  WUBRG,
 } from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(/\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell)\b/gi, '~');
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition or its cost.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
-  const sub = (game: G, permanent: any, type: string) => game.subtypes(permanent).includes(type);
-  // The permanents an ability targets, each once however many of its targets name it.
-  const targeted = (game: G, ctx: Ctx): any[] =>
-    [...new Set(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
-  // A spell whose targets must all be different.
-  const distinct = (cardDef: CardDef) => {
-    hooks(cardDef).check = (_game, _playerIndex, choice) => {
-      const chosen = choice.targets.filter(Boolean);
-      return new Set(chosen).size === chosen.length ? null : 'Each target must be different.';
-    };
-  };
   const cantBeBlocked = (target: number | 'self' = 0): Effect => ({
     op: 'pump',
     t: target,
@@ -412,7 +389,7 @@ function finishCards() {
         rest(row(cardDef, 'enters')),
         [battlefield('creature', { optional: true })],
         fn((game, ctx) => {
-          const [target] = targeted(game, ctx);
+          const [target] = targetPerms(game, ctx);
           if (!target) {
             return;
           }
@@ -472,7 +449,7 @@ function finishCards() {
           { ...battlefield('creature', { optional: true }), group: 'two' },
         ],
         fn((game, ctx) => {
-          for (const target of targeted(game, ctx)) {
+          for (const target of targetPerms(game, ctx)) {
             game.putCounters(target, '+1/+1', 1);
           }
         }),
@@ -486,7 +463,7 @@ function finishCards() {
         clean(cardDef),
         [battlefield('creature')],
         fn((game, ctx) => {
-          const [target] = targeted(game, ctx);
+          const [target] = targetPerms(game, ctx);
           if (target) {
             eot(target, { p: 2, t: 2, kws: ['flying'], add: ['Horror', 'enchantment'] });
           }
@@ -752,7 +729,7 @@ function finishCards() {
         text.slice(text.indexOf(': ') + 2),
         [pickOf('a creature with a stun counter on it', (game, x) => game.isCreature(x) && x.counters.stun > 0)],
         fn((game, ctx) => {
-          for (const x of [game.perm(ctx.source), ...targeted(game, ctx)]) {
+          for (const x of [game.perm(ctx.source), ...targetPerms(game, ctx)]) {
             if (!x) {
               continue;
             }
@@ -797,7 +774,7 @@ function finishCards() {
         row(cardDef, 'combat damage'),
         [pickOf('a Room you control', (game, x, ctrl) => x.ctrl === ctrl && sub(game, x, 'Room'), true)],
         fn((game, ctx) => {
-          const [target] = targeted(game, ctx);
+          const [target] = targetPerms(game, ctx);
           const locked = target ? lockedDoors(target) : [];
           if (!locked.length) {
             return;
@@ -825,7 +802,7 @@ function finishCards() {
           row(half, 'unlock'),
           [battlefield('creature you control')],
           fn((game, ctx) => {
-            const [target] = targeted(game, ctx);
+            const [target] = targetPerms(game, ctx);
             if (!target) {
               return;
             }
@@ -887,7 +864,7 @@ function finishCards() {
         clean(cardDef),
         [battlefield('nonland permanent')],
         fn((game, ctx) => {
-          const [target] = targeted(game, ctx);
+          const [target] = targetPerms(game, ctx);
           if (!target) {
             return;
           }
@@ -926,7 +903,7 @@ function finishCards() {
         clean(cardDef),
         [battlefield('creature')],
         fn((game, ctx) => {
-          const [target] = targeted(game, ctx);
+          const [target] = targetPerms(game, ctx);
           if (!target) {
             return;
           }
@@ -1273,7 +1250,7 @@ function finishCards() {
                 // One word "target": each creature at most once (CR 115.3).
                 cards.map(() => ({ ...battlefield('creature', { optional: true }), group: 'miasma' })),
                 fn((later, inner) => {
-                  for (const target of targeted(later, inner)) {
+                  for (const target of targetPerms(later, inner)) {
                     eot(target, { p: -2, t: -2 });
                   }
                 }),
@@ -1470,7 +1447,7 @@ function finishCards() {
         row(cardDef, 'damage'),
         [battlefield('creature')],
         fn((game, ctx) => {
-          const [target] = targeted(game, ctx);
+          const [target] = targetPerms(game, ctx);
           if (!target) {
             return;
           }
@@ -1800,7 +1777,7 @@ function finishCards() {
         clean(cardDef),
         [battlefield('creature an opponent controls'), battlefield('creature an opponent controls')],
         fn((game, ctx) => {
-          const both = targeted(game, ctx);
+          const both = targetPerms(game, ctx);
           if (!both.length) {
             return;
           }
@@ -1831,7 +1808,7 @@ function finishCards() {
         clean(cardDef),
         [battlefield('creature')],
         fn((game, ctx) => {
-          const [target] = targeted(game, ctx);
+          const [target] = targetPerms(game, ctx);
           if (!target) {
             return;
           }
@@ -1858,7 +1835,7 @@ function finishCards() {
     also(
       cardDef,
       fn((game, ctx) => {
-        const [target] = targeted(game, ctx);
+        const [target] = targetPerms(game, ctx);
         if (target && delirium(game, ctx.ctrl)) {
           eot(target, { kws: ['double strike'] });
         }
@@ -1872,7 +1849,7 @@ function finishCards() {
         clean(cardDef),
         [battlefield('creature you control')],
         fn((game, ctx) => {
-          const [source] = targeted(game, ctx);
+          const [source] = targetPerms(game, ctx);
           if (source) {
             const power = game.power(source);
             for (const x of game.battlefield.filter((other: any) => other !== source && game.isCreature(other))) {
@@ -1908,7 +1885,6 @@ function finishCards() {
       });
     };
   };
-  const ANY = ['W', 'U', 'B', 'R', 'G'];
   const entersOrAttacks = (cardDef: CardDef, mode: Mode, when?: (game: G, permanent: any) => boolean) => {
     for (const on of ['etb', 'attacks']) {
       trig(cardDef, on, mode, {
@@ -1922,7 +1898,7 @@ function finishCards() {
       text,
       [pickOf('a Room you control', (_game, x, ctrl) => x.ctrl === ctrl && !!def(x.card.name).doors && !x.as)],
       fn((game, ctx) => {
-        const [target] = targeted(game, ctx);
+        const [target] = targetPerms(game, ctx);
         if (!target) {
           return;
         }
@@ -2060,7 +2036,11 @@ function finishCards() {
     distinct(cardDef);
   });
   defineCard('Enduring Vitality', cardDef =>
-    grantsMana(cardDef, ANY, (game, source, permanent) => permanent.ctrl === source.ctrl && game.isCreature(permanent)),
+    grantsMana(
+      cardDef,
+      WUBRG,
+      (game, source, permanent) => permanent.ctrl === source.ctrl && game.isCreature(permanent),
+    ),
   );
   enduring('Enduring Vitality');
   defineCard('Fear of Exposure', cardDef => {
@@ -2098,7 +2078,7 @@ function finishCards() {
       doorNames(source).includes('Greenhouse') && permanent.ctrl === source.ctrl && game.hasType(permanent, 'land');
     room(
       name,
-      cardDef => grantsMana(cardDef, ANY, lit),
+      cardDef => grantsMana(cardDef, WUBRG, lit),
       (cardDef, door, half) =>
         onUnlock(
           cardDef,
@@ -2126,7 +2106,7 @@ function finishCards() {
     );
     // A Room that enters with both doors locked, or with only the other door unlocked, may gain this door later.
     for (const state of [name, 'Rickety Gazebo']) {
-      grantsMana(def(state), ANY, lit);
+      grantsMana(def(state), WUBRG, lit);
     }
   }
   defineCard('Insidious Fungus', cardDef => {
@@ -2192,7 +2172,7 @@ function finishCards() {
         row(cardDef, 'damage'),
         [battlefield('creature')],
         fn((game, ctx) => {
-          const [target] = targeted(game, ctx);
+          const [target] = targetPerms(game, ctx);
           if (!target || !ctx.paid) {
             return;
           }
@@ -2908,7 +2888,7 @@ function finishCards() {
   defineCard("Valgavoth's Lair", cardDef => {
     cardDef.entersTapped = true;
     cardDef.mana.push({ colors: ['chosen'] });
-    noteAsEnters(cardDef, 'Choose a color.', () => ANY);
+    noteAsEnters(cardDef, 'Choose a color.', () => WUBRG);
   });
 
   // ------------------------------------------------------------------ survival
@@ -3363,7 +3343,7 @@ function finishCards() {
     );
   });
   defineCard('Twist Reality', cardDef =>
-    spell(cardDef, scripted('Counter target spell.'), makeMode(row(cardDef, '• Manifest').slice(2), [], dread)),
+    spell(cardDef, scripted('Counter target spell.'), makeMode(row(cardDef, '• Manifest'), [], dread)),
   );
   defineCard('Unable to Scream', cardDef => {
     hooks(cardDef).entering = (game, source) => {
@@ -3439,7 +3419,7 @@ function finishCards() {
       cardDef,
       scripted('Exile target artifact.'),
       scripted('Exile target enchantment.'),
-      makeMode(row(cardDef, '• Manifest').slice(2), [], dread),
+      makeMode(row(cardDef, '• Manifest'), [], dread),
     ),
   );
   defineCard('Cryptid Inspector', cardDef => {
@@ -3611,7 +3591,7 @@ function finishCards() {
     typeLine: 'Land — Plains Island Swamp Mountain Forest',
     types: ['land'],
     subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'],
-    mana: ANY.map(color => ({ colors: [color] })),
+    mana: WUBRG.map(color => ({ colors: [color] })),
   });
   defineCard('Overlord of the Hauntwoods', cardDef => {
     const mode = makeMode(
@@ -3755,9 +3735,9 @@ function finishCards() {
     cardDef.keywords.push("can't be blocked");
     const lines = clean(cardDef).split('\n');
     const head = lines.find(line => line.startsWith('Whenever'))!;
-    const bullets = lines.filter(line => line.startsWith('• ')).map(line => line.slice(2));
+    const points = lines.filter(line => line.startsWith('• ')).map(line => line.slice(2));
     const copy = makeMode(
-      bullets[2],
+      points[2],
       [anotherOfYours()],
       fn((game, ctx) => {
         const self = game.perm(ctx.source);
@@ -3767,10 +3747,10 @@ function finishCards() {
         }
       }),
     );
-    const grow = makeMode(bullets[0], [], { op: 'counters', t: 'self', kind: '+1/+1', n: 2 });
-    const modes = [grow, scripted(bullets[1]), copy].map((mode, i) => ({
+    const grow = makeMode(points[0], [], { op: 'counters', t: 'self', kind: '+1/+1', n: 2 });
+    const modes = [grow, scripted(points[1]), copy].map((mode, i) => ({
       ...mode,
-      text: `${head} ${bullets[i]}`,
+      text: `${head} ${points[i]}`,
       ...notChosen(`hallcreeper${i}`),
     }));
     trig(cardDef, 'combatDamage', modes, {
@@ -3793,13 +3773,10 @@ function finishCards() {
     ),
   );
   defineCard("Let's Play a Game", cardDef => {
-    const bullets = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
+    const points = bullets(cardDef);
     const modes = [
       makeMode(
-        bullets[0],
+        points[0],
         [],
         fn((game, ctx) => {
           for (const x of creatures(game, 1 - ctx.ctrl)) {
@@ -3807,8 +3784,8 @@ function finishCards() {
           }
         }),
       ),
-      makeMode(bullets[1], [], { op: 'discard', n: 2, each: 'opp' }),
-      makeMode(bullets[2], [], { op: 'life', n: -3, each: 'opp' }, { op: 'life', n: 3 }),
+      makeMode(points[1], [], { op: 'discard', n: 2, each: 'opp' }),
+      makeMode(points[2], [], { op: 'life', n: -3, each: 'opp' }, { op: 'life', n: 3 }),
     ];
     spell(
       cardDef,
@@ -3927,7 +3904,7 @@ function finishCards() {
     }),
   );
   defineCard('Twitching Doll', cardDef => {
-    cardDef.mana.push({ colors: ANY });
+    cardDef.mana.push({ colors: WUBRG });
     hooks(cardDef).manaMade = (game, source, event) => {
       if (event.perm === source) {
         game.putCounters(source, 'nest', 1, false, source.ctrl);
@@ -4317,7 +4294,7 @@ function finishCards() {
       cardDef,
       line,
       { tap: true },
-      ANY.map(color => ({
+      WUBRG.map(color => ({
         ...makeMode(line, [], {
           op: 'mana',
           out: [[color], [color]],
@@ -4434,10 +4411,7 @@ function finishCards() {
     );
   });
   defineCard('Untimely Malfunction', cardDef => {
-    const [artifact, redirect, blockers] = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('•'))
-      .map(line => line.slice(1).trim());
+    const [artifact, redirect, blockers] = bullets(cardDef);
     cardDef.modes = [
       makeMode(artifact, [battlefield('artifact')], { op: 'destroy', t: 0 }),
       makeMode(redirect, [singleTarget()], retargetFx()),

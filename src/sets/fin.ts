@@ -21,6 +21,7 @@ import {
   boost,
   both,
   type Ctx,
+  clean,
   copyFx,
   createNamed,
   creatures,
@@ -50,54 +51,31 @@ import {
   pairs,
   pickOf,
   plusToken,
+  rest,
+  row,
   sacOne,
   scripted,
   search,
   searchRevealed,
   show,
   spell,
+  sub,
   thisTurn,
   tokenFx,
   topOfLibrary,
   trig,
+  untilMyNextTurn,
   untilStep,
+  when,
 } from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) => {
-    // A two-faced card is named for both faces, and its text carries the back face after a "//" line.
-    const [own] = cardDef.name.split(' // ');
-    return cardDef.text
-      .split('\n// ')[0]
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(own, '~')
-      .replaceAll(own.split(',')[0], '~')
-      .replace(
-        /\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell|Vehicle|Saga)\b/gi,
-        '~',
-      );
-  };
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition or its cost.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
   // What an activated ability's line says after its cost.
   const costless = (line: string) => line.slice(line.indexOf(': ') + 2);
   // What a line says after its last long dash: a chapter's or a named ability's own words.
   const said = (line: string) => line.slice(line.lastIndexOf(' — ') + 3);
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
   const legendary = (game: G, permanent: any) => game.defOf(permanent).legendary && !permanent.nonLegend;
   const equipment = (game: G, playerIndex: number) =>
     mine(game, playerIndex, permanent => sub(game, permanent, 'Equipment'));
@@ -106,8 +84,6 @@ function finishCards() {
   // The Equipment attached to a permanent.
   const gear = (game: G, permanent: any) =>
     game.battlefield.filter((other: any) => other.attached === permanent.id && sub(game, other, 'Equipment'));
-  const token = (game: G, playerIndex: number, name: string, extra: any = {}) =>
-    game.createTokens(playerIndex, [{ name, n: 1, opts: extra }])[0];
   // Looks at the top n cards, takes up to one that passes the test, and puts the rest on the bottom at random.
   const dig = (game: G, playerIndex: number, n: number, test: (cardDef: CardDef) => boolean) => {
     const player = game.players[playerIndex];
@@ -143,8 +119,6 @@ function finishCards() {
       },
       game.perm(ctx.source),
     );
-  const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
-    trig(cardDef, on, mode, { when: test, once });
   const chapter = (cardDef: CardDef, chapters: number[], mode: Mode) => trig(cardDef, 'chapter', mode, { chapters });
   const whole = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
     spell(cardDef, makeMode(clean(cardDef).split('\n')[0], targets, ...effects));
@@ -165,10 +139,6 @@ function finishCards() {
       game.enter(card, card.owner);
     }
   });
-  const untilMyNextTurn = (game: G, me: number, apply: (permanent: any) => any) => {
-    const from = game.turn;
-    game.lasting.push({ until: (x: G) => x.active === me && x.turn > from, boost: apply });
-  };
   const towns = (game: G, playerIndex: number) => mine(game, playerIndex, permanent => sub(game, permanent, 'Town'));
   // The engine's attach() raises the `attached` event, which "whenever this becomes attached" abilities hear.
   const attachTo = (game: G, worn: any, host: any) => game.attach(worn, host);
@@ -686,7 +656,7 @@ function finishCards() {
             () => {
               game.event(`${player.name} reveals ${top.name}.`);
               game.move(top, 'hand');
-              token(game, ctx.ctrl, 'Food');
+              createNamed(game, ctx.ctrl, 'Food');
               game.exec({ op: 'transform', t: 'self' }, ctx);
             },
           );
@@ -1350,7 +1320,7 @@ function finishCards() {
             h: { ...def(card.name).h, base: undefined },
             cda: undefined,
           };
-          token(game, ctx.ctrl, key);
+          createNamed(game, ctx.ctrl, key);
         }),
       ),
     );
@@ -1369,7 +1339,7 @@ function finishCards() {
           const empower = (permanent: any) =>
             game.isCreature(permanent) && sub(game, permanent, 'Wizard') && eot(permanent, { p: 1, kws: ['lifelink'] });
           creatures(game, ctx.ctrl).forEach(empower);
-          token(game, ctx.ctrl, WIZARD, { afterEntering: empower });
+          createNamed(game, ctx.ctrl, WIZARD, { afterEntering: empower });
         }),
       ),
     );
@@ -1392,7 +1362,7 @@ function finishCards() {
             }
           });
         }),
-        fn((game, ctx) => token(game, ctx.ctrl, WIZARD)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, WIZARD)),
       ),
     );
   });
@@ -2000,7 +1970,7 @@ function finishCards() {
           found => found.subtypes.includes('Mountain'),
           card => game.move(card, 'hand'),
           1,
-          () => token(game, ctx.ctrl, BIRD),
+          () => createNamed(game, ctx.ctrl, BIRD),
         ),
       ),
     );
@@ -2014,7 +1984,7 @@ function finishCards() {
         `${first} ${second}`,
         [{ zone: 'any' }],
         { op: 'damage', n: 'X', t: 0 },
-        fn((game, ctx) => token(game, ctx.ctrl, BIRD)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, BIRD)),
       ),
     );
   });
@@ -2260,7 +2230,7 @@ function finishCards() {
       makeMode(
         row(cardDef),
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, WIZARD)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, WIZARD)),
       ),
     ),
   );
@@ -2292,7 +2262,7 @@ function finishCards() {
       makeMode(
         row(cardDef, 'attacks'),
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, WIZARD)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, WIZARD)),
       ),
     ),
   );

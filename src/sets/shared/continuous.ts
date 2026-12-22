@@ -78,3 +78,9 @@ export const blankAura = (cardDef: CardDef, line: string, keep?: (game: G, perma
     hooks(cardDef).mana = (_game, source, permanent) => permanent.id === source.attached && change.mana;
   }
 };
+
+// What `apply` gives each permanent lasts until that player's next turn.
+export const untilMyNextTurn = (game: G, me: number, apply: (permanent: any) => any) => {
+  const from = game.turn;
+  game.lasting.push({ until: (x: G) => x.active === me && x.turn > from, boost: apply });
+};

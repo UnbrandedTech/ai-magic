@@ -15,16 +15,21 @@ import {
   ability,
   after,
   anyNumber,
+  basicLand,
   battlefield,
   blankWhile,
   boost,
   both,
+  bullets,
+  clean,
   createNamed,
   creatures,
   defineCard,
+  distinct,
   divided,
   effectsOf,
   eitherCost,
+  endOfNextTurn,
   eot,
   exileUntilEnd,
   flag,
@@ -34,6 +39,7 @@ import {
   hooks,
   isLand,
   isPermanent,
+  isSpellCard,
   lifeCost,
   makeMode,
   manaCost,
@@ -46,75 +52,33 @@ import {
   OPP,
   onStack,
   pickOf,
+  rest,
+  row,
   sacOne,
   scripted,
   search,
   searchRevealed,
   spell,
+  sub,
   targetPerms,
   thisTurn,
   tokenFx,
   trig,
+  WUBRG,
+  waiting,
+  when,
+  whole,
+  youEnter,
 } from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: its front face only, no reminder text, and "~" where the card
-  // names itself.
-  const clean = (cardDef: CardDef) => {
-    const own = cardDef.name.split(' // ')[0];
-    return cardDef.text
-      .split('\n// ')[0]
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(own, '~')
-      .replaceAll(own.split(',')[0], '~')
-      .replace(/\bthis (creature|artifact|enchantment|land|Equipment|Aura|Vehicle|token|permanent|spell)\b/gi, '~');
-  };
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => line && (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition.
-  const rest = (line: string) => line.slice(line.indexOf(', ') + 2);
   // What a Saga's chapter says.
   const chapter = (cardDef: CardDef, roman: string) =>
     row(cardDef, new RegExp(`^(?:[IVX]+, )*${roman}(?:, [IVX]+)* — `)).replace(/^.*? — /, '');
-  const bullets = (cardDef: CardDef) =>
-    clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('• '))
-      .map(line => line.slice(2));
-  const whole = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
-    spell(cardDef, makeMode(clean(cardDef).replaceAll('\n', ' '), targets, ...effects));
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
-  const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
-    trig(cardDef, on, mode, { when: test, once });
-  // The event is about a permanent its controller also controls.
-  const youEnter =
-    (test: (game: G, self: any, entering: any) => boolean): NonNullable<Trigger['when']> =>
-    (game, self, event) =>
-      event.perm.ctrl === self.ctrl && test(game, self, event.perm);
   const yours: NonNullable<Trigger['when']> = (_game, self, event) => event.player === self.ctrl;
   const theirs: NonNullable<Trigger['when']> = (_game, self, event) => event.player !== self.ctrl;
-  // A spell whose targets must all be different.
-  const distinct = (cardDef: CardDef) => {
-    const prev = hooks(cardDef).check;
-    hooks(cardDef).check = (game, playerIndex, choice) => {
-      const chosen = choice.targets.filter(Boolean);
-      if (new Set(chosen).size !== chosen.length) {
-        return 'Each target must be different.';
-      }
-      return prev?.(game, playerIndex, choice) ?? null;
-    };
-  };
   // An ability that is put on the stack now and takes its own targets, for reflexive and delayed triggers.
   const reflex = (game: G, ctx: { ctrl: number; source?: string; name: string; kws?: Set<string> }, mode: Mode) =>
     game.queueTrigger(
@@ -127,7 +91,6 @@ function finishCards() {
       },
       game.perm(ctx.source),
     );
-  const basicLand = (cardDef: CardDef) => cardDef.basic && isLand(cardDef);
   const dwarf = () => tokenName('Dwarf', 2, 2, ['R'], ['Dwarf'], false, []);
   // An ability that recruits.
   const recruits = (cardDef: CardDef, on: string, text: string, extra: Partial<Trigger> = {}) => {
@@ -231,10 +194,6 @@ function finishCards() {
     game.event(`${player.name} mills ${names(cards)}.`);
     return cards;
   };
-  const isSpellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
-  // True when the same ability of this permanent is already waiting to go on the stack, for "one or more" triggers.
-  const waiting = (game: G, self: any, on: string) =>
-    game.trigQ.some((queued: any) => queued.source === self.id && queued.trig.on === on);
 
   // The Equipment token two of the Dwarves make; its text is the quoted part of the card that makes it.
   const axe = () =>
@@ -2808,7 +2767,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ finished on a later pass
 
-  const WUBRG = ['W', 'U', 'B', 'R', 'G'];
   // How many times a triggered ability of this permanent triggers once, as the engine counts it with trigX hooks,
   // for a card that queues its own instances of an ability.
   const trigTimes = (game: G, self: any, on: string) => {
@@ -2817,14 +2775,6 @@ function finishCards() {
       times += game.defOf(source).h?.trigX?.(game, source, self, on) ?? 0;
     }
     return times;
-  };
-  // "Until the end of your next turn": over once that player's next turn has reached its cleanup step.
-  const endOfNextTurn = (game: G, playerIndex: number) => {
-    const next = (game.players[playerIndex].turns ?? 0) + 1;
-    return (inner: G) => {
-      const turns = inner.players[playerIndex].turns ?? 0;
-      return turns > next || (turns === next && (inner.active !== playerIndex || inner.step === 'cleanup'));
-    };
   };
 
   defineCard("Bilbo's Gambit", cardDef => {

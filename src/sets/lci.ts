@@ -14,6 +14,7 @@ import {
   boost,
   both,
   type Ctx,
+  clean,
   combos,
   createNamed,
   creatures,
@@ -46,6 +47,8 @@ import {
   OPP,
   onStack,
   pickOf,
+  rest,
+  row,
   sacOne,
   scripted,
   search,
@@ -62,25 +65,6 @@ import {
 function finishCards() {
   // ------------------------------------------------------------------ reading a card's own wording
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(/\bthis (creature|artifact|enchantment|land|Equipment|Aura|Vehicle|token|permanent|spell)\b/gi, '~');
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found.replace(/^• /, '');
-  };
-  // What a line says after its trigger condition or its cost.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
   // What an activated ability does: the line after its whole cost, which may itself hold a comma.
   const said = (line: string) => line.slice(line.indexOf(': ') + 2);
   // The two halves of a line around a reflexive "When you do".

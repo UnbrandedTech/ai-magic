@@ -13,6 +13,7 @@ import {
   boost,
   both,
   type Ctx,
+  clean,
   createNamed,
   creatures,
   defineCard,
@@ -22,19 +23,25 @@ import {
   eot,
   fn,
   type G,
-  hasCounter,
   hooks,
   impending,
   isLand,
   isPermanent,
+  isSpellCard,
+  itself,
   makeMode,
+  manaIn,
   mine,
+  modified,
   namedToken,
   names,
   onStack,
+  rest,
+  row,
   scripted,
   search,
   spell,
+  sub,
   thisTurn,
   trig,
   yours,
@@ -120,37 +127,7 @@ const creatureTypes = () => {
 function finishCards() {
   // ------------------------------------------------------------------ reading a card's own wording
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(
-        /\bthis (creature|artifact|enchantment|land|Equipment|Aura|Vehicle|Saga|token|permanent|spell)\b/gi,
-        '~',
-      );
-  // The one line of a card's text that holds a phrase, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string) => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => line.includes(has));
-    if (found === undefined) {
-      throw new Error(`hand-written card: ${cardDef.name} has no line with "${has}"`);
-    }
-    return found;
-  };
-  // What an ability does: its line without the cost or the condition in front.
-  const rest = (line: string) => line.slice(line.indexOf(', ') + 2);
   const after = (line: string) => line.slice(line.indexOf(': ') + 2);
-  // The first run of mana symbols in a line: an ability's mana cost.
-  const manaIn = (line: string) => {
-    const found = line.match(/(?:\{[^}T]+\})+/);
-    if (!found) {
-      throw new Error(`no mana cost in "${line}"`);
-    }
-    return found[0];
-  };
   // The effect that makes one of the creature tokens a line describes.
   const tokenOf = (line: string) => {
     const found = line.match(
@@ -164,11 +141,9 @@ function finishCards() {
 
   // ------------------------------------------------------------------ questions about the game
 
-  const sub = (game: G, permanent: any, type: string) => game.subtypes(permanent).includes(type);
   const attackers = (game: G): any[] =>
     (game.combat?.attackers ?? []).map((attack: any) => game.perm(attack.id)).filter(Boolean);
-  const leavesSelf = (_game: G, self: any, event: any) => event.perm === self;
-  const entersSelf = leavesSelf;
+  const entersSelf = itself;
   // Another creature entering under the same player's control.
   const otherOfMine = (game: G, self: any, event: any) =>
     event.perm !== self && event.perm.ctrl === self.ctrl && game.isCreature(event.perm);
@@ -178,16 +153,6 @@ function finishCards() {
   const spellMv = (event: any): number =>
     event.d.mv + (event.item.x ?? 0) * (event.d.manaCost.match(/\{X\}/g)?.length ?? 0);
   const bigSpell = (_game: G, self: any, event: any) => event.player === self.ctrl && spellMv(event) >= 4;
-  // CR 700.9: a creature is modified if it has a counter on it, is equipped, or is enchanted by an Aura its
-  // controller controls.
-  const modified = (game: G, permanent: any) =>
-    game.isCreature(permanent) &&
-    (hasCounter(permanent) ||
-      game.battlefield.some(
-        (other: any) =>
-          other.attached === permanent.id &&
-          (sub(game, other, 'Equipment') || (sub(game, other, 'Aura') && other.ctrl === permanent.ctrl)),
-      ));
 
   // ------------------------------------------------------------------ shared effects
 
@@ -834,7 +799,6 @@ function finishCards() {
     hooks(cardDef).tax = (_game, source, playerIndex, spellDef) =>
       playerIndex === source.ctrl && test(spellDef) ? -1 : 0;
   };
-  const isSpellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
   const controls = (game: G, me: number, type: string, except?: string) =>
     mine(game, me, permanent => permanent.id !== except && sub(game, permanent, type)).length > 0;
   // Mills n cards, then lets the player take one of them that passes the test.
@@ -937,7 +901,7 @@ function finishCards() {
     ),
   );
   defineCard('City Pigeon', cardDef =>
-    trig(cardDef, 'leaves', scripted(rest(row(cardDef, 'leaves'))), { when: leavesSelf }),
+    trig(cardDef, 'leaves', scripted(rest(row(cardDef, 'leaves'))), { when: itself }),
   );
   defineCard('Costume Closet', cardDef => {
     const line = row(cardDef, 'Move');
@@ -1012,7 +976,7 @@ function finishCards() {
           }
         }),
       ),
-      { when: leavesSelf },
+      { when: itself },
     ),
   );
   defineCard('Spider-Man, Web-Slinger', cardDef => withWebSlinging(cardDef, manaIn(row(cardDef, 'Web-slinging'))));
@@ -1397,7 +1361,7 @@ function finishCards() {
       }),
     );
     trig(cardDef, 'attacks', mode);
-    trig(cardDef, 'blocks', mode, { when: leavesSelf });
+    trig(cardDef, 'blocks', mode, { when: itself });
   });
   defineCard('Hero in Training', cardDef =>
     trig(

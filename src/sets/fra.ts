@@ -13,7 +13,7 @@ import {
   bearerAttacks,
   blankWhile,
   boost,
-  type Ctx,
+  burn,
   createNamed,
   creatures,
   defineCard,
@@ -41,14 +41,18 @@ import {
   oneColorMana,
   onStack,
   pairs,
+  prepSpell,
   sacOne,
   scripted,
   search,
   searchRevealed,
   spell,
+  sub,
   tapN,
   tokenFx,
   trig,
+  untilMyNextTurn,
+  WUBRG,
   zoneAb,
 } from './shared/index.ts';
 
@@ -60,7 +64,6 @@ function finishCards() {
   const playerOf = (ref?: string | null) => (ref?.match(/^P[01]$/) ? +ref[1] : undefined);
   const self = (cardDef: CardDef, apply: (game: G, source: any) => any) =>
     boost(cardDef, (game, source, permanent) => permanent === source && apply(game, source));
-  const sub = (game: G, permanent: any, type: string) => game.subtypes(permanent).includes(type);
   const walkers = (game: G, playerIndex: number) =>
     mine(game, playerIndex, permanent => game.hasType(permanent, 'planeswalker'));
   const died = (game: G) => game.players[0].stats.died ?? 0;
@@ -74,9 +77,6 @@ function finishCards() {
     apply: (playerIndex: number, next: () => void) => void,
     done: () => void = () => {},
   ) => apply(first, () => apply(1 - first, done));
-  const prepSpell = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) => {
-    cardDef.prep!.modes = [makeMode(cardDef.prep!.text, targets, ...effects)];
-  };
   const greatest = (numbers: number[]) => Math.max(0, ...numbers);
 
   // ------------------------------------------------------------------ white
@@ -614,8 +614,6 @@ function finishCards() {
   // ------------------------------------------------------------------ red
 
   const CADET = tokenFx('Create a 2/2 colorless Wizard Soldier creature token named Cadet.');
-  const burn = (game: G, ctx: Ctx, playerIndex: number, n: number) =>
-    game.damagePlayer(playerIndex, n, ctx.kws, ctx.ctrl, game.dealer(ctx));
   const chooseKw = (game: G, playerIndex: number, permanent: any, kws: string[]) =>
     game.choose(
       playerIndex,
@@ -1332,7 +1330,6 @@ function finishCards() {
   );
   // ------------------------------------------------------------------ shared pieces for the rest of the set
 
-  const WUBRG = ['W', 'U', 'B', 'R', 'G'];
   const line = (cardDef: CardDef, start: string) =>
     cardDef.text.split('\n').find(row => row.startsWith(start)) ?? start;
   // A loyalty ability, found by how its line starts ("+1:", "−3:", "0:").
@@ -1367,10 +1364,6 @@ function finishCards() {
     if (n) {
       game.event(`${game.pname(playerIndex)} adds ${n} ${code} mana.`);
     }
-  };
-  const untilMyNextTurn = (game: G, me: number, apply: (permanent: any) => any) => {
-    const from = game.turn;
-    game.lasting.push({ until: (x: G) => x.active === me && x.turn > from, boost: apply });
   };
   const targetsOf = (item: any) => (item.targets ?? []).filter(Boolean) as string[];
   const teyo = (cardDef: CardDef, keyword: string) =>

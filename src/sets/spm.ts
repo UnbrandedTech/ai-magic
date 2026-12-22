@@ -16,6 +16,7 @@ import {
   boost,
   both,
   type Ctx,
+  clean,
   createNamed,
   creatures,
   defineCard,
@@ -29,17 +30,19 @@ import {
   fn,
   type G,
   graveyardTarget,
-  hasCounter,
   hooks,
   isLand,
   isPermanent,
+  itself,
   lifeCost,
   lookAtHand,
   lostControl,
   make,
   makeMode,
+  manaIn,
   maxHandSize,
   mine,
+  modified,
   names,
   OPP,
   onStack,
@@ -48,6 +51,7 @@ import {
   searchRevealed,
   show,
   spell,
+  sub,
   tapN,
   targetPerms,
   thisTurn,
@@ -60,16 +64,6 @@ import {
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(
-        /\bthis (creature|artifact|enchantment|land|Equipment|Aura|Vehicle|Saga|token|permanent|spell)\b/gi,
-        '~',
-      );
   // One line of a card's text by its position, so the wording comes from the downloaded data.
   const lineOf = (cardDef: CardDef, index: number) => {
     const found = clean(cardDef).split('\n')[index];
@@ -77,14 +71,6 @@ function finishCards() {
       throw new Error(`${cardDef.name}: no line ${index}`);
     }
     return found;
-  };
-  // The first run of mana symbols in a line: an ability's mana cost, or a keyword's cost.
-  const manaIn = (line: string) => {
-    const found = line.match(/(?:\{[^}T]+\})+/);
-    if (!found) {
-      throw new Error(`no mana cost in "${line}"`);
-    }
-    return found[0];
   };
   // The effect that makes the token a line describes.
   const tokenOf = (line: string) => {
@@ -94,18 +80,6 @@ function finishCards() {
     }
     return effectsOf(`C${found[0].slice(1)}.`)[0];
   };
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
-  // CR 700.9: a creature is modified if it has a counter on it, is equipped, or is enchanted by an Aura its
-  // controller controls.
-  const modified = (game: G, permanent: any) =>
-    game.isCreature(permanent) &&
-    (hasCounter(permanent) ||
-      game.battlefield.some(
-        (other: any) =>
-          other.attached === permanent.id &&
-          (sub(game, other, 'Equipment') || (sub(game, other, 'Aura') && other.ctrl === permanent.ctrl)),
-      ));
   const playerOf = (target: string | null | undefined) => (target ? +target[1] : undefined);
   // CR 701.50: the creature's controller draws a card, then discards a card, and a nonland discard puts a +1/+1
   // counter on the creature.
@@ -206,7 +180,6 @@ function finishCards() {
     (test: (game: G, self: any, dealer: any) => boolean) =>
     (game: G, self: any, event: any): boolean =>
       !!event.perm && test(game, self, event.perm);
-  const leavesSelf = (_game: G, self: any, event: any) => event.perm === self;
   // A cost paid by returning a tapped creature you control to its owner's hand.
   const returnTapped: NonNullable<Activated['cost']['extra']> = {
     can: (game, _permanent, playerIndex) =>
@@ -891,7 +864,7 @@ function finishCards() {
       return { p: n, t: n };
     });
     trig(cardDef, 'leaves', makeMode(lineOf(cardDef, 2), [], { op: 'sacrifice', filter: { types: ['land'] } }), {
-      when: leavesSelf,
+      when: itself,
     });
   });
   defineCard('Raging Goblinoids', mayhemCard);
@@ -1434,7 +1407,7 @@ function finishCards() {
     trig(cardDef, 'cast', makeMode(lineOf(cardDef, 2), [], { op: 'untap', t: 'self' }), { when: bigSpell }),
   );
   defineCard('Spider-Girl, Legacy Hero', cardDef =>
-    trig(cardDef, 'leaves', makeMode(lineOf(cardDef, 1), [], tokenOf(lineOf(cardDef, 1))), { when: leavesSelf }),
+    trig(cardDef, 'leaves', makeMode(lineOf(cardDef, 1), [], tokenOf(lineOf(cardDef, 1))), { when: itself }),
   );
   defineCard('Spider-Man India', cardDef => {
     webSlinger(cardDef);

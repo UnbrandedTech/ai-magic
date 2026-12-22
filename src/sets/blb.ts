@@ -13,10 +13,18 @@ import {
   blankWhile,
   boost,
   both,
+  bullets,
+  COLORS,
   type Ctx,
+  castThenExile,
+  classCard,
+  clean,
+  createNamed,
   creatures,
   defineCard,
   discardCost,
+  distinct,
+  endOfNextTurn,
   endOfTurn,
   eot,
   expend,
@@ -27,8 +35,10 @@ import {
   graveyardTarget,
   hit,
   hooks,
+  isCreatureCard,
   isLand,
   isPermanent,
+  isSpellCard,
   lifeCost,
   lookAtHand,
   makeMode,
@@ -40,39 +50,26 @@ import {
   OPP,
   onStack,
   pickOf,
+  reaches,
+  rest,
+  row,
   scripted,
   searchRevealed,
   spell,
+  sub,
   tapN,
   topOfLibrary,
   trig,
   untilStep,
+  waiting,
+  when,
+  whole,
+  youEnter,
 } from './shared/index.ts';
 
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(/\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell)\b/gi, '~');
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
-  // What a line says after its trigger condition or its cost.
-  const rest = (line: string) => line.slice(line.search(/, |: /) + 2);
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
   const controls = (game: G, playerIndex: number, ...types: string[]) =>
     mine(game, playerIndex, permanent => sub(game, permanent, ...types)).length > 0;
   const flightless = (optional = false) =>
@@ -83,8 +80,6 @@ function finishCards() {
       optional,
     );
   const fish = () => tokenName('Fish', 1, 1, ['U'], ['Fish'], false, []);
-  const token = (game: G, playerIndex: number, name: string, extra: any = {}) =>
-    game.createTokens(playerIndex, [{ name, n: 1, opts: extra }])[0];
   // Scry: the player looks at the top cards and chooses which go to the bottom; the others stay on top. Two or
   // more cards going to the same place are put there in an order the player chooses.
   const scry = (game: G, playerIndex: number, n: number) => {
@@ -178,21 +173,10 @@ function finishCards() {
       once: true,
       when: (_game, self, event) => event.perm === self && event.by === self.ctrl,
     });
-  // True when the same ability of this permanent is already waiting to go on the stack, for "one or more" triggers.
-  const waiting = (game: G, self: any, on: string) =>
-    game.trigQ.some((queued: any) => queued.source === self.id && queued.trig.on === on);
   const giftSpell = (cardDef: CardDef, what: Gift, targets: TargetSpec[], ...effects: Effect[]) => {
     withGift(cardDef, what);
     spell(cardDef, makeMode(clean(cardDef).split('\n').slice(1).join(' '), targets, giftFx(what), ...effects));
   };
-  const whole = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) =>
-    spell(cardDef, makeMode(clean(cardDef).replaceAll('\n', ' '), targets, ...effects));
-  const when = (cardDef: CardDef, on: string, mode: Mode, test: NonNullable<Trigger['when']>, once = false) =>
-    trig(cardDef, on, mode, { when: test, once });
-  const youEnter =
-    (test: (game: G, self: any, entering: any) => boolean): NonNullable<Trigger['when']> =>
-    (game, self, event) =>
-      event.perm.ctrl === self.ctrl && test(game, self, event.perm);
   // A second ability that triggers from the first one's resolution and takes its own targets then.
   const reflex = (game: G, ctx: Ctx, mode: Mode) =>
     game.queueTrigger(
@@ -218,7 +202,7 @@ function finishCards() {
         fn((game, ctx) => {
           const [me, opp] = [game.players[ctx.ctrl], game.players[1 - ctx.ctrl]];
           if (game.lands(1 - ctx.ctrl).length > game.lands(ctx.ctrl).length) {
-            token(game, ctx.ctrl, 'Treasure');
+            createNamed(game, ctx.ctrl, 'Treasure');
           }
           if (opp.life > me.life) {
             game.life(ctx.ctrl, 4);
@@ -556,16 +540,13 @@ function finishCards() {
   defineCard('Warren Warleader', cardDef => {
     withOffspring(cardDef, '{2}');
     const rabbit = tokenName('Rabbit', 1, 1, ['W'], ['Rabbit'], false, []);
-    const [first, second] = clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('•'))
-      .map(line => line.slice(1).trim());
+    const [first, second] = bullets(cardDef);
     trig(cardDef, 'attackAny', [
       makeMode(
         first,
         [],
         fn((game, ctx) => {
-          token(game, ctx.ctrl, rabbit, {
+          createNamed(game, ctx.ctrl, rabbit, {
             tapped: true,
             afterEntering: (made: any) => game.combat?.attackers.push({ id: made.id, blockers: [], blocked: false }),
           });
@@ -616,21 +597,6 @@ function finishCards() {
   );
   // ------------------------------------------------------------------ blue
 
-  // A spell whose targets must all be different.
-  const distinct = (cardDef: CardDef) => {
-    const prev = hooks(cardDef).check;
-    hooks(cardDef).check = (game, playerIndex, choice) => {
-      const chosen = choice.targets.filter(Boolean);
-      if (new Set(chosen).size !== chosen.length) {
-        return 'Each target must be different.';
-      }
-      return prev?.(game, playerIndex, choice) ?? null;
-    };
-  };
-  // Casts a card without paying for it; the spell is exiled when it leaves the stack.
-  const castThenExile = (game: G, playerIndex: number, card: any) =>
-    game.castFree(playerIndex, card, { exileAfter: true });
-  const spellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
   const threshold = (game: G, playerIndex: number) => game.players[playerIndex].graveyard.length >= 7;
   const otter = () => tokenName('Otter', 1, 1, ['U', 'R'], ['Otter'], false, ['prowess']);
 
@@ -648,7 +614,7 @@ function finishCards() {
         [
           graveyardTarget(
             'an instant or sorcery card with mana value 4 or less in your graveyard',
-            x => spellCard(x) && x.mv <= 4,
+            x => isSpellCard(x) && x.mv <= 4,
           ),
         ],
         fn((game, ctx) => {
@@ -715,7 +681,7 @@ function finishCards() {
   );
   defineCard('Eddymurk Crab', cardDef => {
     hooks(cardDef).less = (game, playerIndex) =>
-      game.players[playerIndex].graveyard.filter((card: any) => spellCard(def(card.name))).length;
+      game.players[playerIndex].graveyard.filter((card: any) => isSpellCard(def(card.name))).length;
     hooks(cardDef).entering = (game, permanent) => {
       if (game.active !== permanent.ctrl) {
         permanent.tapped = true;
@@ -801,7 +767,7 @@ function finishCards() {
         [
           onStack(
             'an instant or sorcery spell you control',
-            (item, ctrl) => item.kind === 'spell' && item.ctrl === ctrl && spellCard(def(item.card.name)),
+            (item, ctrl) => item.kind === 'spell' && item.ctrl === ctrl && isSpellCard(def(item.card.name)),
           ),
         ],
         { op: 'copySpell', t: 0 },
@@ -880,7 +846,7 @@ function finishCards() {
         fn((game, ctx) => {
           // A copy that was put on the stack was never cast, so it was not cast from anywhere.
           const counter = !ctx.item?.uncast && ctx.item?.from !== 'hand';
-          token(game, ctx.ctrl, made, {
+          createNamed(game, ctx.ctrl, made, {
             afterEntering: (permanent: any) => counter && game.putCounters(permanent, '+1/+1', 1),
           });
         }),
@@ -1081,7 +1047,7 @@ function finishCards() {
           pick: (game: G, ctrl: number, source?: string) => {
             const coins = game.perm(source)?.counters.coin ?? 0;
             return game.players[ctrl].graveyard
-              .filter((card: any) => spellCard(def(card.name)) && def(card.name).mv === coins)
+              .filter((card: any) => isSpellCard(def(card.name)) && def(card.name).mv === coins)
               .map((card: any) => card.id);
           },
         },
@@ -1117,11 +1083,6 @@ function finishCards() {
   });
   // ------------------------------------------------------------------ black
 
-  const bullets = (cardDef: CardDef) =>
-    clean(cardDef)
-      .split('\n')
-      .filter(line => line.startsWith('•'))
-      .map(line => line.slice(1).trim());
   // A target that is chosen only when the gift was promised, and is a required target then.
   const giftOnly = (cardDef: CardDef, index: number) => {
     hooks(cardDef).check = (_game, _playerIndex, choice) => {
@@ -1209,7 +1170,6 @@ function finishCards() {
       },
     );
   };
-  const creatureCard = (cardDef: CardDef) => cardDef.types.includes('creature');
   const oneOne = (permanent: any) => {
     permanent.perma = [...(permanent.perma ?? []), { p: 0, t: 0, kws: [], base: [1, 1] }];
   };
@@ -1229,7 +1189,7 @@ function finishCards() {
     giftSpell(
       cardDef,
       'card',
-      [graveyardTarget('a creature card in your graveyard', creatureCard)],
+      [graveyardTarget('a creature card in your graveyard', isCreatureCard)],
       fn((game, ctx) => {
         const card = game.gyCard(ctx.targets[0]);
         if (!card || !game.take(card)) {
@@ -1250,7 +1210,7 @@ function finishCards() {
     giftSpell(
       cardDef,
       'card',
-      [OPP, graveyardTarget('a creature card in your graveyard', creatureCard, true, true)],
+      [OPP, graveyardTarget('a creature card in your graveyard', isCreatureCard, true, true)],
       fn((game, ctx) => {
         const victim = 1 - ctx.ctrl;
         if (!ctx.targets[0]) {
@@ -1416,7 +1376,7 @@ function finishCards() {
     };
   });
   defineCard("Hazel's Nocturne", cardDef => {
-    const card = graveyardTarget('a creature card in your graveyard', creatureCard, true, true);
+    const card = graveyardTarget('a creature card in your graveyard', isCreatureCard, true, true);
     whole(
       cardDef,
       [card, card],
@@ -1432,7 +1392,7 @@ function finishCards() {
       const exiled = game.players
         .flatMap((player: any) => player.exile)
         .filter((card: any) => card.owner === playerIndex);
-      return [...me.graveyard, ...exiled].filter((card: any) => creatureCard(def(card.name))).length;
+      return [...me.graveyard, ...exiled].filter((card: any) => isCreatureCard(def(card.name))).length;
     };
   });
   defineCard('Iridescent Vinelasher', cardDef => withOffspring(cardDef, '{2}'));
@@ -1658,7 +1618,7 @@ function finishCards() {
         fn((game, ctx) => {
           const found = snails(game, ctx.ctrl);
           if (!found.length) {
-            token(game, ctx.ctrl, snail);
+            createNamed(game, ctx.ctrl, snail);
           } else {
             game.pickPerms(ctx.ctrl, 'Put a +1/+1 counter on a Snail you control.', found, 1, 1, ([permanent]: any[]) =>
               game.putCounters(permanent, '+1/+1', 1),
@@ -1868,7 +1828,7 @@ function finishCards() {
         ),
       ),
       (_game, self, event) =>
-        event.player === self.ctrl && (!creatureCard(event.d) || event.d.subtypes.includes('Otter')),
+        event.player === self.ctrl && (!isCreatureCard(event.d) || event.d.subtypes.includes('Otter')),
       true,
     ),
   );
@@ -1996,7 +1956,7 @@ function finishCards() {
           );
         }),
       ),
-      (_game, self, event) => event.player === self.ctrl && spellCard(event.d),
+      (_game, self, event) => event.player === self.ctrl && isSpellCard(event.d),
     ),
   );
   defineCard('Sunspine Lynx', cardDef => {
@@ -2235,7 +2195,7 @@ function finishCards() {
               game.move(card, 'hand');
             }
             if (controls(game, ctx.ctrl, 'Squirrel') || (card && def(card.name).subtypes.includes('Squirrel'))) {
-              token(game, ctx.ctrl, 'Food');
+              createNamed(game, ctx.ctrl, 'Food');
             }
           },
         );
@@ -2881,7 +2841,7 @@ function finishCards() {
           [],
           fn((game, ctx) => {
             const me = game.players[ctx.ctrl];
-            const isBird = (card: any) => creatureCard(def(card.name)) && def(card.name).subtypes.includes('Bird');
+            const isBird = (card: any) => isCreatureCard(def(card.name)) && def(card.name).subtypes.includes('Bird');
             game.pickCards(
               ctx.ctrl,
               'You may put a Bird creature card from your hand or graveyard onto the battlefield.',
@@ -2953,7 +2913,7 @@ function finishCards() {
       makeMode(
         row(cardDef, 'gained and lost'),
         [],
-        fn((game, ctx) => both2(game, ctx.ctrl) && token(game, ctx.ctrl, bat)),
+        fn((game, ctx) => both2(game, ctx.ctrl) && createNamed(game, ctx.ctrl, bat)),
       ),
       (game, self, event) => event.player === self.ctrl && both2(game, self.ctrl),
     );
@@ -2988,7 +2948,7 @@ function finishCards() {
       makeMode(
         row(cardDef, 'enters'),
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, sword)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, sword)),
       ),
     );
   });
@@ -3281,7 +3241,7 @@ function finishCards() {
       makeMode(
         after(make),
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, fish())),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, fish())),
       ),
     );
   });
@@ -3345,13 +3305,6 @@ function finishCards() {
       ),
     );
   });
-  const COLORS = [
-    { id: 'W', label: 'White' },
-    { id: 'U', label: 'Blue' },
-    { id: 'B', label: 'Black' },
-    { id: 'R', label: 'Red' },
-    { id: 'G', label: 'Green' },
-  ];
   defineCard('Uncharted Haven', cardDef => {
     noteAsEnters(cardDef, `Choose a color for ${cardDef.name}.`, () => COLORS);
     cardDef.entersTapped = true;
@@ -3364,7 +3317,7 @@ function finishCards() {
       const other = 'Aura Blood Clue Equipment Food Forest Island Map Mountain Plains Saga Swamp Treasure Vehicle';
       const types = new Set<string>();
       for (const found of [...Object.values(CARDS), ...Object.values(TOKENS)]) {
-        if (creatureCard(found) && !found.subtypes.includes('//')) {
+        if (isCreatureCard(found) && !found.subtypes.includes('//')) {
           for (const type of found.subtypes) {
             types.add(type);
           }
@@ -3397,17 +3350,6 @@ function finishCards() {
 
   // ------------------------------------------------------------------ Classes
 
-  // A Class is three definitions, one for each level, and a level has every ability of the levels below it. The
-  // abilities are added in the card's own order at every level, so a trigger keeps its place when the level changes.
-  const classCard = (name: string, apply: (cardDef: CardDef, level: number) => void) => {
-    for (const level of [2, 3, 1]) {
-      defineCard(level === 1 ? name : `${name} (level ${level})`, cardDef => apply(cardDef, level));
-    }
-  };
-  const reaches =
-    (level: number): NonNullable<Trigger['when']> =>
-    (_game, self, event) =>
-      event.perm === self && event.n === level;
   const attackingCreature = filterOf('attacking creature');
 
   classCard("Builder's Talent", (cardDef, level) => {
@@ -3437,7 +3379,7 @@ function finishCards() {
         [
           graveyardTarget(
             'a noncreature, nonland permanent card in your graveyard',
-            found => isPermanent(found) && !creatureCard(found) && !found.types.includes('land'),
+            found => isPermanent(found) && !isCreatureCard(found) && !found.types.includes('land'),
           ),
         ],
         fn((game, ctx) => {
@@ -3612,7 +3554,7 @@ function finishCards() {
       makeMode(
         rest(row(cardDef, 'enters')),
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, sword)),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, sword)),
       ),
     );
     if (level < 2) {
@@ -3713,7 +3655,7 @@ function finishCards() {
         row(cardDef, 'enters'),
         [],
         fn((game, ctx) => {
-          token(game, ctx.ctrl, tokenName('Rabbit', 1, 1, ['W'], ['Rabbit'], false, []));
+          createNamed(game, ctx.ctrl, tokenName('Rabbit', 1, 1, ['W'], ['Rabbit'], false, []));
           scry(game, ctx.ctrl, 1);
         }),
       ),
@@ -3738,7 +3680,7 @@ function finishCards() {
               const most = game.defOf(dead).mv;
               return game.players[ctrl].graveyard
                 .filter(
-                  (card: any) => card.id !== dead.card.id && creatureCard(def(card.name)) && def(card.name).mv < most,
+                  (card: any) => card.id !== dead.card.id && isCreatureCard(def(card.name)) && def(card.name).mv < most,
                 )
                 .map((card: any) => card.id);
             },
@@ -3817,7 +3759,7 @@ function finishCards() {
         fn((game, ctx) =>
           game.life(
             1 - ctx.ctrl,
-            -game.players[ctx.ctrl].graveyard.filter((card: any) => creatureCard(def(card.name))).length,
+            -game.players[ctx.ctrl].graveyard.filter((card: any) => isCreatureCard(def(card.name))).length,
           ),
         ),
       ),
@@ -4004,7 +3946,7 @@ function finishCards() {
       makeMode(
         rest(row(cardDef, 'die')),
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, 'Food')),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, 'Food')),
       ),
       (_game, self, event) => event.perm.ctrl === self.ctrl,
       true,
@@ -4055,7 +3997,7 @@ function finishCards() {
                 game.pickCards(
                   ctx.ctrl,
                   'Choose a creature card in your graveyard to return to the battlefield with a finality counter.',
-                  game.players[ctx.ctrl].graveyard.filter((card: any) => creatureCard(def(card.name))),
+                  game.players[ctx.ctrl].graveyard.filter((card: any) => isCreatureCard(def(card.name))),
                   1,
                   1,
                   ([card]: any[]) =>
@@ -4277,7 +4219,7 @@ function finishCards() {
                   }
                   const { graveyard } = inner.players[playerIndex];
                   return graveyard
-                    .filter((card: any) => creatureCard(def(card.name)))
+                    .filter((card: any) => isCreatureCard(def(card.name)))
                     .map((card: any) => ({
                       c: card,
                       zone: graveyard,
@@ -4362,15 +4304,6 @@ function finishCards() {
       (game, self, event) => event.perm !== self && event.to === 'graveyard' && sub(game, event.perm, 'Food'),
     );
   });
-
-  // "Until the end of your next turn": over once that player's next turn has ended (or reached its cleanup step).
-  const endOfNextTurn = (game: G, playerIndex: number) => {
-    const next = (game.players[playerIndex].turns ?? 0) + 1;
-    return (inner: G) => {
-      const turns = inner.players[playerIndex].turns ?? 0;
-      return turns > next || (turns === next && (inner.active !== playerIndex || inner.step === 'cleanup'));
-    };
-  };
   // Exiles the top n cards of a library; their owner may play them until `ends` is true.
   const exileToPlay = (game: G, playerIndex: number, n: number, ends: (inner: G) => boolean) => {
     const cards = game.players[playerIndex].library.slice(0, n);
@@ -4407,7 +4340,7 @@ function finishCards() {
       makeMode(
         first,
         [],
-        fn((game, ctx) => token(game, ctx.ctrl, 'Treasure', { tapped: true })),
+        fn((game, ctx) => createNamed(game, ctx.ctrl, 'Treasure', { tapped: true })),
       ),
       makeMode(
         second,
@@ -4657,7 +4590,7 @@ function finishCards() {
         [],
         { op: 'draw', n: 3 },
         fn((game, ctx) => {
-          token(game, ctx.ctrl, emblem);
+          createNamed(game, ctx.ctrl, emblem);
           game.event(`${game.pname(ctx.ctrl)} gets an emblem.`);
         }),
       ),

@@ -14,6 +14,7 @@ import {
   blankWhile,
   boost,
   bothCosts,
+  burn,
   type Ctx,
   createNamed,
   creatures,
@@ -41,11 +42,14 @@ import {
   OPP,
   oneColorMana,
   pickOf,
+  row,
   sacOne,
   scripted,
   search,
   searchRevealed,
   spell,
+  sub,
+  targetPerms,
   tokenFx,
   trig,
 } from './shared/index.ts';
@@ -60,30 +64,11 @@ type Extra = NonNullable<Activated['cost']['extra']>;
 function finishCards() {
   // ------------------------------------------------------------------ shared pieces
 
-  // A card's rules text as the compiler reads it: no reminder text, and "~" where the card names itself.
-  const clean = (cardDef: CardDef) =>
-    cardDef.text
-      .replace(/\s*\([^)]*\)/g, '')
-      .replaceAll(cardDef.name, '~')
-      .replaceAll(cardDef.name.split(',')[0], '~')
-      .replace(/\bthis (creature|artifact|enchantment|land|Equipment|Aura|token|permanent|spell|Vehicle)\b/gi, '~');
-  // The line of a card's text that contains a snippet, so the wording comes from the downloaded data.
-  const row = (cardDef: CardDef, has: string | RegExp = '') => {
-    const found = clean(cardDef)
-      .split('\n')
-      .find(line => (typeof has === 'string' ? line.includes(has) : has.test(line)));
-    if (found === undefined) {
-      throw new Error(`${cardDef.name}: no line with ${has}`);
-    }
-    return found;
-  };
   // What a line says after its trigger condition or its cost.
   const rest = (line: string) => {
     const text = line.replace(/^(Max speed|Exhaust) — /, '');
     return text.slice(text.indexOf(/^(When|Whenever|At) /.test(text) ? ', ' : ': ') + 2);
   };
-  const sub = (game: G, permanent: any, ...types: string[]) =>
-    types.some(type => game.subtypes(permanent).includes(type));
   const ride = (game: G, permanent: any) => sub(game, permanent, 'Mount', 'Vehicle');
   // A creature or a Vehicle, which is what most of this set's cards mean by a thing that can be hit.
   const body = (game: G, permanent: any) => game.isCreature(permanent) || sub(game, permanent, 'Vehicle');
@@ -168,8 +153,6 @@ function finishCards() {
 
   // Damage from the spell or ability that is resolving.
   const zap = (game: G, ctx: Ctx, to: any, n: number) => game.damagePerm(to, n, ctx.kws, ctx.ctrl, game.dealer(ctx));
-  const burn = (game: G, ctx: Ctx, playerIndex: number, n: number) =>
-    game.damagePlayer(playerIndex, n, ctx.kws, ctx.ctrl, game.dealer(ctx));
   const VEHICLE = namedToken('Vehicle 3/2', {
     types: ['artifact'],
     subtypes: ['Vehicle'],
@@ -538,7 +521,7 @@ function finishCards() {
           }
         }),
       ),
-      scripted(row(cardDef, 'Destroy target artifact').replace(/^• /, '')),
+      scripted(row(cardDef, 'Destroy target artifact')),
     );
   });
   card('Guardian Sunmare', (cardDef, line) => {
@@ -2161,9 +2144,6 @@ function finishCards() {
 
   const insect = () => tokenName('Insect', 1, 1, ['G'], ['Insect'], false, []);
   const thopter = () => tokenName('Thopter', 1, 1, [], ['Thopter'], true, ['flying']);
-  // Two target slots that may name the same permanent are read as the permanents they name, each once.
-  const distinct = (game: G, ctx: Ctx) =>
-    [...new Set(ctx.targets.filter(Boolean))].map(id => game.perm(id)).filter(Boolean);
   const rideSpec = (optional: boolean) => pickOf('a Mount or Vehicle', ride, optional);
 
   card('Aatchik, Emerald Radian', (cardDef, line) => {
@@ -2294,7 +2274,7 @@ function finishCards() {
         rest(line('distribute two +1/+1 counters')),
         [other(false), other(true)],
         fn((game, ctx) => {
-          const chosen = distinct(game, ctx);
+          const chosen = targetPerms(game, ctx);
           for (const target of chosen) {
             game.putCounters(target, '+1/+1', chosen.length === 1 ? 2 : 1);
           }
@@ -2505,7 +2485,7 @@ function finishCards() {
           { ...rideSpec(true), group: 'ride' },
         ],
         fn((game, ctx) => {
-          for (const target of distinct(game, ctx)) {
+          for (const target of targetPerms(game, ctx)) {
             game.putCounters(target, '+1/+1', 1);
           }
         }),

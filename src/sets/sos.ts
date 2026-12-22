@@ -14,10 +14,12 @@ import {
   boost,
   both,
   type Ctx,
+  castThenExile,
   colorsSpent,
   createNamed,
   creatures,
   defineCard,
+  distinct,
   eitherCost,
   eot,
   exileFromGraveyard,
@@ -27,8 +29,10 @@ import {
   graveyardTarget,
   hasCounter,
   hooks,
+  isCreatureCard,
   isLand,
   isPermanent,
+  isSpellCard,
   lifeCost,
   lifeX,
   makeMode,
@@ -38,6 +42,8 @@ import {
   namedToken,
   names,
   OPP,
+  prepSpell,
+  rest,
   scripted,
   search,
   searchRevealed,
@@ -68,8 +74,6 @@ function finishCards() {
     }
     return found;
   };
-  // What a triggered ability does: its line without the condition in front of the first comma.
-  const rest = (text: string) => text.slice(text.indexOf(', ') + 2);
   const sentences = (line: string) => line.split(/(?<=\.) /);
   // The mana an activated ability's line asks for: the symbols it starts with.
   const manaOf = (line: string) => parseCost(line.match(/^(?:\{[^}]+\})+/)![0]);
@@ -84,8 +88,6 @@ function finishCards() {
   // A spell's colours: those of its card, or of its mana cost for the copy a prepared creature casts.
   const coloursOf = (cardDef: CardDef) =>
     new Set([...cardDef.colors, ...cardDef.cost.pips.flat().filter(symbol => 'WUBRG'.includes(symbol))]);
-  const isSpellCard = (cardDef: CardDef) => cardDef.types.includes('instant') || cardDef.types.includes('sorcery');
-  const isCreatureCard = (cardDef: CardDef) => cardDef.types.includes('creature');
   const playerOf = (ref?: string | null) => (ref?.match(/^P[01]$/) ? +ref[1] : undefined);
   const gained = (game: G, me: number) => (game.players[me].stats.lifeGained ?? 0) > 0;
   const died = (game: G) => game.players[0].stats.died ?? 0;
@@ -113,17 +115,6 @@ function finishCards() {
         .filter((id: string) => test(game, game.perm(id), ctrl, source, event)),
     ...overrides,
   });
-  // A spell whose targets must all be different.
-  const distinct = (cardDef: CardDef) => {
-    const prev = hooks(cardDef).check;
-    hooks(cardDef).check = (game, playerIndex, choice) => {
-      const chosen = choice.targets.filter(Boolean);
-      if (new Set(chosen).size !== chosen.length) {
-        return 'Each target must be different.';
-      }
-      return prev?.(game, playerIndex, choice) ?? null;
-    };
-  };
   // The permanents among some targets, each once: an ability or a prepared spell has no check as it is put on
   // the stack, so one object named twice is read as that one object.
   const permsOf = (game: G, ids: (string | null)[]) =>
@@ -162,9 +153,6 @@ function finishCards() {
   // "... this creature becomes prepared", for a trigger with nothing else to it.
   const becomesPrepared = (cardDef: CardDef, on: string, has: string, extra: Partial<Trigger> = {}) =>
     trig(cardDef, on, makeMode(row(cardDef, has), [], PREPARE), extra);
-  const prepSpell = (cardDef: CardDef, targets: TargetSpec[], ...effects: Effect[]) => {
-    cardDef.prep!.modes = [makeMode(cardDef.prep!.text, targets, ...effects)];
-  };
   // Exiles a permanent and returns its card to the battlefield under its owner's control.
   const flicker = (game: G, permanent: any, extra: any = {}) => {
     const { card, token } = permanent;
@@ -173,9 +161,6 @@ function finishCards() {
       game.enter(card, card.owner, extra);
     }
   };
-  // Casts a card without paying for it; the spell is exiled when it leaves the stack.
-  const castThenExile = (game: G, playerIndex: number, card: any) =>
-    game.castFree(playerIndex, card, { exileAfter: true });
   // Puts cards on the bottom of their owner's library in an order that player chooses.
   const bottomInOrder = (game: G, me: number, cards: any[]) => {
     if (cards.length < 2) {
