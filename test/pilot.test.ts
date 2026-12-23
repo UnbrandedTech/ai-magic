@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ask, slim } from '../scripts/pilot.ts';
+import { ask, jevPrice, slim } from '../scripts/pilot.ts';
 
 const view = {
   gameId: 'g1',
@@ -75,4 +75,9 @@ test('a chat model is asked for a letter, and its reply gives the play and the c
   assert.equal('reasoning' in sent.body, false);
   assert.deepEqual(sent.body.response_format.json_schema.schema.properties.choice.enum, ['A', 'B']);
   assert.match(sent.body.messages[1].content, /"B":"Cast Shock\."/);
+});
+
+test("Jev's rate doubles when 2027 starts", () => {
+  assert.equal(jevPrice(Date.UTC(2026, 11, 31, 23, 59)), 0.021);
+  assert.equal(jevPrice(Date.UTC(2027, 0, 1)), 0.042);
 });

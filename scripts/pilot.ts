@@ -1,8 +1,8 @@
 // The model pilots of the deck tester: what a question about one decision holds, how it is put to a model, and
 // what the answer cost.
 const JEV = 'jev-1.16.0';
-// Dollars for a million input tokens at Jev's standard rate. Its output is free.
-const JEV_PRICE = 0.042;
+/** Dollars for a million of Jev's input tokens. Its output is free. The rate is half until the end of 2026 (UTC). */
+export const jevPrice = (now = Date.now()) => (now < Date.UTC(2027, 0, 1) ? 0.021 : 0.042);
 const INSTRUCTIONS =
   'The `state` is a game of Magic: The Gathering as the player `you` sees it, with the rules text of the cards in ' +
   '`cards` and the question the game is asking in `decision`. You are that player and you want to win the game. ' +
@@ -95,7 +95,7 @@ export async function ask(pilot: string, state: unknown, options: string[], effo
     return {
       picked: Math.max(0, letters.indexOf(answer.answers.play.choice)),
       tokens,
-      cost: (tokens / 1e6) * JEV_PRICE,
+      cost: (tokens / 1e6) * jevPrice(),
     };
   }
   const answer = await post(
