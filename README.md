@@ -107,6 +107,20 @@ When every matchup is done, Claude collects `get_match_report` for each and writ
 that can use the MCP tools can run the same procedure; [.claude/commands/deck-test.md](.claude/commands/deck-test.md)
 describes it step by step.
 
+If you want many games instead of a few careful ones, run `node scripts/decktest.ts my-deck.txt`. It starts a server
+of its own, plays your deck ten times against every gauntlet deck through the same MCP tools, and writes a report
+under `reports/` with the win rate in each matchup and the games each card was cast in. Both decks are played by a
+decision model, TypeSafe's Jev, which is shown the legal plays and picks one, so you need `TYPESAFE_API_KEY` in your
+environment. A run of 180 games took under three minutes and cost about a dollar. The numbers tell you how a deck
+does in that pilot's hands, and the pilot plays a simple attacking deck better than a slow controlling one, so read
+them with that in mind. `--pilot random` plays with the random bot at no cost, which is enough to check that a deck
+runs.
+
+`--pilot` also takes the id of a chat model, as in `--pilot anthropic/claude-haiku-5.5 --field-pilot jev`. That model
+is asked the same question through OpenRouter with the key in `PILOT_KEY`. Set `PILOT_URL` to ask another service
+that speaks the same chat completions API, such as a model server on your own computer, and `--effort` to say how
+much the model thinks before it answers. The report gives the cost the service reported for the run.
+
 `node test/gauntletcheck.ts` tells you which gauntlet decks the engine can play, and with `--games N` it also plays
 random bot games between every pair of them to check that they finish and replay exactly.
 
