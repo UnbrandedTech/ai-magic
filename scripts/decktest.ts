@@ -6,6 +6,11 @@
 //   node scripts/decktest.ts my-deck.txt --pilot random        the random bot plays both decks, which costs nothing
 //   node scripts/decktest.ts my-deck.txt --field-pilot random  only the gauntlet decks are played at random
 //   node scripts/decktest.ts my-deck.txt --parallel 8          more games at once (4 by default)
+//   node scripts/decktest.ts my-deck.txt --out /tmp/run/report write the report to that path, with .md and .json added
+//   node scripts/decktest.ts my-deck.txt --progress json       one line of JSON for each game, for a program to read
+//
+// A program that runs this script can stop it early with SIGTERM. The games in play are dropped, and the report is
+// written from the games that finished.
 //
 // Both decks are played by a pilot that reaches the game through the MCP tools of a server this script starts, so
 // a pilot knows what a player at the table knows and nothing more. The "jev" pilot asks a decision model
@@ -18,7 +23,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { readDeck } from '../src/gauntlet.ts';
@@ -39,12 +44,22 @@ const flag = (name: string) => {
   const index = process.argv.indexOf(`--${name}`);
   return index < 0 ? undefined : process.argv[index + 1];
 };
+const PROGRESS = flag('progress') === 'json';
 const deckFile = process.argv[2];
 const GAMES = Number(flag('games')) || 10;
 const PARALLEL = Number(flag('parallel')) || 4;
 const PILOT = flag('pilot') ?? 'jev';
 const FIELD_PILOT = flag('field-pilot') ?? PILOT;
 const usage = { tokens: 0, asked: 0 };
+// SIGTERM asks for an early end: no new game starts, and the games in play are dropped at their next decision.
+let stopped = false;
+process.on('SIGTERM', () => {
+  stopped = true;
+});
+/** Prints a line for a person, or nothing when a program is reading the output. */
+const tell = (line = '') => PROGRESS || console.log(line);
+/** Prints an event for the program that is reading the output. */
+const emit = (event: Record<string, unknown>) => PROGRESS && console.log(JSON.stringify(event));
 
 /** Says a play in words, both for the model that chooses among the plays and for the game's public chat. */
 function describe(view: any, action: any): string {
@@ -142,7 +157,8 @@ function plays(view: any, rng: () => number): Map<string, any> {
   return found;
 }
 
-async function askJev(state: unknown, options: string[]): Promise<number> {
+/** Asks the model for the best play. Returns the play's index and the input tokens the question cost. */
+async function askJev(state: unknown, options: string[]): Promise<[number, number]> {
   const letters = options.map((_, index) => String.fromCharCode(65 + index));
   const body = JSON.stringify({
     model: MODEL,
@@ -165,7 +181,7 @@ async function askJev(state: unknown, options: string[]): Promise<number> {
       const answer: any = await reply.json();
       usage.tokens += answer.usage.input_tokens;
       usage.asked += 1;
-      return Math.max(0, letters.indexOf(answer.answers.play.choice));
+      return [Math.max(0, letters.indexOf(answer.answers.play.choice)), answer.usage.input_tokens];
     }
     if (attempt >= 4 || (reply.status !== 429 && reply.status < 500)) {
       throw new Error(
@@ -182,15 +198,16 @@ async function askJev(state: unknown, options: string[]): Promise<number> {
 async function choose(pilot: string, view: any, cards: Record<string, unknown>, rng: () => number) {
   const options = [...plays(view, rng)];
   let picked = Math.floor(rng() * options.length);
+  let tokens = 0;
   if (pilot === 'jev' && options.length > 1) {
     // The player's own view, without the library it may look at only as a count of names, to keep the question short.
     const players = view.players.map(({ remainingLibrary, stops, ...player }: any) => player);
-    picked = await askJev(
+    [picked, tokens] = await askJev(
       { ...view, players, cards },
       options.map(([text]) => text),
     );
   }
-  return { say: options[picked][0].slice(0, 590), action: options[picked][1] };
+  return { say: options[picked][0].slice(0, 590), action: options[picked][1], tokens };
 }
 
 async function freePort(): Promise<number> {
@@ -226,20 +243,24 @@ const call = async (name: string, args: Record<string, unknown>): Promise<any> =
   return JSON.parse(result.content[0].text);
 };
 
-const checked = await call('check_deck', { deck: tested });
-if (checked.ok === false) {
-  throw new Error(`The deck is refused: ${checked.error}`);
-}
 const wanted = flag('against')?.split(',');
 const field: any[] = (await call('get_gauntlet', {})).filter(
   (entry: any) => entry.playable && (!wanted || wanted.includes(entry.id)),
 );
-console.log(
+const checked = await call('check_deck', { deck: tested });
+if (checked.ok === false) {
+  throw new Error(`The deck is refused: ${checked.error}`);
+}
+emit({ type: 'start', games: GAMES, field: field.map(({ id, name }) => ({ id, name })) });
+tell(
   `Testing ${basename(deckFile)} against ${field.map(entry => entry.id).join(', ')}: ${GAMES} games each, ${PILOT} plays the deck and ${FIELD_PILOT} plays the gauntlet.`,
 );
 
-/** Plays one game and returns the report's entry for it, or null when the game did not finish. */
-async function play(opponent: any, n: number) {
+/**
+ * Plays one game and returns the report's entry for it, or null when the game did not finish. The input tokens each
+ * side's pilot used are added to `tokens` as the game goes, so they are known for a game that does not finish too.
+ */
+async function play(opponent: any, n: number, tokens: Record<string, number>) {
   const { matchCode } = await call('create_match', { mode: 'constructed', format: 'standard', bestOf: 1 });
   const sides = [
     { name: 'Tested', pilot: PILOT, deck: tested },
@@ -265,7 +286,7 @@ async function play(opponent: any, n: number) {
   }
   let turn = 0;
   let idle = 0;
-  for (let actions = 0; actions < MOST_ACTIONS && idle < 30; ) {
+  for (let actions = 0; actions < MOST_ACTIONS && idle < 30 && !stopped; ) {
     const seat = seats[turn];
     let state = await call('wait_for_turn', { token: seat.token, timeoutSeconds: 1 });
     if (state.phase === 'finished') {
@@ -273,10 +294,11 @@ async function play(opponent: any, n: number) {
     }
     idle += 1;
     // A reply leaves out the text of cards it has sent before, so each seat keeps what it has been sent.
-    while (state.game && state.game.winner === null && state.game.waitingOn === state.game.you) {
+    while (!stopped && state.game && state.game.winner === null && state.game.waitingOn === state.game.you) {
       idle = 0;
       Object.assign(seat.cards, state.game.cards);
-      const { say, action } = await choose(seat.pilot, state.game, seat.cards, rng);
+      const { say, action, tokens: used } = await choose(seat.pilot, state.game, seat.cards, rng);
+      tokens[seat.name] += used;
       let reply = await call('take_action', { token: seat.token, say, ...action });
       if (reply.ok === false) {
         reply = await call('take_action', { token: seat.token, say: 'I will do less.', ...fallbackAction(action) });
@@ -289,6 +311,9 @@ async function play(opponent: any, n: number) {
     }
     turn = 1 - turn;
   }
+  if (stopped) {
+    return null;
+  }
   const report = await call('get_match_report', { matchId: matchCode });
   return report.games[0] ?? null;
 }
@@ -298,8 +323,9 @@ const results: { opponent: string; game: any }[] = [];
 let unfinished = 0;
 await Promise.all(
   Array.from({ length: PARALLEL }, async () => {
-    for (let job = todo.pop(); job; job = todo.pop()) {
-      const game = await play(job.opponent, job.n).catch(error => {
+    for (let job = todo.pop(); job && !stopped; job = todo.pop()) {
+      const tokens = { Tested: 0, Field: 0 };
+      const game = await play(job.opponent, job.n, tokens).catch(error => {
         console.error(`${job.opponent.id} game ${job.n + 1}: ${error.message}`);
         return null;
       });
@@ -308,11 +334,14 @@ await Promise.all(
       } else {
         unfinished += 1;
       }
-      process.stdout.write({ Tested: 'W', Field: 'L' }[game?.winner as string] ?? '?');
+      emit({ type: 'game', opponent: job.opponent.id, n: job.n, game: game?.winner ? game : null, tokens });
+      if (!PROGRESS) {
+        process.stdout.write({ Tested: 'W', Field: 'L' }[game?.winner as string] ?? '?');
+      }
     }
   }),
 );
-console.log();
+tell();
 
 // A win rate from few games says little, so each one is shown with the range it could plausibly lie in (the Wilson
 // interval at 95%).
@@ -330,22 +359,39 @@ const rate = (wins: number, games: number) => {
 const won = (list: typeof results) => list.filter(entry => entry.game.winner === 'Tested').length;
 const mean = (values: number[]) =>
   values.length ? (values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1) : '-';
-const rows = field.map(opponent => {
+// The counts behind the report, which go into the JSON file as they are and into the tables below as text.
+const matchups = field.map(opponent => {
   const games = results.filter(entry => entry.opponent === opponent.id);
   const first = games.filter(entry => entry.game.first === 'Tested');
   const second = games.filter(entry => entry.game.first !== 'Tested');
-  return `| ${opponent.name} | ${won(games)}-${games.length - won(games)} | ${rate(won(games), games.length)} | ${won(first)}-${first.length - won(first)} | ${won(second)}-${second.length - won(second)} | ${mean(games.map(entry => entry.game.turns))} |`;
+  return {
+    id: opponent.id,
+    name: opponent.name,
+    wins: won(games),
+    games: games.length,
+    playWins: won(first),
+    playGames: first.length,
+    drawWins: won(second),
+    drawGames: second.length,
+    turns: mean(games.map(entry => entry.game.turns)),
+  };
 });
+const rows = matchups.map(
+  row =>
+    `| ${row.name} | ${row.wins}-${row.games - row.wins} | ${rate(row.wins, row.games)} | ${row.playWins}-${row.playGames - row.playWins} | ${row.drawWins}-${row.drawGames - row.drawWins} | ${row.turns} |`,
+);
 // For each spell of the tested deck: the games it was cast in, and how many of those the deck won.
 const printed = await Promise.all(tested.map(card => call('get_card', { name: card.name })));
-const cardRows = tested
+const cards = tested
   .filter((_, index) => !/\bLand\b/.test(printed[index].type ?? ''))
   .map(card => {
     const games = results.filter(entry => entry.game.cast[entry.game.players.indexOf('Tested')][card.name]);
-    return { card, games: games.length, wins: won(games) };
+    return { name: card.name, count: card.count, games: games.length, wins: won(games) };
   })
-  .sort((left, right) => right.games - left.games)
-  .map(row => `| ${row.card.count} ${row.card.name} | ${row.games} | ${row.games ? rate(row.wins, row.games) : '-'} |`);
+  .sort((left, right) => right.games - left.games);
+const cardRows = cards.map(
+  row => `| ${row.count} ${row.name} | ${row.games} | ${row.games ? rate(row.wins, row.games) : '-'} |`,
+);
 const mulligans = results.map(entry => entry.game.mulligans[entry.game.players.indexOf('Tested')]);
 const dollars = (usage.tokens / 1e6) * PRICE;
 const text = [
@@ -372,18 +418,29 @@ const text = [
     : 'No model was asked, so the run cost nothing.',
   '',
 ].join('\n');
-const out = join(ROOT, 'reports');
-mkdirSync(out, { recursive: true });
-const stem = join(
-  out,
-  `deck-test-${new Date().toISOString().slice(0, 10)}-${basename(deckFile).replace(/\.\w+$/, '')}`,
-);
+const stem =
+  flag('out') ??
+  join(
+    ROOT,
+    'reports',
+    `deck-test-${new Date().toISOString().slice(0, 10)}-${basename(deckFile).replace(/\.\w+$/, '')}`,
+  );
+mkdirSync(dirname(stem), { recursive: true });
+const summary = {
+  finished: results.length,
+  unfinished,
+  wins: won(results),
+  mulligans: mean(mulligans),
+  matchups,
+  cards,
+};
 writeFileSync(`${stem}.md`, text);
 writeFileSync(
   `${stem}.json`,
-  JSON.stringify({ deck: tested, pilot: PILOT, fieldPilot: FIELD_PILOT, usage, results }, null, 1),
+  JSON.stringify({ deck: tested, pilot: PILOT, fieldPilot: FIELD_PILOT, usage, summary, results }, null, 1),
 );
-console.log(text);
-console.log(`Written to ${stem}.md`);
+tell(text);
+tell(`Written to ${stem}.md`);
+emit({ type: 'done', unfinished, stopped, summary });
 await client.close();
 server.kill();
