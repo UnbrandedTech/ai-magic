@@ -116,6 +116,11 @@ does in that pilot's hands, and the pilot plays a simple attacking deck better t
 them with that in mind. `--pilot random` plays with the random bot at no cost, which is enough to check that a deck
 runs.
 
+`--pilot` also takes the id of a chat model, as in `--pilot anthropic/claude-haiku-5.5 --field-pilot jev`. That model
+is asked the same question through OpenRouter with the key in `PILOT_KEY`. Set `PILOT_URL` to ask another service
+that speaks the same chat completions API, such as a model server on your own computer, and `--effort` to say how
+much the model thinks before it answers. The report gives the cost the service reported for the run.
+
 `node test/gauntletcheck.ts` tells you which gauntlet decks the engine can play, and with `--games N` it also plays
 random bot games between every pair of them to check that they finish and replay exactly.
 

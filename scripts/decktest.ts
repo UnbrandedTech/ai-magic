@@ -5,6 +5,9 @@
 //   node scripts/decktest.ts my-deck.txt --games 30 --against mono-red-aggro,dimir-midrange
 //   node scripts/decktest.ts my-deck.txt --pilot random        the random bot plays both decks, which costs nothing
 //   node scripts/decktest.ts my-deck.txt --field-pilot random  only the gauntlet decks are played at random
+//   node scripts/decktest.ts my-deck.txt --pilot anthropic/claude-haiku-5.5 --field-pilot jev
+//                                                              a chat model plays the deck, and Jev the gauntlet
+//   node scripts/decktest.ts my-deck.txt --effort low          how much a chat model thinks first (its own choice by default)
 //   node scripts/decktest.ts my-deck.txt --parallel 8          more games at once (4 by default)
 //   node scripts/decktest.ts my-deck.txt --out /tmp/run/report write the report to that path, with .md and .json added
 //   node scripts/decktest.ts my-deck.txt --progress json       one line of JSON for each game, for a program to read
@@ -15,7 +18,9 @@
 // Both decks are played by a pilot that reaches the game through the MCP tools of a server this script starts, so
 // a pilot knows what a player at the table knows and nothing more. The "jev" pilot asks a decision model
 // (TypeSafe's Jev, with TYPESAFE_API_KEY) which of the legal plays it is shown is the best one, and makes one
-// choice for each decision without playing anything ahead.
+// choice for each decision without playing anything ahead. Any other pilot name but "random" is the id of a chat
+// model that is asked the same question. It is reached at OpenRouter with PILOT_KEY, or at PILOT_URL when that is
+// set to another service that speaks the same chat completions API, such as a model server on your own computer.
 // ponytail: the plays shown to the model are samples from the random bot (test/bot.ts), so a play that bot seldom
 // makes, such as one set of blockers out of many, may not be among them. List the plays in full for each kind of
 // decision when the pilot's choices are what holds the results back.
@@ -28,17 +33,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { readDeck } from '../src/gauntlet.ts';
 import { botAction, fallbackAction } from '../test/bot.ts';
+import { ask, slim } from './pilot.ts';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const MODEL = 'jev-1.16.0';
-// Dollars for a million input tokens at the standard rate. Output is free.
-const PRICE = 0.042;
 const MOST_PLAYS = 16;
 const MOST_ACTIONS = 3000;
-const INSTRUCTIONS =
-  'The `state` is a game of Magic: The Gathering as the player `you` sees it, with the rules text of the cards in ' +
-  '`cards` and the question the game is asking in `decision`. You are that player and you want to win the game. ' +
-  'Which of these plays is the best one to make right now?';
 
 const flag = (name: string) => {
   const index = process.argv.indexOf(`--${name}`);
@@ -50,7 +49,8 @@ const GAMES = Number(flag('games')) || 10;
 const PARALLEL = Number(flag('parallel')) || 4;
 const PILOT = flag('pilot') ?? 'jev';
 const FIELD_PILOT = flag('field-pilot') ?? PILOT;
-const usage = { tokens: 0, asked: 0 };
+const EFFORT = flag('effort');
+const usage = { tokens: 0, asked: 0, cost: 0 };
 // SIGTERM asks for an early end: no new game starts, and the games in play are dropped at their next decision.
 let stopped = false;
 process.on('SIGTERM', () => {
@@ -157,57 +157,21 @@ function plays(view: any, rng: () => number): Map<string, any> {
   return found;
 }
 
-/** Asks the model for the best play. Returns the play's index and the input tokens the question cost. */
-async function askJev(state: unknown, options: string[]): Promise<[number, number]> {
-  const letters = options.map((_, index) => String.fromCharCode(65 + index));
-  const body = JSON.stringify({
-    model: MODEL,
-    state,
-    questions: {
-      play: {
-        type: 'choice',
-        instructions: INSTRUCTIONS,
-        criteria: Object.fromEntries(options.map((text, index) => [letters[index], text])),
-      },
-    },
-  });
-  for (let attempt = 0; ; attempt += 1) {
-    const reply = await fetch('https://api.typesafe.ai/v1/systemone', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.TYPESAFE_API_KEY}`, 'Content-Type': 'application/json' },
-      body,
-    });
-    if (reply.ok) {
-      const answer: any = await reply.json();
-      usage.tokens += answer.usage.input_tokens;
-      usage.asked += 1;
-      return [Math.max(0, letters.indexOf(answer.answers.play.choice)), answer.usage.input_tokens];
-    }
-    if (attempt >= 4 || (reply.status !== 429 && reply.status < 500)) {
-      throw new Error(
-        `The model refused the question with status ${reply.status}: ${(await reply.text()).slice(0, 300)}`,
-      );
-    }
-    await new Promise(resolve => {
-      setTimeout(resolve, 1000 * (Number(reply.headers.get('retry-after')) || 2 ** attempt));
-    });
-  }
-}
-
-/** One pilot's choice for one decision, as the action to send and the sentence that goes with it. */
+/**
+ * One pilot's choice for one decision: the action to send, the sentence that goes with it, and what the question
+ * cost. A decision with one play is not put to a model.
+ */
 async function choose(pilot: string, view: any, cards: Record<string, unknown>, rng: () => number) {
   const options = [...plays(view, rng)];
-  let picked = Math.floor(rng() * options.length);
-  let tokens = 0;
-  if (pilot === 'jev' && options.length > 1) {
-    // The player's own view, without the library it may look at only as a count of names, to keep the question short.
-    const players = view.players.map(({ remainingLibrary, stops, ...player }: any) => player);
-    [picked, tokens] = await askJev(
-      { ...view, players, cards },
-      options.map(([text]) => text),
-    );
+  let answer = { picked: Math.floor(rng() * options.length), tokens: 0, cost: 0 };
+  if (pilot !== 'random' && options.length > 1) {
+    const said = options.map(([text]) => text);
+    answer = await ask(pilot, slim(view, cards, said), said, EFFORT);
+    usage.asked += 1;
+    usage.tokens += answer.tokens;
+    usage.cost += answer.cost;
   }
-  return { say: options[picked][0].slice(0, 590), action: options[picked][1], tokens };
+  return { say: options[answer.picked][0].slice(0, 590), action: options[answer.picked][1], ...answer };
 }
 
 async function freePort(): Promise<number> {
@@ -224,6 +188,10 @@ if (!deckFile) {
 }
 if ([PILOT, FIELD_PILOT].includes('jev') && !process.env.TYPESAFE_API_KEY) {
   throw new Error('The jev pilot needs TYPESAFE_API_KEY. Use --pilot random to play without it.');
+}
+const chat = [PILOT, FIELD_PILOT].some(pilot => !['jev', 'random'].includes(pilot));
+if (chat && !process.env.PILOT_KEY && !process.env.PILOT_URL) {
+  throw new Error('A chat model pilot needs PILOT_KEY, an OpenRouter key, unless PILOT_URL names another service.');
 }
 const tested = readDeck(readFileSync(deckFile, 'utf8'));
 const port = await freePort();
@@ -258,9 +226,10 @@ tell(
 
 /**
  * Plays one game and returns the report's entry for it, or null when the game did not finish. The input tokens each
- * side's pilot used are added to `tokens` as the game goes, so they are known for a game that does not finish too.
+ * side's pilot used and the dollars they cost are added to `spent` as the game goes, so they are known for a game
+ * that does not finish too.
  */
-async function play(opponent: any, n: number, tokens: Record<string, number>) {
+async function play(opponent: any, n: number, spent: Record<'tokens' | 'cost', Record<string, number>>) {
   const { matchCode } = await call('create_match', { mode: 'constructed', format: 'standard', bestOf: 1 });
   const sides = [
     { name: 'Tested', pilot: PILOT, deck: tested },
@@ -297,8 +266,9 @@ async function play(opponent: any, n: number, tokens: Record<string, number>) {
     while (!stopped && state.game && state.game.winner === null && state.game.waitingOn === state.game.you) {
       idle = 0;
       Object.assign(seat.cards, state.game.cards);
-      const { say, action, tokens: used } = await choose(seat.pilot, state.game, seat.cards, rng);
-      tokens[seat.name] += used;
+      const { say, action, tokens, cost } = await choose(seat.pilot, state.game, seat.cards, rng);
+      spent.tokens[seat.name] += tokens;
+      spent.cost[seat.name] += cost;
       let reply = await call('take_action', { token: seat.token, say, ...action });
       if (reply.ok === false) {
         reply = await call('take_action', { token: seat.token, say: 'I will do less.', ...fallbackAction(action) });
@@ -324,8 +294,8 @@ let unfinished = 0;
 await Promise.all(
   Array.from({ length: PARALLEL }, async () => {
     for (let job = todo.pop(); job && !stopped; job = todo.pop()) {
-      const tokens = { Tested: 0, Field: 0 };
-      const game = await play(job.opponent, job.n, tokens).catch(error => {
+      const spent = { tokens: { Tested: 0, Field: 0 }, cost: { Tested: 0, Field: 0 } };
+      const game = await play(job.opponent, job.n, spent).catch(error => {
         console.error(`${job.opponent.id} game ${job.n + 1}: ${error.message}`);
         return null;
       });
@@ -334,7 +304,7 @@ await Promise.all(
       } else {
         unfinished += 1;
       }
-      emit({ type: 'game', opponent: job.opponent.id, n: job.n, game: game?.winner ? game : null, tokens });
+      emit({ type: 'game', opponent: job.opponent.id, n: job.n, game: game?.winner ? game : null, ...spent });
       if (!PROGRESS) {
         process.stdout.write({ Tested: 'W', Field: 'L' }[game?.winner as string] ?? '?');
       }
@@ -393,7 +363,6 @@ const cardRows = cards.map(
   row => `| ${row.count} ${row.name} | ${row.games} | ${row.games ? rate(row.wins, row.games) : '-'} |`,
 );
 const mulligans = results.map(entry => entry.game.mulligans[entry.game.players.indexOf('Tested')]);
-const dollars = (usage.tokens / 1e6) * PRICE;
 const text = [
   `# Deck test: ${basename(deckFile)}`,
   '',
@@ -414,7 +383,7 @@ const text = [
   ...cardRows,
   '',
   usage.asked
-    ? `The model was asked ${usage.asked} questions with ${usage.tokens} input tokens, which is about $${dollars.toFixed(3)} at the standard rate.`
+    ? `The models were asked ${usage.asked} questions with ${usage.tokens} input tokens, which cost about $${usage.cost.toFixed(3)}.`
     : 'No model was asked, so the run cost nothing.',
   '',
 ].join('\n');
