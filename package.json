@@ -10,6 +10,7 @@
     "coverage": "node src/coverage.ts",
     "setcheck": "node test/setcheck.ts",
     "versus": "node scripts/versus.ts",
+    "decktest": "node scripts/decktest.ts",
     "fetch-data": "node src/data.ts",
     "pretest": "node -e \"import('./src/sets.ts').then(sets => sets.useSets())\"",
     "lint": "biome check . && eslint . && tsc",

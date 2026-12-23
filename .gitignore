@@ -1,5 +1,7 @@
 node_modules/
 logs/
+# What a deck test writes (scripts/decktest.ts and the /deck-test command).
+reports/
 # The API reference that `npm run docs` builds with TypeDoc.
 site/
 # Card text and art are downloaded from Scryfall at first run (src/data.ts).
